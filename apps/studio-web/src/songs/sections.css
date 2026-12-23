@@ -91,11 +91,6 @@
   border-bottom: 0;
 }
 
-.section-row[data-looping] {
-  padding-left: 12px;
-  box-shadow: inset 3px 0 0 var(--amber);
-}
-
 .section-row[data-looping] .section-name {
   color: var(--amber);
   text-shadow: var(--glow-amber-soft);
