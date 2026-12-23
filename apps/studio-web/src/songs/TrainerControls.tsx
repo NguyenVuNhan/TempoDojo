@@ -1,4 +1,5 @@
 import type { LoopTrainer } from '@tempodojo/core-songlab';
+import { NumberField } from '@tempodojo/ui-kit';
 import './sections.css';
 
 export const DEFAULT_TRAINER: LoopTrainer = {
@@ -13,25 +14,10 @@ export interface TrainerControlsProps {
   onChange: (t: LoopTrainer | null) => void;
 }
 
-function clampInt(raw: string, min: number, max: number): number | null {
-  if (raw.trim() === '') return null;
-  const n = Number(raw);
-  if (!Number.isFinite(n)) return null;
-  return Math.min(max, Math.max(min, Math.round(n)));
-}
-
 /** Toggle and 2×2 numeric controls for the progressive-tempo loop trainer. */
 export function TrainerControls({ trainer, onChange }: TrainerControlsProps) {
-  const updateField = (
-    field: keyof LoopTrainer,
-    raw: string,
-    min: number,
-    max: number,
-  ) => {
-    if (!trainer) return;
-    const value = clampInt(raw, min, max);
-    if (value === null) return;
-    onChange({ ...trainer, [field]: value });
+  const set = (patch: Partial<LoopTrainer>) => {
+    if (trainer) onChange({ ...trainer, ...patch });
   };
 
   const summary = trainer
@@ -63,51 +49,19 @@ export function TrainerControls({ trainer, onChange }: TrainerControlsProps) {
           <div className="num-row">
             <label className="num">
               <span>Start %</span>
-              <input
-                type="number"
-                min={25}
-                max={200}
-                value={trainer.startPercent}
-                onChange={(e) =>
-                  updateField('startPercent', e.target.value, 25, 200)
-                }
-              />
+              <NumberField min={25} max={200} value={trainer.startPercent} onCommit={(startPercent) => set({ startPercent })} />
             </label>
             <label className="num">
               <span>Target %</span>
-              <input
-                type="number"
-                min={25}
-                max={200}
-                value={trainer.targetPercent}
-                onChange={(e) =>
-                  updateField('targetPercent', e.target.value, 25, 200)
-                }
-              />
+              <NumberField min={25} max={200} value={trainer.targetPercent} onCommit={(targetPercent) => set({ targetPercent })} />
             </label>
             <label className="num">
               <span>Step %</span>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                value={trainer.stepPercent}
-                onChange={(e) =>
-                  updateField('stepPercent', e.target.value, 1, 50)
-                }
-              />
+              <NumberField min={1} max={50} value={trainer.stepPercent} onCommit={(stepPercent) => set({ stepPercent })} />
             </label>
             <label className="num">
               <span>Every N passes</span>
-              <input
-                type="number"
-                min={1}
-                max={32}
-                value={trainer.everyPasses}
-                onChange={(e) =>
-                  updateField('everyPasses', e.target.value, 1, 32)
-                }
-              />
+              <NumberField min={1} max={32} value={trainer.everyPasses} onCommit={(everyPasses) => set({ everyPasses })} />
             </label>
           </div>
           <p className="trainer-summary">{summary}</p>

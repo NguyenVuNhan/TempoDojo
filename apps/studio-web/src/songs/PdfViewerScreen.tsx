@@ -7,6 +7,7 @@ import { Sheet } from '@tempodojo/ui-kit';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import { useWakeLock } from '../platform/useWakeLock';
 import type { PlayerFactories, SongLibrary } from './types';
+import './song-player.css';
 import './pdf-viewer.css';
 
 export interface PdfViewerScreenProps {
@@ -23,6 +24,9 @@ function isEditableTarget(target: EventTarget | null): boolean {
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
+
+/** Room under the page for its border and the screen frame. */
+const PAGE_BOTTOM_SPACE = 28;
 
 /** PDF chart viewer with large turn targets, Bluetooth page-turner keys, remembered page, and optional paired YouTube audio. */
 export function PdfViewerScreen({
@@ -146,7 +150,8 @@ export function PdfViewerScreen({
     if (!doc || !canvasRef.current || !containerRef.current) return;
     const width = Math.min(containerRef.current.clientWidth || 600, 720);
     // The whole page stays on screen below the top bar, so nothing needs scrolling mid-song.
-    const maxHeight = Math.max(320, window.innerHeight - 170);
+    const top = containerRef.current.getBoundingClientRect().top + (containerRef.current.closest('.shell-panel')?.scrollTop ?? 0);
+    const maxHeight = Math.max(320, window.innerHeight - top - PAGE_BOTTOM_SPACE);
     void doc.renderPage(page, canvasRef.current, width, maxHeight);
   }, [doc, page, containerWidth]);
 
@@ -165,7 +170,7 @@ export function PdfViewerScreen({
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
-      if (isEditableTarget(e.target)) return;
+      if (isEditableTarget(e.target) || document.querySelector('[aria-modal="true"]')) return;
 
       if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ' || e.key === 'ArrowDown') {
         e.preventDefault();
@@ -248,15 +253,16 @@ export function PdfViewerScreen({
   const pageCount = doc?.pageCount ?? 1;
 
   return (
-    <main className="pdf-page">
-      <header className="running-head">
-        <button type="button" className="head-button" onClick={onBack}>
+    <main className="pdf-page song-screen">
+      <header className="song-head">
+        <button type="button" className="back-button" onClick={onBack}>
           Back
         </button>
-        <span>PDF</span>
+        <div className="song-id">
+          <h1 className="song-name" title={current.title}>{current.title}</h1>
+          <p className="song-sub">PDF</p>
+        </div>
       </header>
-
-      <h1 className="pdf-title">{current.title}</h1>
 
       <section className="pdf-audio" aria-label="Paired audio">
         {current.youtubeId && (
@@ -283,7 +289,7 @@ export function PdfViewerScreen({
                       videoRef.current?.setRate(r);
                     }}
                   />
-                  <span>{r}×</span>
+                  <span>{`${r * 100}%`}</span>
                 </label>
               ))}
             </div>
@@ -341,7 +347,7 @@ export function PdfViewerScreen({
         </div>
       </nav>
 
-      <Sheet open={pairOpen} title="Pair a YouTube video" onClose={() => setPairOpen(false)}>
+      <Sheet open={pairOpen} title="Pair a YouTube video" doneLabel="Cancel" onClose={() => setPairOpen(false)}>
         <form
           className="field"
           onSubmit={(e) => {

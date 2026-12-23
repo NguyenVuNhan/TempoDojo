@@ -1,181 +1,214 @@
 .staff {
-  container-type: inline-size;
-  display: grid;
-  align-content: center;
-  height: 100%;
-  gap: 16px;
-  padding: 10px 8px 12px;
-  border-bottom: 2px solid var(--ink);
+  min-width: 0;
+  min-height: 0;
   overflow: hidden;
+  display: grid;
+  place-content: center;
 }
 
 .staff-lines {
   display: grid;
-  gap: 16px;
-  width: 100%;
-  justify-self: center;
 }
 
 .staff-system {
   position: relative;
 }
 
-.staff .pencil-ring {
+/* The live beat: a lit column, brighter on the downbeat. Moves by transform only. */
+.staff-live {
   position: absolute;
-  left: var(--ring-left, 50%);
-  top: var(--ring-top, 50%);
-  width: var(--ring-size, 8%);
-  height: auto;
-  aspect-ratio: 1;
-  transform: translate(-50%, -50%) rotate(-9deg);
-  pointer-events: none;
-  z-index: 0;
+  inset: 0 auto 0 0;
+  border-top: 3px solid var(--amber);
+  background: rgba(255, 176, 0, 0.14);
+  box-shadow: inset 0 0 14px rgba(255, 176, 0, 0.18);
+}
+
+.staff-live[data-downbeat='true'] {
+  border-top-color: var(--lime);
+  background: rgba(200, 255, 0, 0.12);
+  box-shadow: inset 0 0 18px rgba(200, 255, 0, 0.2);
 }
 
 .staff svg[data-system] {
   position: relative;
-  z-index: 1;
   display: block;
   width: 100%;
   height: auto;
-  overflow: visible;
+}
+
+.staff-accent {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 0 4px rgba(255, 176, 0, 0.6));
 }
 
 /* Staff lines & barlines */
 .staff-line {
-  stroke: var(--ink-soft);
+  stroke: rgba(255, 176, 0, 0.5);
   stroke-width: 1;
 }
 
 .staff-barline {
-  stroke: var(--ink);
-  stroke-width: 2;
+  stroke: rgba(255, 176, 0, 0.7);
+  stroke-width: 1.8;
 }
 
 .staff-ledger {
-  stroke: var(--ink-soft);
+  stroke: rgba(255, 176, 0, 0.7);
   stroke-width: 1.2;
 }
 
 /* Notes, stems, beams */
 .staff-note-normal {
-  fill: var(--ink);
+  fill: var(--amber);
+  filter: drop-shadow(0 0 4px rgba(255, 176, 0, 0.55));
 }
 
 .staff-note-normal[data-ghost='true'] {
-  fill: var(--ink-ghost);
+  fill: var(--amber-edge);
+  filter: none;
 }
 
 .staff-note-x {
-  stroke: var(--ink);
-  stroke-width: 2;
+  stroke: var(--amber);
+  stroke-width: 2.2;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 4px rgba(255, 176, 0, 0.55));
 }
 
 .staff-note-x[data-ghost='true'] {
-  stroke: var(--ink-ghost);
+  stroke: var(--amber-edge);
+  filter: none;
 }
 
 .staff-stem {
-  stroke: var(--ink);
-  stroke-width: 1.6;
+  stroke: var(--amber);
+  stroke-width: 2.2;
   stroke-linecap: round;
+  filter: drop-shadow(0 0 3px rgba(255, 176, 0, 0.45));
 }
 
 .staff-beam {
-  fill: var(--ink);
+  fill: var(--amber);
+  filter: drop-shadow(0 0 5px rgba(255, 176, 0, 0.6));
 }
 
 .staff-tuplet {
-  fill: var(--ink-soft);
-  font: 700 12px/1 var(--font-label);
+  fill: var(--amber-dim);
+  font: 700 12px/1 var(--font);
   text-anchor: middle;
 }
 
 /* Sticking row */
 .staff text[data-stick] {
-  font-family: var(--font-book);
-  font-weight: 700;
-  font-size: 15px;
+  font-family: var(--font);
+  font-weight: 800;
+  font-size: 28px;
   text-anchor: middle;
-  fill: var(--ink);
+  fill: var(--amber);
+  filter: drop-shadow(0 0 6px rgba(255, 176, 0, 0.65));
 }
 
 .staff text[data-stick][data-ghost='true'] {
-  font-weight: 400;
-  font-size: 12px;
-  fill: var(--ink-ghost);
+  font-weight: 600;
+  font-size: 20px;
+  fill: var(--amber-edge);
+  filter: none;
 }
 
 .staff text[data-grace] {
-  font-family: var(--font-book);
+  font-family: var(--font);
   font-weight: 700;
-  font-size: 10px;
+  font-size: 15px;
   text-anchor: end;
-  fill: var(--ink);
+  fill: var(--amber-dim);
 }
-
 
 /* Foot row */
 .staff text[data-foot] {
-  font-family: var(--font-book);
-  font-weight: 700;
+  font-family: var(--font);
+  font-weight: 800;
   font-size: 22px;
   text-anchor: middle;
-  fill: var(--ink);
+  fill: var(--amber-dim);
+  filter: drop-shadow(0 0 4px rgba(255, 176, 0, 0.45));
 }
 
 .staff text[data-foot][data-ghost='true'] {
-  font-weight: 400;
-  font-size: 14px;
-  fill: var(--ink-ghost);
+  font-weight: 500;
+  font-size: 15px;
+  fill: var(--amber-edge);
+  filter: none;
 }
 
 /* Counts row */
 .staff text[data-count] {
-  font-family: var(--font-book);
-  font-weight: 400;
-  font-size: 15px;
+  font-family: var(--font);
+  font-weight: 600;
+  font-size: 13px;
   text-anchor: middle;
-  fill: var(--ink-soft);
+  fill: var(--fg-soft);
 }
 
 .staff text[data-count][data-downbeat='true'] {
-  font-weight: 700;
-  font-size: 16px;
-  fill: var(--ink);
+  font-weight: 800;
+  font-size: 14px;
+  fill: var(--amber);
 }
 
 /* Ghost parentheses */
 .staff text[data-paren] {
-  font-family: var(--font-book);
+  font-family: var(--font);
   font-weight: 400;
-  font-size: 16px;
+  font-size: 15px;
   text-anchor: middle;
-  fill: var(--ink-ghost);
+  fill: var(--amber-edge);
 }
 
 /* Grace notes on staff */
 .staff-grace-head {
-  fill: var(--ink);
+  fill: var(--amber-dim);
 }
 
-.staff-grace-stem {
-  stroke: var(--ink);
-  stroke-width: 1.2;
-}
-
+.staff-grace-stem,
 .staff-grace-slash {
-  stroke: var(--ink);
-  stroke-width: 1.2;
+  stroke: var(--amber-dim);
+  stroke-width: 1.4;
 }
 
 /* Buzz */
 .staff-buzz {
-  font-family: var(--font-book);
+  font-family: var(--font);
   font-style: italic;
   font-weight: 700;
   font-size: 13px;
   text-anchor: middle;
-  fill: var(--ink);
+  fill: var(--amber);
+}
+
+/* Live beat highlight */
+.staff-beam-live,
+.staff-slot-live .staff-note-normal:not([data-ghost='true']),
+.staff-slot-live text[data-stick]:not([data-ghost='true']),
+.staff-slot-live text[data-foot]:not([data-ghost='true']) {
+  fill: #fff3c4;
+  filter: drop-shadow(0 0 7px rgba(255, 224, 130, 0.9));
+}
+
+.staff-slot-live .staff-stem,
+.staff-slot-live .staff-note-x:not([data-ghost='true']),
+.staff-slot-live .staff-accent {
+  stroke: #fff3c4;
+  filter: drop-shadow(0 0 6px rgba(255, 224, 130, 0.85));
+}
+
+.staff-rest {
+  fill: none;
+  stroke: var(--amber);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }

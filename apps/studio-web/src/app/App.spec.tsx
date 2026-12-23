@@ -52,28 +52,28 @@ describe('App shell', () => {
   it('opens on Today with four tabs in order', async () => {
     setup();
     const tabs = await screen.findAllByRole('tab');
-    expect(tabs.map((t) => t.textContent)).toEqual(['Today', 'Ladder', 'Songs', 'Metro']);
+    expect(tabs.map((t) => t.textContent)).toEqual(['Today', 'Click', 'Drill', 'Song']);
     expect(tab('Today').getAttribute('aria-selected')).toBe('true');
-    expect(tab('Metro').getAttribute('aria-selected')).toBe('false');
+    expect(tab('Click').getAttribute('aria-selected')).toBe('false');
     expect(screen.getByRole('tablist').getAttribute('aria-label')).toBe('Sections');
     expect(screen.getByRole('tabpanel', { name: 'Today' })).toBeTruthy();
     expect(screen.queryByTestId('bpm-readout')).toBeNull();
   });
 
-  it('shows the metronome on Metro and remembers the tab', async () => {
+  it('shows the metronome on Click and remembers the tab', async () => {
     const { kv } = setup();
-    fireEvent.click(await screen.findByRole('tab', { name: 'Metro' }));
-    expect(tab('Metro').getAttribute('aria-selected')).toBe('true');
+    fireEvent.click(await screen.findByRole('tab', { name: 'Click' }));
+    expect(tab('Click').getAttribute('aria-selected')).toBe('true');
     expect(tab('Today').getAttribute('aria-selected')).toBe('false');
-    expect(screen.getByRole('tabpanel', { name: 'Metro' })).toBeTruthy();
+    expect(screen.getByRole('tabpanel', { name: 'Click' })).toBeTruthy();
     expect(screen.getByTestId('bpm-readout')).toBeTruthy();
     await waitFor(() => expect(kv.set).toHaveBeenCalledWith('lastTab', 'metro'));
   });
 
   it('restores the last tab', async () => {
     setup('ladder');
-    await waitFor(() => expect(tab('Ladder').getAttribute('aria-selected')).toBe('true'));
-    expect(screen.getByRole('tabpanel', { name: 'Ladder' })).toBeTruthy();
+    await waitFor(() => expect(tab('Drill').getAttribute('aria-selected')).toBe('true'));
+    expect(screen.getByRole('tabpanel', { name: 'Drill' })).toBeTruthy();
   });
 
   it('ignores an unknown stored tab', async () => {
@@ -108,11 +108,18 @@ describe('App shell', () => {
     const today = await screen.findByRole('tab', { name: 'Today' });
     today.focus();
     fireEvent.keyDown(today, { key: 'ArrowRight' });
-    expect(tab('Ladder').getAttribute('aria-selected')).toBe('true');
-    expect(document.activeElement).toBe(tab('Ladder'));
-    fireEvent.keyDown(tab('Ladder'), { key: 'ArrowLeft' });
+    expect(tab('Click').getAttribute('aria-selected')).toBe('true');
+    expect(document.activeElement).toBe(tab('Click'));
+    fireEvent.keyDown(tab('Click'), { key: 'ArrowLeft' });
     fireEvent.keyDown(tab('Today'), { key: 'ArrowLeft' });
-    expect(tab('Metro').getAttribute('aria-selected')).toBe('true');
+    expect(tab('Song').getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('the status line names the click sound, and only on screens that have one', async () => {
+    setup('metro');
+    expect(await screen.findByText('Click: Woodblock')).toBeTruthy();
+    fireEvent.click(tab('Today'));
+    expect(screen.queryByText(/^Click: /)).toBeNull();
   });
 
   it('opens an exercise from the ladder and returns to the list', async () => {
@@ -133,7 +140,7 @@ describe('App shell', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'This week' })).toBeTruthy();
   });
 
-  it('Songs lists the library and opens each song in its player', async () => {
+  it('Song lists the library and opens each song in its player', async () => {
     const { players } = setup('songs');
     fireEvent.click(await screen.findByRole('button', { name: /^Back in Black/ }));
     expect(await screen.findByRole('heading', { level: 1, name: 'Back in Black' })).toBeTruthy();

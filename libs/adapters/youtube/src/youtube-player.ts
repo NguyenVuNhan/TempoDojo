@@ -77,6 +77,7 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
   let isReady = false;
   let destroyed = false;
   const listeners = new Set<(playing: boolean) => void>();
+  const errorListeners = new Set<() => void>();
 
   const ready = loadYouTubeApi().then(
     () =>
@@ -111,6 +112,8 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
             onError: () => {
               if (!isReady) {
                 reject(new VideoError('unavailable'));
+              } else {
+                for (const cb of errorListeners) cb();
               }
             },
           },
@@ -151,10 +154,17 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
         listeners.delete(cb);
       };
     },
+    onError(cb: () => void): () => void {
+      errorListeners.add(cb);
+      return () => {
+        errorListeners.delete(cb);
+      };
+    },
     destroy() {
       destroyed = true;
       isReady = false;
       listeners.clear();
+      errorListeners.clear();
       player?.destroy();
       player = null;
       container.remove();

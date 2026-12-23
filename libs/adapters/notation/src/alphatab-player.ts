@@ -6,7 +6,7 @@ import {
   type NotationPlayer,
   type TrackInfo,
 } from './notation-player';
-import { barRangeToTicks, pickDrumTrack, scoreInfoFrom } from './score-helpers';
+import { barRangeToTicks, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
 
 const STYLE_ELEMENT_ID = 'tempodojo-alphatab-styles';
 
@@ -17,20 +17,20 @@ function ensureStyles(): void {
   const style = document.createElement('style');
   style.id = STYLE_ELEMENT_ID;
   style.textContent = [
-    '.at-cursor-bar { background: color-mix(in srgb, var(--select) 15%, transparent); }',
-    // One Pencil Rule: the orange beat cursor shows only while playing.
+    '.at-cursor-bar { background: color-mix(in srgb, var(--lime) 15%, transparent); }',
+    // The amber beat cursor shows only while playing.
     // alphaTab styles the cursor inline, hence !important.
-    '.at-cursor-beat { background: var(--pencil); width: 3px; visibility: hidden !important; }',
+    '.at-cursor-beat { background: var(--amber); width: 3px; visibility: hidden !important; }',
     '[data-at-playing] .at-cursor-beat { visibility: visible !important; }',
-    '.at-selection div { background: color-mix(in srgb, var(--select) 20%, transparent); }',
-    '.at-highlight * { fill: var(--pencil); stroke: var(--pencil); }',
+    '.at-selection div { background: color-mix(in srgb, var(--lime) 20%, transparent); }',
+    '.at-highlight * { fill: var(--amber); stroke: var(--amber); }',
   ].join('\n');
   document.head.appendChild(style);
 }
 
 function applyThemeColors(settings: alphaTab.Settings): void {
   const styles = getComputedStyle(document.documentElement);
-  const inkValue = styles.getPropertyValue('--ink').trim();
+  const inkValue = styles.getPropertyValue('--fg').trim();
   if (!inkValue) {
     return;
   }
@@ -137,7 +137,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
     el.toggleAttribute('data-at-playing', e.state === alphaTab.synth.PlayerState.Playing);
   });
 
-  // Night page: re-ink the score when the OS scheme or the page theme changes while it is open.
+  // Re-ink the score when the OS scheme or the page theme changes while it is open.
   const rethemeScore = () => {
     applyThemeColors(api.settings);
     api.updateSettings();
@@ -212,6 +212,14 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         name: track.name,
         isDrums: track.staves.some((staff) => staff.isPercussion),
       }));
+    },
+
+    envelope(slicesPerBar: number): number[] {
+      const score = api.score;
+      if (!score || score.tracks.length === 0) {
+        return [];
+      }
+      return noteEnvelope(score.tracks[pickDrumTrack(score.tracks)].staves, score.masterBars, slicesPerBar);
     },
 
     play(): void {

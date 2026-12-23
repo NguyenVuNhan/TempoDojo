@@ -19,7 +19,7 @@ let n = 0;
 const ev = (type: 'play' | 'stop', at: number, source: PracticeSource = metro): PracticeEvent => ({ id: `e${++n}`, type, at, source });
 const twoSessions = [ev('play', MON), ev('stop', MON + 20 * MIN), ev('play', TUE, para), ev('stop', TUE + 15 * MIN, para)];
 
-function Harness(props: { repos: LadderRepos; events: PracticeEvent[]; onOpen: (e: Exercise) => void; onOpenMetro: () => void }) {
+function Harness(props: { repos: LadderRepos; events: PracticeEvent[]; onOpen: (e: Exercise) => void }) {
   const ladder = useLadder(props.repos);
   if (!ladder.loaded) return null;
   return (
@@ -28,7 +28,6 @@ function Harness(props: { repos: LadderRepos; events: PracticeEvent[]; onOpen: (
       events={{ all: async () => props.events }}
       now={() => NOW}
       onOpen={props.onOpen}
-      onOpenMetro={props.onOpenMetro}
       settingsExtra={<p>Backup goes here</p>}
     />
   );
@@ -37,10 +36,9 @@ function Harness(props: { repos: LadderRepos; events: PracticeEvent[]; onOpen: (
 const setup = async (events: PracticeEvent[] = [], prefs: Partial<Prefs> = {}) => {
   const m = memoryLadderRepos([], prefs);
   const onOpen = vi.fn();
-  const onOpenMetro = vi.fn();
-  render(<Harness repos={m.repos} events={events} onOpen={onOpen} onOpenMetro={onOpenMetro} />);
+  render(<Harness repos={m.repos} events={events} onOpen={onOpen} />);
   await screen.findByRole('heading', { level: 1, name: 'This week' });
-  return { ...m, onOpen, onOpenMetro };
+  return { ...m, onOpen };
 };
 
 describe('TodayScreen', () => {
@@ -93,12 +91,6 @@ describe('TodayScreen', () => {
     fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Minutes per week' }), { target: { value: '150' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save target' }));
     await waitFor(() => expect(prefs.save).toHaveBeenCalledWith(expect.objectContaining({ weeklyTarget: { sessions: 14, minutes: 150 } })));
-  });
-
-  it('opens the plain metronome', async () => {
-    const { onOpenMetro } = await setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Plain metronome' }));
-    expect(onOpenMetro).toHaveBeenCalled();
   });
 
   it('never mentions streaks', async () => {

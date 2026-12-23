@@ -4,18 +4,20 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px 16px;
-  background: var(--paper);
-  color: var(--ink);
-  border-top: 2px solid var(--ink);
-  padding: 12px max(clamp(16px, 5.5vw, 32px), calc((100% - 640px) / 2));
+  background: var(--bg);
+  color: var(--fg);
+  border-top: 1.5px solid var(--amber-edge);
+  box-shadow: 0 -2px 12px rgba(255, 176, 0, 0.18);
+  padding: 12px max(var(--gutter), calc((100% - 720px) / 2)) calc(18px + env(safe-area-inset-bottom));
 }
 
 .update-bar p {
   margin: 0;
-  font-family: var(--font-book);
+  color: var(--fg);
+  font-family: var(--font);
   font-weight: 400;
-  font-size: 1.125rem;
-  line-height: 1.2;
+  font-size: 0.9375rem;
+  line-height: 1.35;
 }
 
 .update-bar div {
@@ -25,32 +27,33 @@
 }
 
 .update-bar button {
-  height: 48px;
-  padding: 0 18px;
-  border: 2px solid var(--ink);
-  border-radius: 0;
-  font-family: var(--font-label);
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1.5px solid var(--amber-edge);
+  border-radius: var(--radius);
+  background: var(--amber-fill);
+  color: var(--amber);
+  font-family: var(--font);
   font-weight: 800;
-  font-size: 1rem;
-  letter-spacing: 0.12em;
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  text-shadow: var(--glow-amber-soft);
+  box-shadow: var(--glow-control);
   cursor: pointer;
 }
 
-/* Both outlined: Play is the one solid ink control while the bar shows. */
-.update-bar button {
-  background: transparent;
-  color: var(--ink);
-}
-
 .update-bar button:active {
-  background: var(--ink);
-  color: var(--paper);
+  border-color: var(--amber);
+  background: var(--amber);
+  color: #000;
+  text-shadow: none;
 }
 
 /* iPad landscape: line up with the 1180px page and tab bar. */
 @media (min-width: 900px) and (orientation: landscape) {
   .update-bar {
-    padding-inline: max(clamp(16px, 5.5vw, 32px), calc((100% - 1180px) / 2));
+    padding-inline: max(var(--gutter), calc((100% - 1180px) / 2));
   }
 }

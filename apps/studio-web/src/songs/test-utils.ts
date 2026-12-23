@@ -148,6 +148,14 @@ export class FakeVideoPlayer implements VideoPlayer {
     this.playing.add(cb);
     return () => this.playing.delete(cb);
   }
+  private errors = new Set<() => void>();
+  onError(cb: () => void) {
+    this.errors.add(cb);
+    return () => this.errors.delete(cb);
+  }
+  emitError() {
+    this.errors.forEach((cb) => cb());
+  }
   destroy = vi.fn((..._args: unknown[]) => undefined);
 }
 

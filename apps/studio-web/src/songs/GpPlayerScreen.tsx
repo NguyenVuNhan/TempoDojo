@@ -1,15 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import type { PracticeSource } from '@tempodojo/core-practice';
 import {
   clampGpPercent,
   normalizeRange,
   type LoopRange,
+  type LoopTrainer,
   type ScoreInfo,
   type Section,
   type Song,
 } from '@tempodojo/core-songlab';
 import { NotationError, type NotationPlayer, type TrackInfo } from '@tempodojo/notation';
+import { BeatFrame } from '../hud/BeatFrame';
+import { Dock, MuteButton } from '../hud/Dock';
+import { LoopTrack } from '../hud/LoopTrack';
+import { Nudges, percentNudgeLabel } from '../hud/Nudges';
+import { StatusLine } from '../hud/StatusLine';
+import { useTaps } from '../hud/useTaps';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
 import { SectionsSheet } from './SectionsSheet';
@@ -17,7 +24,7 @@ import { TracksSheet } from './TracksSheet';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
 import { useLoopTrainer } from './useLoopTrainer';
-import './gp-player.css';
+import './song-player.css';
 
 export interface GpPlayerScreenProps {
   song: Song;
@@ -28,6 +35,9 @@ export interface GpPlayerScreenProps {
   onOpenExercise: (ex: Exercise) => void;
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
 }
+
+/** Track detail: a value for each quarter of a bar. */
+const SLICES_PER_BAR = 4;
 
 const LOAD_ERROR_MESSAGE = 'This file could not be opened as a Guitar Pro or MusicXML score.';
 
@@ -44,6 +54,7 @@ export function GpPlayerScreen({
   const [current, setCurrent] = useState<Song>(song);
   const [info, setInfo] = useState<ScoreInfo | null>(null);
   const [tracks, setTracks] = useState<TrackInfo[]>([]);
+  const [envelope, setEnvelope] = useState<number[]>([]);
   const [loadError, setLoadError] = useState(false);
 
   const [bar, setBar] = useState(1);
@@ -61,7 +72,9 @@ export function GpPlayerScreen({
 
   useWakeLock(playing);
 
-  const trainer = useLoopTrainer(current.trainer, basePercent);
+  // The trainer counts passes, so it only owns the speed while something is looping.
+  const activeTrainer = loopEnabled ? current.trainer : null;
+  const trainer = useLoopTrainer(activeTrainer, basePercent);
   const effective = trainer.percent;
 
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -121,8 +134,8 @@ export function GpPlayerScreen({
       }
 
       const el = scoreRef.current;
-      const scrollEl = scrollRef.current ?? el;
       if (!el) return;
+      const scrollEl = scrollRef.current ?? el;
 
       const width = scrollEl.clientWidth || el.clientWidth;
       player = playersRef.current.notation(el, {
@@ -141,6 +154,7 @@ export function GpPlayerScreen({
         }
         setInfo(loaded);
         setTracks(player.tracks());
+        setEnvelope(player.envelope?.(SLICES_PER_BAR) ?? []);
         setFromInput('1');
         setToInput(String(Math.min(4, loaded.barCount)));
         player.setCountIn(countInRef.current);
@@ -229,9 +243,18 @@ export function GpPlayerScreen({
     }
   };
 
+  const handleTrainerChange = (t: LoopTrainer | null) => {
+    persist({ trainer: t });
+    if (t && !current.trainer && !loopEnabled) handleLoopToggle(true);
+  };
+
   const nudge = (delta: number) => {
     setBasePercent((prev) => clampGpPercent(prev + delta));
   };
+
+  const { tap, taps } = useTaps((bpm) => {
+    if (info && info.tempo > 0) setBasePercent(clampGpPercent((bpm / info.tempo) * 100));
+  });
 
   const toggleCountIn = (checked: boolean) => {
     setCountIn(checked);
@@ -260,7 +283,17 @@ export function GpPlayerScreen({
     toggle: togglePlay,
     nudge: (d) => nudge(d),
     nudgeBig: (d) => nudge(d * 5),
+    tap,
   });
+
+  const handleBracketChange = (a: number, b: number) => {
+    const from = String(a + 1);
+    const to = String(b);
+    setFromInput(from);
+    setToInput(to);
+    setLoopEnabled(true);
+    applyLoop(from, to);
+  };
 
   const handleLoopSection = (section: Section) => {
     if (section.range.kind !== 'bars') return;
@@ -278,110 +311,42 @@ export function GpPlayerScreen({
     setSectionsOpen(false);
   };
 
-  const currentRange: LoopRange | null =
-    loopEnabled && info
-      ? normalizeRange(
-          { kind: 'bars', startBar: Number(fromInput) || 1, endBar: Number(toInput) || 1 },
-          { barCount: info.barCount },
-        )
-      : null;
+  const enteredRange =
+    info &&
+    normalizeRange(
+      { kind: 'bars', startBar: Number(fromInput) || 1, endBar: Number(toInput) || 1 },
+      { barCount: info.barCount },
+    );
+  const currentRange: LoopRange | null = loopEnabled ? enteredRange : null;
+  const bracket = enteredRange?.kind === 'bars' ? enteredRange : null;
+
+  const barCount = info?.barCount ?? 0;
+  const sectionMarks = useMemo(() => (info?.markers ?? []).map((m) => m.bar - 1), [info]);
+  const shownBpm = info ? Math.round((info.tempo * effective) / 100) : null;
 
   return (
-    <main className="gp-page" data-playing={playing}>
-      <header className="running-head">
-        <button type="button" className="head-button" onClick={onBack}>
+    <main className="hud-screen song-screen" data-playing={playing}>
+      <BeatFrame beat={playing ? `${bar}-${trainer.pass}` : null} />
+      <StatusLine />
+
+      <header className="song-head">
+        <button type="button" className="back-button" onClick={onBack}>
           Back
         </button>
-        <span>Guitar Pro</span>
+        <div className="song-id">
+          <h1 className="song-name" title={current.title}>{current.title}</h1>
+          {/* At full speed the file tempo is the big number already. */}
+          <p className="song-sub">{info && effective !== 100 ? `${info.tempo} BPM in the file` : 'Guitar Pro'}</p>
+        </div>
+        <p className="song-bpm">
+          <span className="song-bpm-value">{shownBpm ?? '--'}</span>
+          <span className="song-bpm-unit">BPM</span>
+        </p>
       </header>
 
-      <div className="gp-head-block">
-        <h1 className="gp-title" title={current.title}>{current.title}</h1>
-        {info && <p className="gp-file-tempo">{`${info.tempo} BPM in the file`}</p>}
-      </div>
-
-      <section className="gp-controls" aria-label="Loop and tracks">
-        <span className="visually-hidden">
-          <label>
-            <span>From bar</span>
-            <input
-              type="number"
-              min={1}
-              max={info?.barCount}
-              value={fromInput}
-              onChange={(e) => handleFromChange(e.target.value)}
-            />
-          </label>
-          <label>
-            <span>To bar</span>
-            <input
-              type="number"
-              min={1}
-              max={info?.barCount}
-              value={toInput}
-              onChange={(e) => handleToChange(e.target.value)}
-            />
-          </label>
-        </span>
-
-        <div className="gp-toggles-row">
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={countIn}
-              onChange={(e) => toggleCountIn(e.target.checked)}
-            />
-            <span>Count-in</span>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={click}
-              onChange={(e) => toggleClick(e.target.checked)}
-            />
-            <span>Click</span>
-          </label>
-          <label className="check">
-            <input
-              type="checkbox"
-              checked={loopEnabled}
-              onChange={(e) => handleLoopToggle(e.target.checked)}
-            />
-            <span>Loop</span>
-          </label>
-
-          <div className="gp-drawer-actions">
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setTracksOpen(true)}
-            >
-              Tracks
-            </button>
-            <button
-              type="button"
-              className="text-button"
-              onClick={() => setSectionsOpen(true)}
-            >
-              Sections
-            </button>
-          </div>
-        </div>
-
-        <div className="gp-loop-disclosure" data-loop={loopEnabled || current.trainer !== null}>
-          {loopEnabled && (
-            <span className="gp-loop-range">{`Bars ${fromInput}–${toInput}`}</span>
-          )}
-          <TrainerControls
-            trainer={current.trainer}
-            onChange={(t) => persist({ trainer: t })}
-          />
-        </div>
-      </section>
-
-      <div className="gp-content">
+      <div className="stage">
         {loadError && (
-          <p role="alert" className="gp-error">
+          <p role="alert" className="stage-error">
             {LOAD_ERROR_MESSAGE}
           </p>
         )}
@@ -391,44 +356,93 @@ export function GpPlayerScreen({
         </div>
       </div>
 
-      <section className="gp-transport" aria-label="Transport">
-        <div className="gp-percent-row">
-          <span className="gp-percent-value" data-testid="song-percent">
+      <section className="deck" aria-label="Loop and speed">
+        <LoopTrack
+          length={barCount}
+          a={bracket ? bracket.startBar - 1 : null}
+          b={bracket ? bracket.endBar : null}
+          loopOn={loopEnabled}
+          position={bar - 1}
+          step={1}
+          minGap={1}
+          levels={envelope}
+          marks={sectionMarks}
+          describe={(edge, v) => `Bar ${edge === 'a' ? v + 1 : v}`}
+          onChange={handleBracketChange}
+        />
+
+        {info && !loadError && (
+          <p className="song-position">
+            <span>{`Bar ${bar} of ${info.barCount}`}</span>
+            {activeTrainer && <span>{`Pass ${trainer.pass + 1}`}</span>}
+          </p>
+        )}
+
+        <div className="loop-row">
+          <label className="check loop-check">
+            <input
+              type="checkbox"
+              checked={loopEnabled}
+              onChange={(e) => handleLoopToggle(e.target.checked)}
+            />
+            <span>Loop</span>
+          </label>
+          <label className="loop-field">
+            <span>From bar</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={info?.barCount}
+              value={fromInput}
+              onChange={(e) => handleFromChange(e.target.value)}
+            />
+          </label>
+          <label className="loop-field">
+            <span>To bar</span>
+            <input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={info?.barCount}
+              value={toInput}
+              onChange={(e) => handleToChange(e.target.value)}
+            />
+          </label>
+        </div>
+
+        {/* The loop trainer sets the speed itself while it is on. */}
+        <Nudges onNudge={nudge} label={percentNudgeLabel} disabled={activeTrainer !== null}>
+          <span className="percent-value" data-testid="song-percent">
             {`${effective} %`}
           </span>
-          {info && !loadError && (
-            <span className="gp-position">
-              <span>{`Bar ${bar} of ${info.barCount}`}</span>
-              {current.trainer && <span className="gp-pass">{`Pass ${trainer.pass + 1}`}</span>}
-            </span>
-          )}
-        </div>
+        </Nudges>
 
-        <div className="gp-nudges">
-          <button type="button" onClick={() => nudge(-5)} aria-label="Slower by 5 %">
-            −5
+        <div className="deck-options">
+          <label className="check">
+            <input type="checkbox" checked={countIn} onChange={(e) => toggleCountIn(e.target.checked)} />
+            <span>Count-in</span>
+          </label>
+          <button type="button" className="text-button" onClick={() => setTracksOpen(true)}>
+            Tracks
           </button>
-          <button type="button" onClick={() => nudge(-1)} aria-label="Slower by 1 %">
-            −1
-          </button>
-          <button type="button" onClick={() => nudge(1)} aria-label="Faster by 1 %">
-            +1
-          </button>
-          <button type="button" onClick={() => nudge(5)} aria-label="Faster by 5 %">
-            +5
+          <button type="button" className="text-button" onClick={() => setSectionsOpen(true)}>
+            Sections
           </button>
         </div>
-
-        <button
-          type="button"
-          className="gp-play"
-          onClick={togglePlay}
-          aria-pressed={playing}
-          disabled={!info || loadError}
-        >
-          {playing ? 'Stop' : 'Play'}
-        </button>
+        <TrainerControls trainer={current.trainer} onChange={handleTrainerChange} />
+        {current.trainer && !loopEnabled && <p className="deck-hint">Turn on Loop to start the trainer.</p>}
       </section>
+
+      <Dock
+        playing={playing}
+        onToggle={togglePlay}
+        playDisabled={!info || loadError}
+        onTap={tap}
+        taps={taps}
+        tapDisabled={!info || loadError || activeTrainer !== null}
+        secondary={<MuteButton muted={!click} onToggle={() => toggleClick(!click)} />}
+      />
 
       <TracksSheet
         open={tracksOpen}

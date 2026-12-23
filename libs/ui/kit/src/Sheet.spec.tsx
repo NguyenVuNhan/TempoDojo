@@ -36,4 +36,27 @@ describe('Sheet', () => {
     fireEvent.click(container.querySelector('.sheet-backdrop') as Element);
     expect(onClose).toHaveBeenCalledTimes(3);
   });
+
+  it('keeps Tab inside and gives focus back to its opener', () => {
+    const page = (open: boolean) => (
+      <>
+        <button type="button">Open</button>
+        <Sheet open={open} title="Presets" onClose={vi.fn()}>
+          <button type="button">Last</button>
+        </Sheet>
+      </>
+    );
+    const { rerender } = render(page(false));
+    const opener = screen.getByRole('button', { name: 'Open' });
+    opener.focus();
+    rerender(page(true));
+    const dialog = screen.getByRole('dialog');
+    screen.getByRole('button', { name: 'Last' }).focus();
+    fireEvent.keyDown(dialog, { key: 'Tab' });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Done' }));
+    fireEvent.keyDown(dialog, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Last' }));
+    rerender(page(false));
+    expect(document.activeElement).toBe(opener);
+  });
 });

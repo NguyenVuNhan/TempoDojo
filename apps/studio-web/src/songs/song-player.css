@@ -1,0 +1,414 @@
+/* Song mode: the score or video takes the hero zone; tempo sits in the head strip. */
+.hud-screen.song-screen {
+  --lime-fill: #1b2400;
+  --lime-edge: #7ea300;
+  --lime-dim: #9ec900;
+  --glow-lime-soft: 0 0 6px rgba(200, 255, 0, 0.45);
+  --glow-lime-control: 0 0 8px rgba(200, 255, 0, 0.2), inset 0 0 8px rgba(200, 255, 0, 0.12);
+  --glow-lime-box: 0 0 14px rgba(200, 255, 0, 0.65), 0 0 26px rgba(200, 255, 0, 0.28);
+  /* The deck's floor shows the track, position, speed pads and loop/speed row without scrolling. */
+  grid-template-rows: auto minmax(0, 1fr) clamp(238px, 34dvh, 420px) auto;
+  grid-template-areas: 'head' 'stage' 'deck' 'dock';
+}
+
+.song-head {
+  grid-area: head;
+  min-height: 56px;
+  padding: 4px var(--gutter);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.song-head .back-button {
+  color: var(--fg);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  text-decoration-color: var(--lime-edge);
+}
+
+.song-id {
+  flex: 1;
+  min-width: 0;
+}
+
+.song-name {
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--fg);
+  font: 700 0.875rem/1.25 var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.song-sub {
+  margin: 2px 0 0;
+  color: var(--fg-soft);
+  font: 500 0.6875rem/1.2 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.song-bpm {
+  flex: none;
+  margin: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--amber);
+}
+
+.song-bpm-value {
+  font: 800 clamp(2.125rem, 8.8vw, 2.75rem)/0.88 var(--font);
+  letter-spacing: -0.04em;
+  text-shadow: var(--glow-amber);
+  font-variant-numeric: tabular-nums;
+}
+
+.song-bpm-unit {
+  font: 800 0.75rem/1 var(--font);
+  letter-spacing: 0.06em;
+  text-shadow: var(--glow-amber-soft);
+}
+
+.stage {
+  grid-area: stage;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  border-top: 1px solid var(--line);
+}
+
+.stage-error {
+  align-self: center;
+  margin: 0;
+  padding: 16px var(--gutter);
+  font: 600 1rem/1.5 var(--font);
+}
+
+/* alphaTab draws absolutely positioned layers inside .gp-score-surface while .gp-score scrolls. */
+/* isolation keeps alphaTab's z-index 1000 cursors under the frames and sheets. */
+.gp-score {
+  isolation: isolate;
+  position: relative;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.gp-score-surface {
+  position: relative;
+  width: 100%;
+  padding-bottom: 35%;
+}
+
+.yt-video-box {
+  place-self: center;
+  height: 100%;
+  max-width: calc(100% - 2 * var(--gutter));
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+}
+
+.yt-video-slot,
+.yt-video-slot iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+
+/* Deck rows */
+.song-screen .deck {
+  padding-bottom: 12px;
+  scrollbar-color: var(--lime-edge) transparent;
+}
+
+.song-position {
+  margin: 0;
+  padding: 2px 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 16px;
+  color: var(--fg-soft);
+  font: 600 0.75rem/1.2 var(--font);
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Lime control style inside the song deck */
+.song-screen .nudge {
+  border: 1.5px solid var(--lime-edge);
+  background: var(--lime-fill);
+  color: var(--lime);
+  text-shadow: var(--glow-lime-soft);
+  box-shadow: var(--glow-lime-control);
+}
+
+.song-screen .nudge:active {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+  box-shadow: var(--glow-lime-box);
+}
+
+.percent-value {
+  color: var(--lime);
+  font: 800 1.375rem/1 var(--font);
+  letter-spacing: -0.03em;
+  text-shadow: var(--glow-lime);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.yt-ab button {
+  min-height: 48px;
+  padding: 0 4px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 0.875rem/1 var(--font);
+  text-shadow: var(--glow-lime-soft);
+  box-shadow: var(--glow-lime-control);
+  cursor: pointer;
+}
+
+.yt-ab button {
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.yt-ab button:active {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+  box-shadow: var(--glow-lime-box);
+}
+
+.yt-ab {
+  display: grid;
+  grid-template-columns: 1fr 1fr auto;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+}
+
+.song-screen .segmented.speed-rates {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.song-screen .segmented.speed-rates span {
+  border: 1.5px solid var(--lime-edge);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font-weight: 700;
+  text-shadow: var(--glow-lime-soft);
+  box-shadow: var(--glow-lime-control);
+  transition: none;
+}
+
+.song-screen .segmented.speed-rates label:hover input:not(:checked) + span {
+  border-color: var(--lime);
+  background: var(--lime-fill);
+  color: var(--lime);
+}
+
+.song-screen .segmented.speed-rates input:disabled:not(:checked) + span {
+  border-color: var(--line);
+  background: none;
+  color: var(--fg-dim);
+  text-shadow: none;
+  box-shadow: none;
+}
+
+.song-screen .segmented.speed-rates input:checked + span {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+  box-shadow: var(--glow-lime-box);
+}
+
+.song-screen .deck .check span {
+  padding: 0 10px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 0.75rem/1.1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  text-shadow: var(--glow-lime-soft);
+  box-shadow: var(--glow-lime-control);
+  white-space: nowrap;
+}
+
+.song-screen .deck .check span::before {
+  width: 12px;
+  height: 12px;
+  border: 1.5px solid currentColor;
+  border-radius: 2px;
+}
+
+.song-screen .deck .check input:checked + span {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+  box-shadow: var(--glow-lime-box);
+}
+
+.song-screen .deck .check input:checked + span::before {
+  background: #000;
+  border-color: #000;
+}
+
+.song-screen .deck .check input:disabled + span {
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--fg-dim);
+  text-shadow: none;
+  box-shadow: none;
+  cursor: default;
+}
+
+.loop-row {
+  display: grid;
+  grid-template-columns: auto 1fr 1fr;
+  align-items: end;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.loop-field,
+.song-screen .deck .num {
+  display: grid;
+  gap: 4px;
+  color: var(--fg-soft);
+  font: 500 0.6875rem/1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.loop-field input,
+.song-screen .deck .num input {
+  width: 100%;
+  min-height: 48px;
+  padding: 0 10px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 1.0625rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  box-shadow: var(--glow-lime-control);
+}
+
+.song-screen .deck .text-button {
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 0.75rem/1 var(--font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: var(--glow-lime-soft);
+  box-shadow: var(--glow-lime-control);
+}
+
+.song-screen .deck .text-button:active:not(:disabled) {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+  box-shadow: var(--glow-lime-box);
+}
+
+.deck-options {
+  padding: 8px 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 8px 12px;
+  border-top: 1px solid var(--line);
+}
+
+.deck-hint {
+  margin: 0 0 8px;
+  color: var(--fg-soft);
+  font: 500 0.8125rem/1.45 var(--font);
+}
+
+.yt-bpm-field {
+  width: 128px;
+}
+
+.trainer-controls {
+  border-top: 1px solid var(--line);
+  padding-top: 8px;
+}
+
+/* Track list in the Tracks sheet */
+.gp-tracks {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.gp-track-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 16px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.gp-track-row:last-child {
+  border-bottom: 0;
+}
+
+.gp-track-row .row-title {
+  margin: 0;
+}
+
+.gp-track-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+@media (orientation: landscape) and (min-width: 640px) {
+  .hud-screen.song-screen {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-areas: 'head deck' 'stage deck' 'stage dock';
+  }
+
+  .yt-video-box {
+    width: 100%;
+    height: auto;
+    max-height: 100%;
+  }
+}
+
+.song-screen .check input:disabled + span::before {
+  border-color: currentColor;
+  background: none;
+  box-shadow: none;
+}

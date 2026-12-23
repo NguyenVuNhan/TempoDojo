@@ -24,6 +24,37 @@ export function barRangeToTicks(
   };
 }
 
+interface EnvelopeStaff {
+  bars: { voices: { beats: { playbackStart: number; isRest: boolean; notes: { accentuated: number }[] }[] }[] }[];
+}
+
+/**
+ * How busy each slice of each bar is, 0–1: notes struck in the slice, accents counting half again.
+ * Read from the score, so the picture lines up with the bars exactly.
+ */
+export function noteEnvelope(
+  staves: EnvelopeStaff[],
+  masterBars: { calculateDuration(): number }[],
+  slicesPerBar: number,
+): number[] {
+  const out = new Array<number>(masterBars.length * slicesPerBar).fill(0);
+  masterBars.forEach((master, barIndex) => {
+    const duration = master.calculateDuration();
+    if (duration <= 0) return;
+    for (const staff of staves) {
+      for (const voice of staff.bars[barIndex]?.voices ?? []) {
+        for (const beat of voice.beats) {
+          if (beat.isRest) continue;
+          const slice = Math.min(slicesPerBar - 1, Math.max(0, Math.floor((beat.playbackStart / duration) * slicesPerBar)));
+          for (const note of beat.notes) out[barIndex * slicesPerBar + slice] += note.accentuated ? 1.5 : 1;
+        }
+      }
+    }
+  });
+  const peak = Math.max(...out, 0);
+  return peak > 0 ? out.map((v) => v / peak) : out;
+}
+
 /** Collapses whitespace, including the non-breaking spaces some imports produce, so titles can wrap. */
 function clean(text: string): string {
   return text.replace(/\s+/gu, ' ').trim();

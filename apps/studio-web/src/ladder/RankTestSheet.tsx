@@ -110,6 +110,23 @@ export function RankTestSheet({
   const readout =
     !position || position.countIn ? 'Count-in' : `Bar ${position.bar + 1} of ${RANK_TEST_BARS}`;
 
+  // The test is played from the notation, so while it runs the sheet steps aside for one strip.
+  if (open && step === 'running') {
+    return (
+      <section className="rank-run" aria-label="Rank test">
+        <p className="rank-run-bar">{readout}</p>
+        {position && !position.countIn && (
+          <p className="rank-run-click" data-muted={position.muted}>
+            {position.muted ? 'Silent' : 'Click'}
+          </p>
+        )}
+        <button type="button" className="rank-run-stop" onClick={handleStop}>
+          Stop test
+        </button>
+      </section>
+    );
+  }
+
   return (
     <Sheet open={open} title="Rank test" onClose={onClose}>
       {step === 'setup' && (
@@ -132,34 +149,13 @@ export function RankTestSheet({
             </div>
             <p className="rank-test-target-line">{targetLine}</p>
             <p className="rank-test-note">
-              One count-in bar, then 8 bars: 2 with the click, 2 silent. Come back in on beat 1 every time.
+              One count-in bar, then 8 bars: 2 with the click, 2 silent, twice. Come back in on beat 1 every time.
             </p>
           </section>
           <section className="field">
             <div className="rank-test-actions">
               <button type="button" className="rank-test-primary" onClick={handleStart}>
                 Start test
-              </button>
-            </div>
-          </section>
-        </>
-      )}
-
-      {step === 'running' && (
-        <>
-          <section className="field">
-            <p className="rank-test-target-line">{targetLine}</p>
-            <p className="rank-test-readout">{readout}</p>
-            {position && !position.countIn && (
-              <p className="rank-test-click" data-muted={position.muted}>
-                {position.muted ? 'Silent' : 'Click'}
-              </p>
-            )}
-          </section>
-          <section className="field">
-            <div className="rank-test-actions">
-              <button type="button" className="rank-test-stop" onClick={handleStop}>
-                Stop test
               </button>
             </div>
           </section>

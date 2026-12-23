@@ -50,7 +50,9 @@ describe('TrainerControls', () => {
     expect(screen.getByText('Starts at 60 %, +5 % every 2 passes, up to 100 %.')).toBeTruthy();
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Start %' }), { target: { value: '70' } });
     expect(onChange).toHaveBeenLastCalledWith({ ...t, startPercent: 70 });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Every N passes' }), { target: { value: '0' } });
+    const passes = screen.getByRole('spinbutton', { name: 'Every N passes' });
+    fireEvent.change(passes, { target: { value: '0' } });
+    fireEvent.blur(passes);
     expect(onChange).toHaveBeenLastCalledWith({ ...t, everyPasses: 1 });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
     expect(onChange).toHaveBeenLastCalledWith(null);

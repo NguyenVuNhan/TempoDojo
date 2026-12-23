@@ -2,6 +2,7 @@ import { VOICES } from '@tempodojo/audio-web';
 import {
   clickPreset2and4,
   defaultBeatUnit,
+  nextAccent,
   pulsesPerBar,
   resizeAccents,
   type Meter,
@@ -10,6 +11,7 @@ import {
   type SubdivisionLevel,
 } from '@tempodojo/core-metronome';
 import { Sheet } from '@tempodojo/ui-kit';
+import { AccentEditor } from './AccentEditor';
 
 const MIN_BEATS = 1;
 const MAX_BEATS = 16;
@@ -128,6 +130,23 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
       </section>
 
       <section className="field">
+        <h3 className="field-label">Accents</h3>
+        <AccentEditor
+          accents={settings.accents}
+          onCycle={(index) =>
+            onChange({ accents: settings.accents.map((a, i) => (i === index ? nextAccent(a) : a)) })
+          }
+        />
+        <button
+          type="button"
+          className="text-button"
+          onClick={() => onChange({ accents: clickPreset2and4(settings.meter) })}
+        >
+          Click on 2 and 4
+        </button>
+      </section>
+
+      <section className="field">
         <h3 className="field-label">Subdivision</h3>
         <div className="segmented" role="radiogroup" aria-label="Subdivision">
           {SUBDIVISIONS.map((sub) => (
@@ -197,17 +216,6 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
             </label>
           ))}
         </div>
-      </section>
-
-      <section className="field">
-        <h3 className="field-label">Accents</h3>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => onChange({ accents: clickPreset2and4(settings.meter) })}
-        >
-          Click on 2 and 4
-        </button>
       </section>
     </Sheet>
   );

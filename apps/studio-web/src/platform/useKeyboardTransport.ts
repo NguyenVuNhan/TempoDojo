@@ -4,6 +4,8 @@ export interface KeyboardTransportHandlers {
   toggle: () => void;
   nudge: (delta: number) => void;
   nudgeBig?: (direction: 1 | -1) => void;
+  /** T key: tap tempo. */
+  tap?: () => void;
 }
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -22,7 +24,7 @@ function isEditableTarget(target: EventTarget | null): boolean {
 }
 
 /**
- * Binds global keyboard shortcuts for transport play/pause and tempo nudging,
+ * Binds global keyboard shortcuts for transport play/pause (Space), tap tempo (T) and tempo nudging,
  * ignoring key repeats and events originating from editable elements.
  */
 export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void {
@@ -38,7 +40,8 @@ export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void 
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat || isEditableTarget(e.target)) {
+      // An open sheet has the keyboard: nothing may start or change tempo behind it.
+      if (e.repeat || isEditableTarget(e.target) || document.querySelector('[aria-modal="true"]')) {
         return;
       }
 
@@ -48,6 +51,12 @@ export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void 
         case 'PageUp':
           e.preventDefault();
           handlersRef.current.toggle();
+          break;
+        case 't':
+        case 'T':
+          if (e.ctrlKey || e.metaKey || e.altKey || !handlersRef.current.tap) return;
+          e.preventDefault();
+          handlersRef.current.tap();
           break;
         case 'ArrowUp':
           e.preventDefault();

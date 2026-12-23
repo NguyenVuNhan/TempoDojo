@@ -5,7 +5,7 @@ import { AppleSoundTip } from './AppleSoundTip';
 import { SoundBanner } from './SoundBanner';
 import { useSoundState } from './useSoundState';
 
-const BANNER = 'The iPad paused the sound. Tap to resume.';
+const BANNER = 'Sound paused. Tap to resume.';
 
 describe('useSoundState', () => {
   it('banner shows when audio is interrupted while playing', async () => {
