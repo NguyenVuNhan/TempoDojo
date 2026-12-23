@@ -69,7 +69,6 @@ const setup = (patch: Partial<SectionsSheetProps> = {}, sections: Section[] = [i
     open: true,
     song,
     currentRange: { kind: 'bars', startBar: 9, endBar: 12 } as LoopRange,
-    currentPercent: 85,
     exercises,
     onChange: vi.fn(),
     onLoop: vi.fn(),
@@ -83,23 +82,33 @@ const setup = (patch: Partial<SectionsSheetProps> = {}, sections: Section[] = [i
   return props;
 };
 
-const rowOf = (name: string) => screen.getByRole('heading', { level: 3, name }).closest('li')!;
+const rowOf = (name: string) => screen.getByRole('button', { name: `Loop ${name}` }).closest('li')!;
+const edit = (name: string) => fireEvent.click(screen.getByRole('button', { name: `Edit ${name}` }));
 
 describe('SectionsSheet', () => {
-  it('lists sections with range, best tempo and origin', () => {
+  it('lists one row per section: range and best tempo, with editing folded away', () => {
     setup();
     expect(screen.getByRole('dialog', { name: 'Sections' })).toBeTruthy();
     expect(within(rowOf('Intro')).getByText('Bars 1–4')).toBeTruthy();
     expect(within(rowOf('Intro')).getByText('Best 90 %')).toBeTruthy();
-    expect(within(rowOf('Intro')).getByText('From the file')).toBeTruthy();
-    expect(within(rowOf('Fill into chorus')).getByText('No clean pass yet')).toBeTruthy();
+    expect(within(rowOf('Fill into chorus')).queryByText(/Best/)).toBeNull();
+    expect(screen.queryByRole('combobox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Delete section' })).toBeNull();
+  });
+
+  it('marks the section that is looping, and does not offer to save it twice', () => {
+    setup({ currentRange: { kind: 'bars', startBar: 1, endBar: 4 } });
+    expect(screen.getByRole('button', { name: 'Loop Intro' }).getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Loop Fill into chorus' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByText('This loop is saved as Intro.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save loop' })).toBeNull();
   });
 
   it('saves the current loop as a named section', () => {
     const p = setup();
     expect((screen.getByRole('textbox', { name: 'Section name' }) as HTMLInputElement).value).toBe('Section 3');
     fireEvent.change(screen.getByRole('textbox', { name: 'Section name' }), { target: { value: 'Verse groove' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save loop as section' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save loop' }));
     expect(p.onChange).toHaveBeenCalledWith([
       intro,
       fill,
@@ -109,22 +118,14 @@ describe('SectionsSheet', () => {
 
   it('cannot save without a loop', () => {
     setup({ currentRange: null });
-    expect(screen.queryByRole('button', { name: 'Save loop as section' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save loop' })).toBeNull();
     expect(screen.getByText('Set a loop first, then save it here as a section.')).toBeTruthy();
   });
 
   it('loops a section', () => {
     const p = setup();
-    fireEvent.click(within(rowOf('Fill into chorus')).getByRole('button', { name: 'Loop' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Loop Fill into chorus' }));
     expect(p.onLoop).toHaveBeenCalledWith(fill);
-  });
-
-  it('records a clean pass at the current tempo and never lowers it', () => {
-    const p = setup();
-    fireEvent.click(within(rowOf('Fill into chorus')).getByRole('button', { name: 'Clean at 85 %' }));
-    expect(p.onChange).toHaveBeenLastCalledWith([intro, { ...fill, bestCleanPercent: 85 }]);
-    fireEvent.click(within(rowOf('Intro')).getByRole('button', { name: 'Clean at 85 %' }));
-    expect(p.onChange).toHaveBeenLastCalledWith([intro, fill]);
   });
 
   it('links an exercise and opens it from the row', () => {
@@ -137,19 +138,36 @@ describe('SectionsSheet', () => {
 
   it('chooses an exercise to link', () => {
     const p = setup();
+    edit('Fill into chorus');
     fireEvent.change(within(rowOf('Fill into chorus')).getByRole('combobox', { name: 'Linked exercise' }), { target: { value: 'pas-16' } });
     expect(p.onChange).toHaveBeenLastCalledWith([intro, { ...fill, exerciseId: 'pas-16' }]);
   });
 
   it('renames and deletes (after asking)', () => {
     const p = setup();
-    fireEvent.click(within(rowOf('Intro')).getByRole('button', { name: 'Rename' }));
-    const input = within(rowOf('Intro')).getByRole('textbox', { name: 'New name' });
+    edit('Intro');
+    const input = screen.getByRole('textbox', { name: 'Name' });
     fireEvent.change(input, { target: { value: 'Opening' } });
     fireEvent.keyDown(input, { key: 'Enter' });
+    fireEvent.blur(input);
+    expect(p.onChange).toHaveBeenCalledTimes(1);
     expect(p.onChange).toHaveBeenLastCalledWith([{ ...intro, name: 'Opening' }, fill]);
-    fireEvent.click(within(rowOf('Fill into chorus')).getByRole('button', { name: 'Delete' }));
+    edit('Fill into chorus');
+    expect(screen.getAllByRole('textbox', { name: 'Name' })).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete section' }));
     expect(p.confirm).toHaveBeenCalledWith('Delete the section "Fill into chorus"?');
     expect(p.onChange).toHaveBeenLastCalledWith([intro]);
+  });
+
+  it('Escape drops the new name and leaves the sheet open', () => {
+    const p = setup();
+    edit('Intro');
+    const input = screen.getByRole('textbox', { name: 'Name' });
+    input.focus();
+    fireEvent.change(input, { target: { value: 'Opening' } });
+    fireEvent.keyDown(input, { key: 'Escape' });
+    expect(screen.queryByRole('textbox', { name: 'Name' })).toBeNull();
+    expect(p.onChange).not.toHaveBeenCalled();
+    expect(p.onClose).not.toHaveBeenCalled();
   });
 });

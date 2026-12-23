@@ -19,6 +19,7 @@ import { StatusLine } from '../hud/StatusLine';
 import { useTaps } from '../hud/useTaps';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
+import { SectionClean } from './SectionClean';
 import { SectionsSheet } from './SectionsSheet';
 import { TracksSheet } from './TracksSheet';
 import { TrainerControls } from './TrainerControls';
@@ -418,6 +419,8 @@ export function GpPlayerScreen({
           </span>
         </Nudges>
 
+        <SectionClean sections={current.sections} range={currentRange} percent={effective} onChange={(sections) => persist({ sections })} />
+
         <div className="deck-options">
           <label className="check">
             <input type="checkbox" checked={countIn} onChange={(e) => toggleCountIn(e.target.checked)} />
@@ -456,7 +459,6 @@ export function GpPlayerScreen({
         open={sectionsOpen}
         song={current}
         currentRange={currentRange}
-        currentPercent={effective}
         exercises={exercises}
         onChange={(sections) => persist({ sections })}
         onLoop={handleLoopSection}

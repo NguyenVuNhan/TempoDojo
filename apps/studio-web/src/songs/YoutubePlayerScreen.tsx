@@ -13,6 +13,7 @@ import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { SoundBanner } from '../platform/SoundBanner';
 import { useSoundState } from '../platform/useSoundState';
 import { useWakeLock } from '../platform/useWakeLock';
+import { SectionClean } from './SectionClean';
 import { SectionsSheet } from './SectionsSheet';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
@@ -438,6 +439,8 @@ export function YoutubePlayerScreen({
           </div>
         )}
 
+        <SectionClean sections={current.sections} range={currentRange} percent={Math.round(effectiveRate * 100)} onChange={(sections) => persist({ sections })} />
+
         <div className="deck-options">
           <label className="num yt-bpm-field">
             <span>Song BPM</span>
@@ -492,7 +495,6 @@ export function YoutubePlayerScreen({
         open={sectionsOpen}
         song={current}
         currentRange={currentRange}
-        currentPercent={Math.round(effectiveRate * 100)}
         exercises={exercises}
         onChange={(sections: Section[]) => persist({ sections })}
         onLoop={handleLoopSection}

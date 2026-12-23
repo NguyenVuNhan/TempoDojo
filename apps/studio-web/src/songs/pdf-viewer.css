@@ -1,270 +1,161 @@
-.pdf-page {
-  min-height: 100%;
-  width: 100%;
-  max-width: none;
-  margin: 0;
-  padding: 0 var(--gutter) calc(28px + env(safe-area-inset-bottom));
-  display: grid;
+.hud-screen.song-screen.pdf-screen {
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: auto auto auto 1fr;
-  grid-template-areas:
-    'head'
-    'audio'
-    'turn'
-    'page';
-  gap: 6px;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'head' 'page' 'turn';
 }
 
-.pdf-page .song-name {
+.pdf-counter {
+  flex: none;
+  margin: 0;
   color: var(--lime);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  text-shadow: var(--glow-lime);
-}
-
-.pdf-page .song-sub {
-  color: var(--fg-soft);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-
-.pdf-audio {
-  grid-area: audio;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 10px;
-  padding: 4px 0;
-}
-
-.pdf-video-box {
-  width: 160px;
-  aspect-ratio: 16 / 9;
-  max-height: 90px;
-  background: var(--bg);
-  border: 1.5px solid var(--amber-edge);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-
-.pdf-video-play {
-  width: auto;
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0 14px;
-  border: 1.5px solid var(--amber);
-  border-radius: var(--radius);
-  background: var(--amber);
-  color: #000;
-  font: 800 0.75rem/1 var(--font);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  box-shadow: var(--glow-amber-box);
-  cursor: pointer;
-}
-
-.pdf-video-play[aria-pressed='true'] {
-  background: var(--amber-fill);
-  color: var(--amber);
-  box-shadow: var(--glow-amber-control);
-}
-
-.pdf-speed span {
-  min-height: 48px;
-  min-width: 48px;
-  padding: 0 8px;
-  font-size: 0.75rem;
-}
-
-.pdf-pair-btn {
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0 12px;
-  font-size: 0.75rem;
+  font: 700 0.875rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  text-shadow: var(--glow-lime-soft);
 }
 
 .pdf-stage {
   grid-area: page;
   min-width: 0;
-  align-self: start;
-  padding-top: 4px;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+  padding: 0;
+  margin-inline: 14px;
 }
 
-.pdf-canvas-wrap {
-  position: relative;
-  width: fit-content;
-  max-width: 100%;
-  margin: 0 auto;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  overflow: hidden;
-  background: var(--bg);
+.pdf-pages {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
+.pdf-stage[data-scrolls] {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.pdf-stage[data-scrolls] .pdf-pages {
+  position: static;
 }
 
 .pdf-canvas {
   display: block;
-  max-width: 100%;
+  border-radius: 4px;
+  /* The filter below inverts this too: light here is a dark hairline on screen. */
+  box-shadow: 0 0 0 1px #d6d6d6;
+  /* A white sheet glares in a dim room, so print it in reverse. */
+  filter: invert(1) hue-rotate(180deg);
 }
 
-.pdf-tap {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 33.333%;
-  min-width: 48px;
-  min-height: 48px;
-  padding: 0;
-  border: 0;
-  border-radius: var(--radius);
-  background: transparent;
-  cursor: pointer;
-}
-
-.pdf-tap-prev {
-  left: 0;
-}
-
-.pdf-tap-next {
-  right: 0;
-}
-
-.pdf-tap:active {
-  background: color-mix(in srgb, var(--amber) 12%, transparent);
+.pdf-alert {
+  margin: 0;
+  padding: 16px;
+  font: 700 1rem/1.4 var(--font);
+  color: var(--amber);
 }
 
 .pdf-turn {
   grid-area: turn;
-  position: static;
-  background: var(--bg);
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  padding: 6px 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px 12px;
-}
-
-.pdf-counter {
-  margin: 0;
-  color: var(--amber);
-  font: 700 0.9375rem/1 var(--font);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-  text-shadow: var(--glow-amber-soft);
-}
-
-.pdf-turn-buttons {
-  display: inline-flex;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 8px var(--gutter) calc(18px + env(safe-area-inset-bottom));
 }
 
 .pdf-turn-btn {
   min-width: 48px;
-  min-height: 48px;
+  min-height: 72px;
   padding: 0 12px;
-  border: 1.5px solid var(--amber-edge);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1.5px solid var(--lime-edge);
   border-radius: var(--radius);
-  background: var(--amber-fill);
-  color: var(--amber);
-  font: 700 0.75rem/1 var(--font);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 0.8125rem/1 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  text-shadow: var(--glow-amber-soft);
-  box-shadow: var(--glow-control);
+  text-shadow: var(--glow-lime-soft);
+  box-shadow: var(--glow-lime-control);
   cursor: pointer;
 }
 
+.pdf-turn-next {
+  flex-direction: row-reverse;
+}
+
+.pdf-turn-btn svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .pdf-turn-btn:active:not(:disabled) {
-  border-color: var(--amber);
-  background: var(--amber);
+  border-color: var(--lime);
+  background: var(--lime);
   color: #000;
   text-shadow: none;
+  box-shadow: var(--glow-lime-box);
 }
 
 .pdf-turn-btn:disabled {
   border-color: var(--line);
-  background: var(--bg);
+  background: none;
   color: var(--fg-dim);
   text-shadow: none;
   box-shadow: none;
   cursor: default;
 }
 
-.pdf-link-field {
-  display: grid;
-  gap: 8px;
-}
+@media (orientation: landscape) and (min-width: 640px) {
+  .hud-screen.song-screen.pdf-screen {
+    grid-template-columns: 72px minmax(0, 1fr) 72px;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas: 'head head head' 'prev page next';
+    column-gap: 8px;
+    padding: 0 var(--gutter) calc(18px + env(safe-area-inset-bottom));
+  }
 
-.pdf-link-field input {
-  min-height: 48px;
-  width: 100%;
-  padding: 0 12px;
-  border: 1.5px solid var(--amber-edge);
-  border-radius: var(--radius);
-  background: var(--amber-fill);
-  color: var(--fg);
-  font: 500 1rem/1.2 var(--font);
-  box-shadow: var(--glow-control);
-}
+  .pdf-screen .song-head {
+    padding-inline: 0;
+  }
 
-.pdf-sheet-primary {
-  width: 100%;
-  min-height: 48px;
-  padding: 0 16px;
-  border: 1.5px solid var(--amber);
-  border-radius: var(--radius);
-  background: var(--amber);
-  color: #000;
-  font: 800 0.9375rem/1 var(--font);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  box-shadow: var(--glow-amber-box);
-  cursor: pointer;
-}
+  .pdf-stage {
+    margin-inline: 0;
+  }
 
-.pdf-sheet-primary:active {
-  background: var(--amber-fill);
-  color: var(--amber);
-  box-shadow: var(--glow-amber-control);
-}
+  .pdf-turn {
+    display: contents;
+  }
 
-.pdf-alert {
-  margin: 0;
-  font: 700 1rem/1.4 var(--font);
-  color: var(--amber);
-}
+  .pdf-turn-prev {
+    grid-area: prev;
+  }
 
-/* Grid children shrink to the column: a wide score, video or page scrolls inside instead of widening the screen. */
-.pdf-audio,
-.pdf-stage {
-  min-width: 0;
-}
+  .pdf-turn-next {
+    grid-area: next;
+    flex-direction: column;
+  }
 
-/* A white sheet glares in a dim room, so print it in reverse. */
-.pdf-canvas {
-  filter: invert(1) hue-rotate(180deg);
-}
-
-/* Paired-video speed is changed mid-song: compact inline 4-column grid. */
-.pdf-page .segmented {
-  display: inline-grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 4px;
-}
-
-.pdf-page .segmented span {
-  min-height: 48px;
-  min-width: 48px;
-  padding: 0 8px;
-  font-size: 0.75rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.pdf-page .song-head {
-  padding-inline: 0;
+  .pdf-turn-btn {
+    height: 100%;
+    min-height: 0;
+    padding: 8px 4px;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 0.6875rem;
+    letter-spacing: 0.04em;
+  }
 }

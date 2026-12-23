@@ -1,23 +1,22 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { TRACKS, type Exercise } from '@tempodojo/core-ladder';
 import {
   newSection,
   normalizeRange,
   rangeLabel,
-  recordSectionClean,
   type LoopRange,
   type Section,
   type Song,
 } from '@tempodojo/core-songlab';
 import { Sheet } from '@tempodojo/ui-kit';
 import { TRACK_LABEL } from '../ladder/labels';
+import { sameRange } from './SectionClean';
 import './sections.css';
 
 export interface SectionsSheetProps {
   open: boolean;
   song: Song;
   currentRange: LoopRange | null;
-  currentPercent: number;
   exercises: Exercise[];
   onChange: (sections: Section[]) => void;
   onLoop: (s: Section) => void;
@@ -30,12 +29,105 @@ export interface SectionsSheetProps {
 const defaultConfirm = (m: string) => window.confirm(m);
 const defaultMakeId = () => crypto.randomUUID();
 
+interface SectionEditorProps {
+  section: Section;
+  exercises: Exercise[];
+  onRename: (name: string) => void;
+  onLinkExercise: (exerciseId: string | null) => void;
+  onDelete: () => void;
+  onClose: () => void;
+}
+
+function SectionEditor({
+  section,
+  exercises,
+  onRename,
+  onLinkExercise,
+  onDelete,
+  onClose,
+}: SectionEditorProps) {
+  const [draft, setDraft] = useState(section.name);
+  const lastCommittedRef = useRef(section.name);
+  const cancelledRef = useRef(false);
+
+  useEffect(() => {
+    setDraft(section.name);
+    lastCommittedRef.current = section.name;
+  }, [section.name]);
+
+  const commit = () => {
+    if (cancelledRef.current) return;
+    const trimmed = draft.trim();
+    if (!trimmed || trimmed === section.name || trimmed === lastCommittedRef.current) {
+      setDraft(section.name);
+      return;
+    }
+    lastCommittedRef.current = trimmed;
+    setDraft(trimmed);
+    onRename(trimmed);
+  };
+
+  return (
+    <div className="section-editor">
+      <label className="section-input-field">
+        <span className="field-label">Name</span>
+        <input
+          type="text"
+          value={draft}
+          onChange={(e) => {
+            cancelledRef.current = false;
+            setDraft(e.target.value);
+          }}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              commit();
+            } else if (e.key === 'Escape') {
+              e.stopPropagation();
+              cancelledRef.current = true;
+              setDraft(section.name);
+              onClose();
+            }
+          }}
+        />
+      </label>
+
+      <label className="section-select-field">
+        <span className="field-label">Linked exercise</span>
+        <select
+          value={section.exerciseId ?? ''}
+          onChange={(e) => onLinkExercise(e.target.value || null)}
+        >
+          <option value="">None</option>
+          {TRACKS.map((track) => {
+            const items = exercises.filter((ex) => ex.track === track);
+            if (items.length === 0) return null;
+            return (
+              <optgroup key={track} label={TRACK_LABEL[track]}>
+                {items.map((ex) => (
+                  <option key={ex.id} value={ex.id}>
+                    {ex.name}
+                  </option>
+                ))}
+              </optgroup>
+            );
+          })}
+        </select>
+      </label>
+
+      <button type="button" className="section-delete" onClick={onDelete}>
+        Delete section
+      </button>
+    </div>
+  );
+}
+
 /** Sheet for saving the current loop as a section and managing saved sections. */
 export function SectionsSheet({
   open,
   song,
   currentRange,
-  currentPercent,
   exercises,
   onChange,
   onLoop,
@@ -46,14 +138,23 @@ export function SectionsSheet({
 }: SectionsSheetProps) {
   const defaultName = `Section ${song.sections.length + 1}`;
   const [newName, setNewName] = useState(defaultName);
-  const [renamingId, setRenamingId] = useState<string | null>(null);
-  const [renameValue, setRenameValue] = useState('');
+  const [editingId, setEditingId] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
       setNewName(`Section ${song.sections.length + 1}`);
     }
   }, [open, song.sections.length]);
+
+  useEffect(() => {
+    if (open) {
+      setEditingId(null);
+    }
+  }, [open]);
+
+  const matchingSection = currentRange
+    ? song.sections.find((s) => sameRange(s.range, currentRange)) ?? null
+    : null;
 
   const handleSave = () => {
     if (!currentRange) return;
@@ -66,45 +167,38 @@ export function SectionsSheet({
     onChange([...song.sections, section]);
   };
 
-  const commitRename = (section: Section) => {
-    if (renamingId !== section.id) return;
-    const trimmed = renameValue.trim();
-    setRenamingId(null);
-    if (trimmed && trimmed !== section.name) {
-      onChange(
-        song.sections.map((s) =>
-          s.id === section.id ? { ...s, name: trimmed } : s,
-        ),
-      );
-    }
-  };
-
   return (
     <Sheet open={open} title="Sections" onClose={onClose}>
       <section className="field">
-        <h3 className="field-label">Save this loop</h3>
-        {currentRange ? (
-          <>
-            <label className="section-input-field">
-              <span className="field-label">Section name</span>
-              <input
-                type="text"
-                value={newName}
-                onChange={(e) => setNewName(e.target.value)}
-              />
-            </label>
-            <button
-              type="button"
-              className="section-save"
-              onClick={handleSave}
-            >
-              Save loop as section
-            </button>
-          </>
-        ) : (
+        {!currentRange ? (
           <p className="empty-note">
             Set a loop first, then save it here as a section.
           </p>
+        ) : matchingSection ? (
+          <p className="empty-note">
+            This loop is saved as {matchingSection.name}.
+          </p>
+        ) : (
+          <>
+            <form
+              className="section-new"
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSave();
+              }}
+            >
+              <input
+                type="text"
+                aria-label="Section name"
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+              />
+              <button type="submit" className="section-save">
+                Save loop
+              </button>
+            </form>
+            <p className="section-new-range">{rangeLabel(currentRange)}</p>
+          </>
         )}
       </section>
 
@@ -114,43 +208,45 @@ export function SectionsSheet({
             const linked = section.exerciseId
               ? exercises.find((ex) => ex.id === section.exerciseId) ?? null
               : null;
-            const isRenaming = renamingId === section.id;
+            const matches =
+              currentRange !== null && sameRange(section.range, currentRange);
+            const editing = editingId === section.id;
 
             return (
-              <li key={section.id} className="section-row">
-                <div className="section-header">
-                  <h3>{section.name}</h3>
-                  <div className="section-meta">
-                    <span>{rangeLabel(section.range)}</span>
-                    <span>
-                      {section.bestCleanPercent !== null
-                        ? `Best ${section.bestCleanPercent} %`
-                        : 'No clean pass yet'}
+              <li
+                key={section.id}
+                className="section-row"
+                data-looping={matches || undefined}
+              >
+                <div className="section-head">
+                  <button
+                    type="button"
+                    className="section-loop"
+                    aria-label={`Loop ${section.name}`}
+                    aria-current={matches ? 'true' : undefined}
+                    onClick={() => onLoop(section)}
+                  >
+                    <span className="section-name">{section.name}</span>
+                    <span className="section-meta">
+                      <span>{rangeLabel(section.range)}</span>
+                      {section.bestCleanPercent !== null && (
+                        <span>Best {section.bestCleanPercent} %</span>
+                      )}
+                      {matches && <span>Looping</span>}
                     </span>
-                    {section.fromFile && <span>From the file</span>}
-                  </div>
+                  </button>
+                  <button
+                    type="button"
+                    className="section-edit"
+                    aria-expanded={editing}
+                    aria-label={`Edit ${section.name}`}
+                    onClick={() =>
+                      setEditingId(editing ? null : section.id)
+                    }
+                  >
+                    {editing ? 'Close' : 'Edit'}
+                  </button>
                 </div>
-
-                {isRenaming && (
-                  <label className="section-input-field">
-                    <span className="field-label">New name</span>
-                    <input
-                      type="text"
-                      value={renameValue}
-                      onChange={(e) => setRenameValue(e.target.value)}
-                      onBlur={() => commitRename(section)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') {
-                          e.preventDefault();
-                          commitRename(section);
-                        } else if (e.key === 'Escape') {
-                          e.stopPropagation();
-                          setRenamingId(null);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
 
                 {linked && (
                   <button
@@ -162,85 +258,35 @@ export function SectionsSheet({
                   </button>
                 )}
 
-                <label className="section-select-field">
-                  <span className="field-label">Linked exercise</span>
-                  <select
-                    value={section.exerciseId ?? ''}
-                    onChange={(e) => {
-                      const exerciseId = e.target.value || null;
+                {editing && (
+                  <SectionEditor
+                    section={section}
+                    exercises={exercises}
+                    onRename={(name) =>
+                      onChange(
+                        song.sections.map((s) =>
+                          s.id === section.id ? { ...s, name } : s,
+                        ),
+                      )
+                    }
+                    onLinkExercise={(exerciseId) =>
                       onChange(
                         song.sections.map((s) =>
                           s.id === section.id ? { ...s, exerciseId } : s,
                         ),
-                      );
-                    }}
-                  >
-                    <option value="">None</option>
-                    {TRACKS.map((track) => {
-                      const items = exercises.filter(
-                        (ex) => ex.track === track,
-                      );
-                      if (items.length === 0) return null;
-                      return (
-                        <optgroup key={track} label={TRACK_LABEL[track]}>
-                          {items.map((ex) => (
-                            <option key={ex.id} value={ex.id}>
-                              {ex.name}
-                            </option>
-                          ))}
-                        </optgroup>
-                      );
-                    })}
-                  </select>
-                </label>
-
-                <div className="section-actions">
-                  <button
-                    type="button"
-                    className="text-button section-action-practice"
-                    onClick={() => onLoop(section)}
-                  >
-                    Loop
-                  </button>
-                  <button
-                    type="button"
-                    className="text-button section-action-practice"
-                    onClick={() =>
-                      onChange(
-                        song.sections.map((s) =>
-                          s.id === section.id
-                            ? recordSectionClean(s, currentPercent)
-                            : s,
-                        ),
                       )
                     }
-                  >
-                    Clean at {currentPercent} %
-                  </button>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => {
-                      setRenamingId(section.id);
-                      setRenameValue(section.name);
-                    }}
-                  >
-                    Rename
-                  </button>
-                  <button
-                    type="button"
-                    className="text-button"
-                    onClick={() => {
+                    onDelete={() => {
                       if (confirm(`Delete the section "${section.name}"?`)) {
+                        setEditingId(null);
                         onChange(
                           song.sections.filter((s) => s.id !== section.id),
                         );
                       }
                     }}
-                  >
-                    Delete
-                  </button>
-                </div>
+                    onClose={() => setEditingId(null)}
+                  />
+                )}
               </li>
             );
           })}

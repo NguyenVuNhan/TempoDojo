@@ -109,7 +109,7 @@ describe('YoutubePlayerScreen', () => {
 
   it('the loop trainer steps the speed per pass, snapped to allowed rates', async () => {
     const { video } = await setup({ trainer: { startPercent: 50, targetPercent: 100, stepPercent: 25, everyPasses: 1 } });
-    expect(video.setRate).toHaveBeenLastCalledWith(1);
+    await waitFor(() => expect(video.setRate).toHaveBeenLastCalledWith(1));
     expect(screen.getByText('Set A and B, then turn on the loop to start the trainer.')).toBeTruthy();
     video.t = 1;
     fireEvent.click(screen.getByRole('button', { name: 'Set A' }));

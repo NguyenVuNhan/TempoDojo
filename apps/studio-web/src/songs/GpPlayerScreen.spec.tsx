@@ -154,13 +154,18 @@ describe('GpPlayerScreen', () => {
     expect(onTransport).toHaveBeenLastCalledWith('stop', { kind: 'song', songId: 'a' });
   });
 
-  it('a section loops its bars', async () => {
-    const { notation } = await setup({ sections: [{ id: 's', name: 'Fill', range: { kind: 'bars', startBar: 16, endBar: 16 }, bestCleanPercent: null, exerciseId: null, fromFile: false }] });
+  it('a section loops its bars and takes a clean pass from the deck', async () => {
+    const { notation, library } = await setup({ sections: [{ id: 's', name: 'Fill', range: { kind: 'bars', startBar: 16, endBar: 16 }, bestCleanPercent: null, exerciseId: null, fromFile: false }] });
     fireEvent.click(screen.getByRole('button', { name: 'Sections' }));
     const dialog = await screen.findByRole('dialog', { name: 'Sections' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Fill' }));
     expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 16, endBar: 16 });
     expect(screen.getByRole('checkbox', { name: 'Loop' })).toHaveProperty('checked', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Clean at 100 %' }));
+    expect(library.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sections: [expect.objectContaining({ id: 's', bestCleanPercent: 100 })] }),
+    );
+    expect(screen.getByRole('button', { name: 'Clean at 100 %' })).toHaveProperty('disabled', true);
   });
 
   it('leaving stops, saves the tempo and releases the player', async () => {

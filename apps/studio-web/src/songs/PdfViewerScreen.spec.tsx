@@ -69,35 +69,51 @@ describe('PdfViewerScreen', () => {
     await waitFor(() => expect(screen.getByText('Page 1 of 3')).toBeTruthy());
   });
 
-  it('tapping the right or left part of the page turns it', async () => {
-    const { pdf } = await setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Next page (right side of the page)' }));
-    await waitFor(() => expect(lastRendered(pdf)).toBe(2));
-    fireEvent.click(screen.getByRole('button', { name: 'Previous page (left side of the page)' }));
-    await waitFor(() => expect(lastRendered(pdf)).toBe(1));
-  });
-
   it('reopens on the last page read', async () => {
     const { pdf } = await setup({}, 3);
     await waitFor(() => expect(lastRendered(pdf)).toBe(3));
   });
 
-  it('pairs a YouTube video for audio', async () => {
-    const { library, factories } = await setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Pair a YouTube video' }));
-    fireEvent.change(await screen.findByRole('textbox', { name: 'Link' }), { target: { value: 'https://vimeo.com/1' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Pair video' }));
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'That is not a YouTube link.');
-    fireEvent.change(screen.getByRole('textbox', { name: 'Link' }), { target: { value: 'https://youtu.be/dQw4w9WgXcQ' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Pair video' }));
-    await waitFor(() => expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ youtubeId: 'dQw4w9WgXcQ' })));
-    await waitFor(() => expect(factories.video).toHaveBeenCalledWith(expect.any(HTMLElement), 'dQw4w9WgXcQ'));
+  it('keeps an old paired video link but does not load it', async () => {
+    const { factories, library } = await setup({ youtubeId: 'dQw4w9WgXcQ' });
+    expect(factories.video).not.toHaveBeenCalled();
+    expect(library.update).not.toHaveBeenCalled();
   });
 
-  it('a paired video plays with the page and logs the song', async () => {
-    const { video, onTransport } = await setup({ youtubeId: 'dQw4w9WgXcQ' });
-    fireEvent.click(await screen.findByRole('button', { name: 'Play' }));
-    expect(video.play).toHaveBeenCalled();
-    expect(onTransport).toHaveBeenLastCalledWith('play', { kind: 'song', songId: 'p' });
+  describe('on a wide screen', () => {
+    const size = (w: number, h: number) => {
+      vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(w);
+      vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(h);
+    };
+    afterEach(() => vi.restoreAllMocks());
+
+    it('shows two pages and turns two at a time', async () => {
+      size(1000, 700);
+      const { pdf, kv } = await setup();
+      expect(screen.getByText('Pages 1–2 of 3')).toBeTruthy();
+      expect(document.querySelectorAll('canvas')).toHaveLength(2);
+      fireEvent.click(screen.getByRole('button', { name: 'Next page' }));
+      await waitFor(() => expect(screen.getByText('Page 3 of 3')).toBeTruthy());
+      expect(document.querySelectorAll('canvas')).toHaveLength(1);
+      await waitFor(() => expect(lastRendered(pdf)).toBe(3));
+      expect(kv.set).toHaveBeenLastCalledWith('pdfPage:p', 3);
+      expect(screen.getByRole('button', { name: 'Next page' })).toHaveProperty('disabled', true);
+      fireEvent.keyDown(window, { key: 'PageDown' });
+      expect(screen.getByText('Page 3 of 3')).toBeTruthy();
+      fireEvent.keyDown(window, { key: 'PageUp' });
+      await waitFor(() => expect(screen.getByText('Pages 1–2 of 3')).toBeTruthy());
+    });
+
+    it('fits the width, not the height, on a phone lying on its side', async () => {
+      size(556, 231);
+      const { pdf } = await setup();
+      expect(pdf.renderPage.mock.calls.at(-1)?.slice(2)).toEqual([554, undefined]);
+    });
+
+    it('opens the pair that holds the last page read', async () => {
+      size(1000, 700);
+      await setup({}, 2);
+      expect(screen.getByText('Pages 1–2 of 3')).toBeTruthy();
+    });
   });
 });

@@ -1,10 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { YOUTUBE_RATES, parseYoutubeId, type Song } from '@tempodojo/core-songlab';
+import type { Song } from '@tempodojo/core-songlab';
 import type { PdfDoc } from '@tempodojo/pdf';
 import type { KvRepository } from '@tempodojo/storage';
-import { Sheet } from '@tempodojo/ui-kit';
-import type { VideoPlayer } from '@tempodojo/youtube';
 import { useWakeLock } from '../platform/useWakeLock';
 import type { PlayerFactories, SongLibrary } from './types';
 import './song-player.css';
@@ -19,63 +17,44 @@ export interface PdfViewerScreenProps {
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
 }
 
+/** Below this a whole page is too small to read, so a phone on its side fits the width and scrolls. */
+const MIN_FIT_HEIGHT = 400;
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
 }
 
-/** Room under the page for its border and the screen frame. */
-const PAGE_BOTTOM_SPACE = 28;
-
-/** PDF chart viewer with large turn targets, Bluetooth page-turner keys, remembered page, and optional paired YouTube audio. */
+/** PDF chart viewer with full-screen page layout, two-page spreads, and Bluetooth page-turner support. */
 export function PdfViewerScreen({
   song,
   library,
   players,
   kv,
   onBack,
-  onTransport,
 }: PdfViewerScreenProps) {
   useWakeLock(true);
 
-  const [current, setCurrent] = useState<Song>(song);
   const [doc, setDoc] = useState<PdfDoc | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState(false);
-  const [containerWidth, setContainerWidth] = useState(0);
+  const [box, setBox] = useState({ width: 0, height: 0 });
 
-  const [pairOpen, setPairOpen] = useState(false);
-  const [linkInput, setLinkInput] = useState('');
-  const [linkError, setLinkError] = useState<string | null>(null);
+  const stageRef = useRef<HTMLElement>(null);
+  const leftCanvasRef = useRef<HTMLCanvasElement>(null);
+  const rightCanvasRef = useRef<HTMLCanvasElement>(null);
 
-  const [videoPlaying, setVideoPlaying] = useState(false);
-  const [rate, setRate] = useState(1);
-
-  const containerRef = useRef<HTMLDivElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const videoHostRef = useRef<HTMLDivElement>(null);
-
-  const currentRef = useRef(current);
-  currentRef.current = current;
   const libraryRef = useRef(library);
   libraryRef.current = library;
   const kvRef = useRef(kv);
   kvRef.current = kv;
-  const onTransportRef = useRef(onTransport);
-  onTransportRef.current = onTransport;
+  const songIdRef = useRef(song.id);
+  songIdRef.current = song.id;
 
   const docRef = useRef<PdfDoc | null>(null);
   const pageRef = useRef(page);
-  const videoRef = useRef<VideoPlayer | null>(null);
-  const videoPlayingRef = useRef(false);
-
-  const persist = useCallback((patch: Partial<Song>) => {
-    const next = { ...currentRef.current, ...patch };
-    currentRef.current = next;
-    setCurrent(next);
-    void libraryRef.current.update(next);
-  }, []);
+  const spreadRef = useRef(false);
 
   // Load the PDF on mount and restore the last read page if valid.
   useEffect(() => {
@@ -130,11 +109,15 @@ export function PdfViewerScreen({
     };
   }, [song.id, song.fileId, players]);
 
-  // Observe container width so the PDF re-renders on resize or orientation change.
+  // Observe the stage box so the PDF re-renders on resize or orientation change.
   useEffect(() => {
-    const el = containerRef.current;
+    const el = stageRef.current;
     if (!el) return;
-    const measure = () => setContainerWidth(el.clientWidth);
+    const measure = () => {
+      const width = el.clientWidth;
+      const height = el.clientHeight;
+      setBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+    };
     measure();
     if (typeof ResizeObserver !== 'undefined') {
       const ro = new ResizeObserver(measure);
@@ -145,25 +128,51 @@ export function PdfViewerScreen({
     return () => window.removeEventListener('resize', measure);
   }, []);
 
-  // Render the active page whenever the document, page number, or container width changes.
-  useEffect(() => {
-    if (!doc || !canvasRef.current || !containerRef.current) return;
-    const width = Math.min(containerRef.current.clientWidth || 600, 720);
-    // The whole page stays on screen below the top bar, so nothing needs scrolling mid-song.
-    const top = containerRef.current.getBoundingClientRect().top + (containerRef.current.closest('.shell-panel')?.scrollTop ?? 0);
-    const maxHeight = Math.max(320, window.innerHeight - top - PAGE_BOTTOM_SPACE);
-    void doc.renderPage(page, canvasRef.current, width, maxHeight);
-  }, [doc, page, containerWidth]);
+  const pageCount = doc?.pageCount ?? 1;
+  const spread = pageCount > 1 && box.width >= 800 && box.width > box.height * 1.3;
+  spreadRef.current = spread;
+  const scrolls = box.height > 0 && box.height < MIN_FIT_HEIGHT && box.width > box.height;
 
-  const turn = useCallback((delta: number) => {
+  const left = spread ? page - ((page - 1) % 2) : page;
+  const right = spread && left + 1 <= pageCount ? left + 1 : null;
+
+  useEffect(() => {
+    if (!doc) return;
+    const maxWidth = box.width > 0 ? Math.max(1, Math.floor(spread ? (box.width - 12) / 2 : box.width) - 2) : 600;
+    const maxHeight = box.height > 0 && !scrolls ? Math.max(1, Math.floor(box.height) - 2) : undefined;
+    // Leaving mid-render rejects it; there is nothing left to draw on.
+    if (leftCanvasRef.current) {
+      void doc.renderPage(left, leftCanvasRef.current, maxWidth, maxHeight).catch(() => undefined);
+    }
+    if (right !== null && rightCanvasRef.current) {
+      void doc.renderPage(right, rightCanvasRef.current, maxWidth, maxHeight).catch(() => undefined);
+    }
+  }, [doc, spread, scrolls, box, left, right]);
+
+  // A new page starts at its top.
+  useEffect(() => {
+    if (stageRef.current) stageRef.current.scrollTop = 0;
+  }, [left]);
+
+  const turn = useCallback((direction: -1 | 1) => {
     const activeDoc = docRef.current;
     if (!activeDoc) return;
-    const prev = pageRef.current;
-    const next = Math.max(1, Math.min(activeDoc.pageCount, prev + delta));
-    if (next === prev) return;
+    const isSpread = spreadRef.current;
+    const currentPage = pageRef.current;
+    let next: number;
+    if (isSpread) {
+      const currentLeft = currentPage - ((currentPage - 1) % 2);
+      if ((direction > 0 && currentLeft + 2 > activeDoc.pageCount) || (direction < 0 && currentLeft <= 1)) {
+        return;
+      }
+      next = Math.max(1, Math.min(activeDoc.pageCount, currentLeft + direction * 2));
+    } else {
+      next = Math.max(1, Math.min(activeDoc.pageCount, currentPage + direction));
+    }
+    if (next === currentPage) return;
     pageRef.current = next;
     setPage(next);
-    void kvRef.current.set(`pdfPage:${currentRef.current.id}`, next);
+    void kvRef.current.set(`pdfPage:${songIdRef.current}`, next);
   }, []);
 
   // Bluetooth page turners and keyboard navigation.
@@ -185,197 +194,79 @@ export function PdfViewerScreen({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [turn]);
 
-  // Mount and tear down the paired YouTube player when youtubeId changes or on unmount.
-  useEffect(() => {
-    const youtubeId = current.youtubeId;
-    const host = videoHostRef.current;
-    if (!youtubeId || !host) {
-      videoPlayingRef.current = false;
-      setVideoPlaying(false);
-      return;
-    }
-
-    const player = players.video(host, youtubeId);
-    videoRef.current = player;
-    setRate(1);
-
-    const unsub = player.onPlaying((playing) => {
-      videoPlayingRef.current = playing;
-      setVideoPlaying(playing);
-    });
-
-    return () => {
-      unsub();
-      if (videoPlayingRef.current) {
-        player.pause();
-        videoPlayingRef.current = false;
-        onTransportRef.current?.('stop', { kind: 'song', songId: currentRef.current.id });
-      }
-      player.destroy();
-      if (videoRef.current === player) {
-        videoRef.current = null;
-      }
-    };
-  }, [current.youtubeId, players]);
-
-  const toggleVideo = () => {
-    const player = videoRef.current;
-    if (!player) return;
-    if (videoPlaying) {
-      player.pause();
-      videoPlayingRef.current = false;
-      setVideoPlaying(false);
-      onTransport?.('stop', { kind: 'song', songId: current.id });
-    } else {
-      player.play();
-      videoPlayingRef.current = true;
-      setVideoPlaying(true);
-      onTransport?.('play', { kind: 'song', songId: current.id });
-    }
-  };
-
-  const openPairSheet = () => {
-    setLinkInput('');
-    setLinkError(null);
-    setPairOpen(true);
-  };
-
-  const handlePairSubmit = () => {
-    const id = parseYoutubeId(linkInput);
-    if (!id) {
-      setLinkError('That is not a YouTube link.');
-      return;
-    }
-    persist({ youtubeId: id });
-    setPairOpen(false);
-  };
-
-  const pageCount = doc?.pageCount ?? 1;
+  const counterText = right !== null ? `Pages ${left}\u2013${right} of ${pageCount}` : `Page ${left} of ${pageCount}`;
+  const prevDisabled = !doc || (spread ? left === 1 : page <= 1);
+  const nextDisabled = !doc || (spread ? left + 2 > pageCount : page >= pageCount);
 
   return (
-    <main className="pdf-page song-screen">
+    <main className="hud-screen song-screen pdf-screen">
       <header className="song-head">
         <button type="button" className="back-button" onClick={onBack}>
           Back
         </button>
         <div className="song-id">
-          <h1 className="song-name" title={current.title}>{current.title}</h1>
-          <p className="song-sub">PDF</p>
+          <h1 className="song-name" title={song.title}>
+            {song.title}
+          </h1>
         </div>
+        <p className="pdf-counter">{counterText}</p>
       </header>
 
-      <section className="pdf-audio" aria-label="Paired audio">
-        {current.youtubeId && (
-          <>
-            <div className="pdf-video-box" ref={videoHostRef} />
-            <button
-              type="button"
-              className="pdf-video-play"
-              onClick={toggleVideo}
-              aria-pressed={videoPlaying}
-            >
-              {videoPlaying ? 'Stop' : 'Play'}
-            </button>
-            <div className="segmented pdf-speed" role="radiogroup" aria-label="Speed">
-              {YOUTUBE_RATES.map((r) => (
-                <label key={r}>
-                  <input
-                    type="radio"
-                    name="pdf-video-speed"
-                    value={r}
-                    checked={rate === r}
-                    onChange={() => {
-                      setRate(r);
-                      videoRef.current?.setRate(r);
-                    }}
-                  />
-                  <span>{`${r * 100}%`}</span>
-                </label>
-              ))}
-            </div>
-          </>
-        )}
-
-        <button type="button" className="text-button pdf-pair-btn" onClick={openPairSheet}>
-          {current.youtubeId ? 'Change video' : 'Pair a YouTube video'}
-        </button>
-      </section>
-
-      <section className="pdf-stage" ref={containerRef} aria-label="PDF page">
+      <section className="pdf-stage" data-scrolls={scrolls || undefined} ref={stageRef} aria-label="PDF page">
         {error ? (
           <p className="pdf-alert" role="alert">
             This PDF could not be opened.
           </p>
         ) : (
-          <div className="pdf-canvas-wrap">
-            <canvas ref={canvasRef} className="pdf-canvas" />
-            <button
-              type="button"
-              className="pdf-tap pdf-tap-prev"
-              aria-label="Previous page (left side of the page)"
-              onClick={() => turn(-1)}
-            />
-            <button
-              type="button"
-              className="pdf-tap pdf-tap-next"
-              aria-label="Next page (right side of the page)"
-              onClick={() => turn(1)}
-            />
+          <div className="pdf-pages">
+            <canvas ref={leftCanvasRef} className="pdf-canvas" />
+            {right !== null && <canvas ref={rightCanvasRef} className="pdf-canvas" />}
           </div>
         )}
       </section>
 
       <nav className="pdf-turn" aria-label="Page navigation">
-        <p className="pdf-counter">{`Page ${page} of ${pageCount}`}</p>
-        <div className="pdf-turn-buttons">
-          <button
-            type="button"
-            className="pdf-turn-btn"
-            disabled={!doc || page <= 1}
-            onClick={() => turn(-1)}
-          >
-            Previous page
-          </button>
-          <button
-            type="button"
-            className="pdf-turn-btn"
-            disabled={!doc || page >= pageCount}
-            onClick={() => turn(1)}
-          >
-            Next page
-          </button>
-        </div>
-      </nav>
-
-      <Sheet open={pairOpen} title="Pair a YouTube video" doneLabel="Cancel" onClose={() => setPairOpen(false)}>
-        <form
-          className="field"
-          onSubmit={(e) => {
-            e.preventDefault();
-            handlePairSubmit();
-          }}
+        <button
+          type="button"
+          className="pdf-turn-btn pdf-turn-prev"
+          aria-label="Previous page"
+          disabled={prevDisabled}
+          onClick={() => turn(-1)}
         >
-          <label className="pdf-link-field">
-            <span className="field-label">Link</span>
-            <input
-              type="text"
-              value={linkInput}
-              onChange={(e) => {
-                setLinkInput(e.target.value);
-                if (linkError) setLinkError(null);
-              }}
-            />
-          </label>
-          {linkError && (
-            <p className="pdf-alert" role="alert">
-              {linkError}
-            </p>
-          )}
-          <button type="submit" className="pdf-sheet-primary">
-            Pair video
-          </button>
-        </form>
-      </Sheet>
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M15 5l-7 7 7 7" />
+          </svg>
+          <span>Previous</span>
+        </button>
+        <button
+          type="button"
+          className="pdf-turn-btn pdf-turn-next"
+          aria-label="Next page"
+          disabled={nextDisabled}
+          onClick={() => turn(1)}
+        >
+          <svg
+            viewBox="0 0 24 24"
+            aria-hidden="true"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M9 5l7 7-7 7" />
+          </svg>
+          <span>Next</span>
+        </button>
+      </nav>
     </main>
   );
 }
