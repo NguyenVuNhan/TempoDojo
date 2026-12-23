@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ReactNode } from 'react';
+import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import './sheet.css';
 
 export interface SheetProps {
@@ -14,9 +14,34 @@ export function Sheet({ open, title, onClose, children, doneLabel = 'Done' }: Sh
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
 
+  // Focus moves in on open and goes back to whatever opened the sheet on close.
   useEffect(() => {
-    if (open) panel.current?.focus();
+    if (!open) return;
+    const opener = document.activeElement;
+    panel.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
   }, [open]);
+
+  const keepFocusInside = (e: KeyboardEvent<HTMLDivElement>) => {
+    const items = [
+      ...e.currentTarget.querySelectorAll<HTMLElement>(
+        'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href]',
+      ),
+    ];
+    if (items.length === 0) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    const at = document.activeElement;
+    if (e.shiftKey && (at === first || at === e.currentTarget)) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && at === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
 
   if (!open) return null;
   return (
@@ -31,6 +56,7 @@ export function Sheet({ open, title, onClose, children, doneLabel = 'Done' }: Sh
         onClick={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           if (e.key === 'Escape') onClose();
+          if (e.key === 'Tab') keepFocusInside(e);
         }}
       >
         <header className="sheet-head">

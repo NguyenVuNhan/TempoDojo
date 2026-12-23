@@ -11,6 +11,8 @@ export interface NotationPlayer {
   /** Rejects with NotationError('unreadable') when the bytes are not a score alphaTab can read. */
   load(bytes: Uint8Array): Promise<ScoreInfo>;
   tracks(): TrackInfo[];
+  /** How busy the drum part is, 0–1, with this many values per bar in bar order. */
+  envelope?(slicesPerBar: number): number[];
   play(): void;
   pause(): void;
   stop(): void;

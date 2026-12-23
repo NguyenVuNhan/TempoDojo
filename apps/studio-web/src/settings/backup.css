@@ -5,8 +5,8 @@
 
 .backup-note {
   margin: 0;
-  font: 400 1rem/1.4 var(--font-book);
-  color: var(--ink-soft);
+  font: 400 0.9375rem/1.45 var(--font);
+  color: var(--fg-soft);
 }
 
 .backup-actions {
@@ -19,10 +19,11 @@
   position: relative;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
 }
 
 .backup-import:focus-within {
-  outline: 3px solid var(--select);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -41,17 +42,18 @@
 
 .backup-message {
   margin: 0;
-  font: 400 1rem/1.4 var(--font-book);
-  color: var(--ink);
+  font: 400 0.9375rem/1.45 var(--font);
+  color: var(--fg);
 }
 
 .backup-alert {
   font-weight: 700;
+  color: var(--amber);
 }
 
 .storage-line {
   margin: 0;
-  font: 400 1rem/1.4 var(--font-book);
-  color: var(--ink-soft);
-  font-variant-numeric: lining-nums;
+  font: 400 0.875rem/1.4 var(--font);
+  color: var(--fg-soft);
+  font-variant-numeric: tabular-nums;
 }

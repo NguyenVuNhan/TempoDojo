@@ -1,131 +1,175 @@
-/* Fixed to the viewport: the bar never covers the screen; a screen taller than the space scrolls above it. */
+/* Locked to the viewport: the bar stays, the screen fills or scrolls in the space below it. */
 .shell {
   height: 100dvh;
   display: grid;
-  grid-template-rows: minmax(0, 1fr) auto auto;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  overflow: hidden;
 }
 
-/* The panel is a grid so the screen inside stretches to the space above the tab bar. */
+/* Always-visible dim glowing lime frame around the screen. */
+.shell::after {
+  content: '';
+  position: fixed;
+  inset: var(--frame-inset);
+  z-index: 7;
+  border: 2px solid rgba(200, 255, 0, 0.58);
+  border-radius: var(--frame-radius);
+  box-shadow: var(--glow-lime-frame);
+  pointer-events: none;
+}
+
 .shell-panel {
   min-width: 0;
+  min-height: 0;
   display: grid;
-  /* One column as wide as the screen: wide content (a rendered score) scrolls inside, never widens the page. */
   grid-template-columns: minmax(0, 1fr);
   overflow-y: auto;
   overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
 }
 
-.shell-panel > * {
-  width: 100%;
-  max-width: none;
-  margin: 0;
+.shell-panel:has(> .hud-screen) {
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
 }
 
-.shell .page {
-  min-height: 100%;
-  padding-bottom: calc(10px + env(safe-area-inset-bottom));
+.mode-bar {
+  padding: calc(10px + env(safe-area-inset-top)) var(--gutter) 0;
+  display: flex;
+  flex-direction: column;
 }
 
-/* Play stays on screen: notices above it scroll, the metronome transport sticks to the thumb zone. */
-.shell .transport {
-  position: sticky;
-  bottom: 0;
-  z-index: 3;
-  background: var(--paper);
-  padding-bottom: 10px;
+.mode-bar::after {
+  content: '';
+  display: block;
+  height: 1px;
+  background: var(--line);
 }
 
-/* With the sound banner up the page overflows; rule the transport off like the exercise and song players. */
-.shell .transport:has(.sound-banner) {
-  border-top: 2px solid var(--ink);
+.mode-bar [role='tablist'] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0;
+  min-height: 48px;
 }
 
-.shell .page:has(.sound-banner) .sticking {
-  padding-top: 8px;
-}
-
-.shell .sticking {
-  padding-top: 10px;
-}
-
-.placeholder {
-  --gutter: clamp(16px, 5.5vw, 32px);
-  max-width: 640px;
-  margin: 0 auto;
-  padding: 0 var(--gutter) 16px;
-}
-
-.placeholder-title {
-  margin: clamp(20px, 5vh, 48px) 0 12px;
-  font: 700 clamp(2rem, 9vw, 3rem) / 1 var(--font-book);
-  color: var(--ink);
-}
-
-.placeholder-note {
-  margin: 0;
-  font: 400 1.125rem/1.4 var(--font-book);
-  color: var(--ink-soft);
-}
-
-.tabbar {
-  background: var(--paper);
-  border-top: 2px solid var(--ink);
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.tabbar [role='tablist'] {
-  max-width: 640px;
-  margin: 0 auto;
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  padding: 0 var(--gutter, clamp(16px, 5.5vw, 32px));
-}
-
-.tabbar [role='tab'] {
-  height: 40px;
+.mode-bar [role='tab'] {
+  position: relative;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0 2px 6px;
+  display: inline-flex;
+  align-items: flex-end;
+  justify-content: center;
   border: 0;
-  background: transparent;
-  color: var(--ink-soft);
-  font: 800 0.8125rem var(--font-label);
-  letter-spacing: 0.1em;
+  background: none;
+  color: var(--amber-dim);
+  font: 800 clamp(1.3125rem, 6vw, 1.75rem) / 1 var(--font);
+  letter-spacing: 0.04em;
   text-transform: uppercase;
   cursor: pointer;
-  transition: background-color 80ms ease-out, color 80ms ease-out;
 }
 
-.tabbar [role='tab'][aria-selected='true'] {
-  color: var(--ink);
-  box-shadow: inset 0 -4px 0 var(--select);
+.mode-bar [role='tab'][aria-selected='true'] {
+  color: var(--amber);
+  text-shadow: var(--glow-amber);
 }
 
-.tabbar [role='tab']:active {
-  background: var(--ink);
-  color: var(--paper);
-  transition: 80ms ease-out;
+.mode-bar #tab-today {
+  flex: none;
+  min-width: 48px;
+  padding: 0 4px 6px 0;
 }
 
-.tabbar [role='tab']:focus-visible {
-  outline-offset: -6px;
+.mode-bar [role='tab'] svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
 }
 
-@media (min-width: 900px) and (orientation: landscape) {
-  .tabbar [role='tablist'] {
-    max-width: 1180px;
+.mode-bar #tab-today[aria-selected='true'] svg {
+  filter: drop-shadow(0 0 6px rgba(255, 176, 0, 0.7));
+}
+
+.mode-sep {
+  align-self: flex-end;
+  color: var(--amber-dim);
+  opacity: 0.55;
+  font: 700 clamp(1.125rem, 5.2vw, 1.5rem) / 1 var(--font);
+  padding: 0 1px 7px;
+  user-select: none;
+}
+
+/* The last line on the screen, clear of the frame. Empty, it gives its row back. */
+.status-slot {
+  padding: 2px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+}
+
+.status-slot:empty {
+  display: none;
+}
+
+/* The status line now holds the bottom edge, so the dock above it only needs a gap. */
+.shell:has(.status-slot:not(:empty)) .dock {
+  padding-bottom: 8px;
+}
+
+@media (min-width: 640px) {
+  .mode-bar {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    min-height: 52px;
+    padding-top: 6px;
+    border-bottom: 1px solid var(--line);
   }
 
-  .shell .transport {
-    position: static;
+  .mode-bar::after {
+    display: none;
   }
+
+  .mode-bar [role='tablist'] {
+    order: 2;
+    gap: 2px;
+  }
+
+  .mode-bar [role='tab'] {
+    align-items: center;
+    padding: 0 4px;
+    font-size: 1.25rem;
+  }
+
+  .mode-bar #tab-today {
+    padding: 0;
+  }
+
+  .mode-sep {
+    align-self: center;
+    padding: 0 1px;
+    font-size: 1.125rem;
+  }
+
 }
 
-/* Four tabs on a 360px phone: tighter tracking and gutter so every label fits. */
-@media (max-width: 420px) {
-  .tabbar [role='tablist'] {
-    padding: 0 8px;
-  }
+/* Reading screens (Today, Drill list, Song list) share one measure and head line. */
+.shell-panel > :is(.today-page, .ladder, .songs) {
+  width: 100%;
+  padding-inline: max(var(--gutter), calc((100% - 720px) / 2));
+}
 
-  .tabbar [role='tab'] {
-    font-size: 0.8125rem;
-    letter-spacing: 0.06em;
-  }
+.running-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-soft);
+  font: 500 0.8125rem/1.2 var(--font);
 }

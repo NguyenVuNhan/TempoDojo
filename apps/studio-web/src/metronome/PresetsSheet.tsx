@@ -10,6 +10,7 @@ export interface PresetsSheetProps {
   onClose: () => void;
   now?: () => number;
   makeId?: () => string;
+  confirm?: (message: string) => boolean;
 }
 
 export function PresetsSheet({
@@ -20,6 +21,7 @@ export function PresetsSheet({
   onClose,
   now = Date.now,
   makeId = () => crypto.randomUUID(),
+  confirm = window.confirm,
 }: PresetsSheetProps) {
   const [presets, setPresets] = useState<Preset[]>([]);
   const [name, setName] = useState('');
@@ -56,8 +58,9 @@ export function PresetsSheet({
     await reload();
   };
 
-  const handleDelete = async (id: string) => {
-    await repo.remove(id);
+  const handleDelete = async (preset: Preset) => {
+    if (!confirm(`Delete the preset ${preset.name}?`)) return;
+    await repo.remove(preset.id);
     await reload();
   };
 
@@ -104,9 +107,9 @@ export function PresetsSheet({
                   </button>
                   <button
                     type="button"
-                    className="text-button"
+                    className="text-button row-delete"
                     aria-label={`Delete ${preset.name}`}
-                    onClick={() => handleDelete(preset.id)}
+                    onClick={() => handleDelete(preset)}
                   >
                     Delete
                   </button>

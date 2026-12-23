@@ -43,6 +43,19 @@ describe('useWakeLock', () => {
 });
 
 describe('useKeyboardTransport', () => {
+  it('does nothing while a sheet is open', () => {
+    const toggle = vi.fn();
+    renderHook(() => useKeyboardTransport({ toggle, nudge: vi.fn() }));
+    const sheet = document.createElement('div');
+    sheet.setAttribute('aria-modal', 'true');
+    document.body.append(sheet);
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(toggle).not.toHaveBeenCalled();
+    sheet.remove();
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(toggle).toHaveBeenCalledTimes(1);
+  });
+
   const setup = () => {
     const toggle = vi.fn();
     const nudge = vi.fn();
@@ -70,6 +83,15 @@ describe('useKeyboardTransport', () => {
     const { getByRole } = render(<input aria-label="name" />);
     fireEvent.keyDown(getByRole('textbox'), { key: ' ' });
     expect(toggle).not.toHaveBeenCalled();
+  });
+
+  it('taps on T, but leaves browser shortcuts alone', () => {
+    const tap = vi.fn();
+    renderHook(() => useKeyboardTransport({ toggle: vi.fn(), nudge: vi.fn(), tap }));
+    fireEvent.keyDown(window, { key: 't' });
+    fireEvent.keyDown(window, { key: 'T', shiftKey: true });
+    fireEvent.keyDown(window, { key: 't', ctrlKey: true });
+    expect(tap).toHaveBeenCalledTimes(2);
   });
 
   it('ignores repeats from a held key', () => {

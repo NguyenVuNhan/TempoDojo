@@ -50,7 +50,7 @@ export function AddYoutubeSheet({ open, onClose, onAdd }: AddYoutubeSheetProps) 
   };
 
   return (
-    <Sheet open={open} title="Add a YouTube video" onClose={handleClose}>
+    <Sheet open={open} title="Add a YouTube video" onClose={handleClose} doneLabel="Cancel">
       <form onSubmit={handleSubmit}>
         <div className="field">
           <label className="num">

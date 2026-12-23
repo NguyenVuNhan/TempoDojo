@@ -59,12 +59,10 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm }: Songs
 
   return (
     <main className="songs">
-      <header className="running-head">
-        <span>Songs</span>
+      <header className="songs-head">
+        <h1>Songs</h1>
         <span>{countText}</span>
       </header>
-
-      <h1>Songs</h1>
 
       <div className="songs-add">
         <label className="songs-add-btn">

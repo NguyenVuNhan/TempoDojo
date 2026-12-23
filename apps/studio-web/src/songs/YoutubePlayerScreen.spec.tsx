@@ -70,9 +70,9 @@ describe('YoutubePlayerScreen', () => {
 
   it('offers only the speeds the video allows and remembers the choice', async () => {
     const { video, library } = await setup({}, [0.5, 1, 1.5]);
-    expect(screen.getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['0.5×', '1×', '1.5×']);
-    expect(screen.getByRole('radio', { name: '1×' })).toHaveProperty('checked', true);
-    fireEvent.click(screen.getByRole('radio', { name: '0.5×' }));
+    expect(screen.getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['50%', '100%', '150%']);
+    expect(screen.getByRole('radio', { name: '100%' })).toHaveProperty('checked', true);
+    fireEvent.click(screen.getByRole('radio', { name: '50%' }));
     expect(video.setRate).toHaveBeenLastCalledWith(0.5);
     expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 50 }));
   });
@@ -109,12 +109,14 @@ describe('YoutubePlayerScreen', () => {
 
   it('the loop trainer steps the speed per pass, snapped to allowed rates', async () => {
     const { video } = await setup({ trainer: { startPercent: 50, targetPercent: 100, stepPercent: 25, everyPasses: 1 } });
-    expect(video.setRate).toHaveBeenLastCalledWith(0.5);
+    await waitFor(() => expect(video.setRate).toHaveBeenLastCalledWith(1));
+    expect(screen.getByText('Set A and B, then turn on the loop to start the trainer.')).toBeTruthy();
     video.t = 1;
     fireEvent.click(screen.getByRole('button', { name: 'Set A' }));
     video.t = 5;
     fireEvent.click(screen.getByRole('button', { name: 'Set B' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Loop A to B' }));
+    expect(video.setRate).toHaveBeenLastCalledWith(0.5);
     video.t = 5.5;
     await waitFor(() => expect(video.setRate).toHaveBeenLastCalledWith(0.75));
   });
@@ -130,6 +132,40 @@ describe('YoutubePlayerScreen', () => {
   });
 });
 
+describe('YoutubePlayerScreen errors', () => {
+  it('says so when the video cannot play, and Play does nothing', async () => {
+    const { video, onTransport } = await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    act(() => video.emitError());
+    expect(screen.getByRole('alert').textContent).toContain("This video can't play here");
+    expect(onTransport).toHaveBeenLastCalledWith('stop', { kind: 'song', songId: 'y' });
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);
+  });
+});
+
+describe('YoutubePlayerScreen loop brackets and tap', () => {
+  it('arrow keys on a bracket move the loop and turn it on', async () => {
+    const { video } = await setup();
+    const b = screen.getByRole('slider', { name: 'Loop end B' });
+    await waitFor(() => expect(b.getAttribute('aria-valuemax')).toBe('240'));
+    fireEvent.keyDown(b, { key: 'ArrowLeft' });
+    expect(screen.getByText('A 0:00 · B 3:59')).toBeTruthy();
+    expect(screen.getByRole('checkbox', { name: 'Loop A to B' })).toHaveProperty('checked', true);
+    expect(video.play).not.toHaveBeenCalled();
+  });
+
+  it('tapping sets the BPM of the song at full speed', async () => {
+    const { library } = await setup({ lastPercent: 50 });
+    const now = vi.spyOn(performance, 'now');
+    now.mockReturnValue(1000);
+    fireEvent.keyDown(window, { key: 't' });
+    now.mockReturnValue(2000);
+    fireEvent.keyDown(window, { key: 't' });
+    now.mockRestore();
+    expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ bpm: 120 }));
+  });
+});
+
 describe('YoutubePlayerScreen keys', () => {
   it('Space plays; arrows step through the allowed speeds', async () => {
     const { video } = await setup({}, [0.5, 1, 1.5]);
@@ -142,6 +178,6 @@ describe('YoutubePlayerScreen keys', () => {
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     expect(video.setRate).toHaveBeenLastCalledWith(0.5);
-    expect(screen.getByRole('radio', { name: '0.5×' })).toHaveProperty('checked', true);
+    expect(screen.getByRole('radio', { name: '50%' })).toHaveProperty('checked', true);
   });
 });

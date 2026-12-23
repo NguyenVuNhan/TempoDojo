@@ -48,11 +48,35 @@ describe('GpPlayerScreen', () => {
     expect(library.file).toHaveBeenCalledWith('f-a');
     expect([...notation.load.mock.calls[0][0]]).toEqual([4, 5, 6]);
     expect(screen.getByRole('heading', { level: 1, name: 'Back in Black' })).toBeTruthy();
-    expect(screen.getByText('94 BPM in the file')).toBeTruthy();
     expect(library.touch).toHaveBeenCalledWith('a');
     expect(notation.setCountIn).toHaveBeenLastCalledWith(true);
     expect(notation.setMetronome).toHaveBeenLastCalledWith(false);
     expect(notation.setPercent).toHaveBeenLastCalledWith(100);
+  });
+
+  it('names the file tempo only when the song is not at full speed', async () => {
+    await setup();
+    expect(screen.queryByText('94 BPM in the file')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Slower by 5 %' }));
+    expect(screen.getByText('94 BPM in the file')).toBeTruthy();
+  });
+
+  it('switching the trainer on starts the loop it needs; without a loop it leaves the speed alone', async () => {
+    const { notation } = await setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 1, endBar: 4 });
+    expect(percent()).toBe('60 %');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop' }));
+    expect(percent()).toBe('100 %');
+    expect(screen.getByText('Turn on Loop to start the trainer.')).toBeTruthy();
+  });
+
+  it('the speed pads are off while the loop trainer sets the speed', async () => {
+    await setup();
+    const pad = screen.getByRole('button', { name: 'Faster by 5 %' });
+    expect(pad).toHaveProperty('disabled', false);
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
+    expect(pad).toHaveProperty('disabled', true);
   });
 
   it('starts at the last tempo and nudges within 25–150 %', async () => {
@@ -113,8 +137,11 @@ describe('GpPlayerScreen', () => {
     const { notation } = await setup();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Count-in' }));
     expect(notation.setCountIn).toHaveBeenLastCalledWith(false);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Click' }));
+    const mute = screen.getByRole('button', { name: 'Mute click' });
+    expect(mute.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(mute);
     expect(notation.setMetronome).toHaveBeenLastCalledWith(true);
+    expect(mute.getAttribute('aria-pressed')).toBe('false');
   });
 
   it('play and stop drive the player and the practice log', async () => {
@@ -127,13 +154,18 @@ describe('GpPlayerScreen', () => {
     expect(onTransport).toHaveBeenLastCalledWith('stop', { kind: 'song', songId: 'a' });
   });
 
-  it('a section loops its bars', async () => {
-    const { notation } = await setup({ sections: [{ id: 's', name: 'Fill', range: { kind: 'bars', startBar: 16, endBar: 16 }, bestCleanPercent: null, exerciseId: null, fromFile: false }] });
+  it('a section loops its bars and takes a clean pass from the deck', async () => {
+    const { notation, library } = await setup({ sections: [{ id: 's', name: 'Fill', range: { kind: 'bars', startBar: 16, endBar: 16 }, bestCleanPercent: null, exerciseId: null, fromFile: false }] });
     fireEvent.click(screen.getByRole('button', { name: 'Sections' }));
     const dialog = await screen.findByRole('dialog', { name: 'Sections' });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Fill' }));
     expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 16, endBar: 16 });
     expect(screen.getByRole('checkbox', { name: 'Loop' })).toHaveProperty('checked', true);
+    fireEvent.click(screen.getByRole('button', { name: 'Clean at 100 %' }));
+    expect(library.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ sections: [expect.objectContaining({ id: 's', bestCleanPercent: 100 })] }),
+    );
+    expect(screen.getByRole('button', { name: 'Clean at 100 %' })).toHaveProperty('disabled', true);
   });
 
   it('leaving stops, saves the tempo and releases the player', async () => {
@@ -154,6 +186,67 @@ describe('GpPlayerScreen', () => {
     f.notation.load.mockRejectedValueOnce(new NotationError('unreadable'));
     render(<GpPlayerScreen song={song} library={fakeLibrary(song)} players={f.factories} exercises={[]} onBack={vi.fn()} onOpenExercise={vi.fn()} />);
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'This file could not be opened as a Guitar Pro or MusicXML score.');
+  });
+});
+
+describe('GpPlayerScreen loop brackets and tap', () => {
+  const rail = () => {
+    const el = document.querySelector('.loop-rail') as HTMLElement;
+    el.getBoundingClientRect = () => ({ left: 0, width: 400, top: 0, height: 70, right: 400, bottom: 70, x: 0, y: 0, toJSON: () => ({}) });
+  };
+
+  it('dragging a bracket snaps to bars and sets the loop once, on release', async () => {
+    const { notation } = await setup();
+    rail();
+    const b = screen.getByRole('slider', { name: 'Loop end B' });
+    expect(b.getAttribute('aria-valuetext')).toBe('Bar 4');
+    fireEvent.pointerDown(b, { pointerId: 1, clientX: 40 });
+    fireEvent.pointerMove(b, { pointerId: 1, clientX: 90 });
+    fireEvent.pointerMove(b, { pointerId: 1, clientX: 123 });
+    expect(notation.setLoop).not.toHaveBeenCalled();
+    fireEvent.pointerUp(b, { pointerId: 1, clientX: 123 });
+    expect(notation.setLoop).toHaveBeenCalledTimes(1);
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 1, endBar: 12 });
+    expect(screen.getByRole('checkbox', { name: 'Loop' })).toHaveProperty('checked', true);
+    expect(screen.getByRole('spinbutton', { name: 'To bar' })).toHaveProperty('value', '12');
+  });
+
+  it('keeps a flick whose moves and release land before the next render', async () => {
+    const { notation } = await setup();
+    rail();
+    const b = screen.getByRole('slider', { name: 'Loop end B' });
+    const fire = (type: string, clientX: number) => {
+      const e = new MouseEvent(type, { bubbles: true, clientX });
+      Object.defineProperty(e, 'pointerId', { value: 1 });
+      b.dispatchEvent(e);
+    };
+    act(() => {
+      fire('pointerdown', 40);
+      fire('pointermove', 200);
+      fire('pointerup', 200);
+    });
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 1, endBar: 20 });
+  });
+
+  it('a bracket cannot cross the other one', async () => {
+    const { notation } = await setup();
+    rail();
+    const a = screen.getByRole('slider', { name: 'Loop start A' });
+    fireEvent.pointerDown(a, { pointerId: 1, clientX: 0 });
+    fireEvent.pointerMove(a, { pointerId: 1, clientX: 390 });
+    fireEvent.pointerUp(a, { pointerId: 1, clientX: 390 });
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 4, endBar: 4 });
+  });
+
+  it('tap tempo sets the percent of the file tempo', async () => {
+    await setup();
+    const now = vi.spyOn(performance, 'now');
+    now.mockReturnValue(1000);
+    fireEvent.keyDown(window, { key: 't' });
+    now.mockReturnValue(1000 + 60_000 / 47);
+    fireEvent.keyDown(window, { key: 't' });
+    now.mockRestore();
+    expect(percent()).toBe('50 %');
   });
 });
 

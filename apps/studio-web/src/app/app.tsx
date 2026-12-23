@@ -36,7 +36,8 @@ import type { PlayerFactories } from '../songs/types';
 import { useSongs } from '../songs/useSongs';
 import { YoutubePlayerScreen } from '../songs/YoutubePlayerScreen';
 import { TodayScreen } from '../today/TodayScreen';
-import { TabBar } from './TabBar';
+import { StatusSlot } from '../hud/StatusLine';
+import { ModeBar } from './ModeBar';
 import { useLastTab } from './useLastTab';
 import './app.css';
 
@@ -105,6 +106,7 @@ export function App({ deps }: { deps?: AppDeps }) {
     },
     [logTransport],
   );
+  const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
   const update = useUpdate(resolved.registerSW);
   const metronomeDeps = useMemo(
     () => ({ engine: resolved.engine, repo: resolved.presets }),
@@ -157,7 +159,7 @@ export function App({ deps }: { deps?: AppDeps }) {
     </>
   );
 
-  // A song section linked to an exercise opens it in the Ladder tab.
+  // A song section linked to an exercise opens it in Drill.
   const openExerciseFromSong = (ex: Exercise) => {
     setOpenSong(null);
     setTabState('ladder');
@@ -216,7 +218,6 @@ export function App({ deps }: { deps?: AppDeps }) {
         ladder={ladder}
         events={resolved.events}
         onOpen={setOpen}
-        onOpenMetro={() => setTab('metro')}
         settingsExtra={settingsExtra}
       />
     );
@@ -226,11 +227,13 @@ export function App({ deps }: { deps?: AppDeps }) {
 
   return (
     <div className="shell">
-      <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="shell-panel">
-        {screen}
+      <ModeBar tab={tab} onChange={setTab} />
+      {/* Keyed so each mode opens at its own top instead of the last one's scroll position. */}
+      <div key={tab} role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`} className="shell-panel">
+        <StatusSlot.Provider value={statusSlot}>{screen}</StatusSlot.Provider>
       </div>
       <UpdateBar ready={update.ready} playing={playing} onUpdate={update.update} onLater={update.later} />
-      <TabBar tab={tab} onChange={setTab} />
+      <div className="status-slot" ref={setStatusSlot} />
     </div>
   );
 }

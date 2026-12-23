@@ -23,7 +23,6 @@ export function LadderScreen({ ladder, onOpen }: { ladder: LadderState; onOpen: 
   return (
     <main className="ladder">
       <header className="running-head">
-        <span>Ladder</span>
         <span>
           {rankedCount} of {trackExercises.length} ranked
         </span>

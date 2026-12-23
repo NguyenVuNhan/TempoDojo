@@ -1,14 +1,14 @@
 import { useId } from 'react';
-import { MAX_BPM, type Gap, type MetronomeSettings, type SpeedUp } from '@tempodojo/core-metronome';
-import { Sheet } from '@tempodojo/ui-kit';
+import { MAX_BPM, MIN_BPM, type Gap, type MetronomeSettings, type SpeedUp } from '@tempodojo/core-metronome';
+import { NumberField, Sheet } from '@tempodojo/ui-kit';
 
 type SpeedUpNumericField = 'startBpm' | 'targetBpm' | 'stepBpm' | 'everyBars';
 
-const SPEED_UP_FIELDS: ReadonlyArray<{ key: SpeedUpNumericField; label: string }> = [
-  { key: 'startBpm', label: 'Start BPM' },
-  { key: 'targetBpm', label: 'Target BPM' },
-  { key: 'stepBpm', label: 'Step BPM' },
-  { key: 'everyBars', label: 'Every bars' },
+const SPEED_UP_FIELDS: ReadonlyArray<{ key: SpeedUpNumericField; label: string; min: number; max: number }> = [
+  { key: 'startBpm', label: 'Start BPM', min: MIN_BPM, max: MAX_BPM },
+  { key: 'targetBpm', label: 'Target BPM', min: MIN_BPM, max: MAX_BPM },
+  { key: 'stepBpm', label: 'Step BPM', min: 1, max: 100 },
+  { key: 'everyBars', label: 'Every bars', min: 1, max: 64 },
 ];
 
 const GAP_FIELDS: ReadonlyArray<{ key: keyof Gap; label: string }> = [
@@ -70,20 +70,6 @@ export function TrainerSheet({
     updateAutomator({ speedUp: next });
   };
 
-  const updateSpeedUpField = (field: SpeedUpNumericField, raw: string) => {
-    if (!speedUp) return;
-    const value = Number(raw);
-    if (Number.isNaN(value)) return;
-    updateAutomator({ speedUp: { ...speedUp, [field]: value } });
-  };
-
-  const updateGapField = (field: keyof Gap, raw: string) => {
-    if (!gap) return;
-    const value = Number(raw);
-    if (Number.isNaN(value)) return;
-    updateAutomator({ gap: { ...gap, [field]: value } });
-  };
-
   return (
     <Sheet open={open} title="Trainer" onClose={onClose}>
       <section className="field">
@@ -98,13 +84,14 @@ export function TrainerSheet({
         {speedUp !== null && (
           <>
             <div className="num-row">
-              {SPEED_UP_FIELDS.map(({ key, label }) => (
+              {SPEED_UP_FIELDS.map(({ key, label, min, max }) => (
                 <label className="num" key={key}>
                   <span>{label}</span>
-                  <input
-                    type="number"
+                  <NumberField
+                    min={min}
+                    max={max}
                     value={speedUp[key]}
-                    onChange={(e) => updateSpeedUpField(key, e.target.value)}
+                    onCommit={(value) => updateAutomator({ speedUp: { ...speedUp, [key]: value } })}
                   />
                 </label>
               ))}
@@ -140,10 +127,11 @@ export function TrainerSheet({
               {GAP_FIELDS.map(({ key, label }) => (
                 <label className="num" key={key}>
                   <span>{label}</span>
-                  <input
-                    type="number"
+                  <NumberField
+                    min={1}
+                    max={64}
                     value={gap[key]}
-                    onChange={(e) => updateGapField(key, e.target.value)}
+                    onCommit={(value) => updateAutomator({ gap: { ...gap, [key]: value } })}
                   />
                 </label>
               ))}

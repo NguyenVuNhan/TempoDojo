@@ -11,6 +11,8 @@ export interface VideoPlayer {
   /** Playback rates this video allows. */
   rates(): number[];
   onPlaying(cb: (playing: boolean) => void): () => void;
+  /** Fires when the video fails after it was ready, for example because embedding is not allowed. */
+  onError?(cb: () => void): () => void;
   destroy(): void;
 }
 

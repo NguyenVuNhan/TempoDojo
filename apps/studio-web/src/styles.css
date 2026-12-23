@@ -1,44 +1,58 @@
-@import '@fontsource/libre-caslon-text/400.css';
-@import '@fontsource/libre-caslon-text/700.css';
-@import '@fontsource/libre-franklin/500.css';
-@import '@fontsource/libre-franklin/800.css';
+/* Martian Mono pinned to its condensed width: a `font:` shorthand resets font-stretch, so the face itself is locked. */
+@font-face {
+  font-family: 'HUD Mono';
+  src: url('@fontsource-variable/martian-mono/files/martian-mono-latin-ext-wdth-normal.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-stretch: 75%;
+  font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+1E00-1E9F, U+1EF2-1EFF, U+20A0-20AB;
+}
 
+@font-face {
+  font-family: 'HUD Mono';
+  src: url('@fontsource-variable/martian-mono/files/martian-mono-latin-wdth-normal.woff2') format('woff2-variations');
+  font-weight: 100 800;
+  font-stretch: 75%;
+  font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215;
+}
+
+/* Stage-monitor HUD: one dark theme on purpose, read from a drum stand in a dim room. */
 :root {
-  --paper: #f2f2ee;
-  --ink: #141414;
-  --ink-soft: #55554f;
-  --ink-ghost: #74746d;
-  --rule-soft: #b9b9b2;
-  --pencil: #ff4f00;
-  --select: #008fa6;
-  --font-book: 'Libre Caslon Text', Georgia, serif;
-  --font-label: 'Libre Franklin', system-ui, sans-serif;
-  color-scheme: light;
-}
-
-/* Night page: same book, printed in reverse for dim practice rooms. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
-    --paper: #141413;
-    --ink: #ecebe4;
-    --ink-soft: #a9a8a0;
-    --ink-ghost: #8d8c85;
-    --rule-soft: #4d4d48;
-    --pencil: #ff6a26;
-    --select: #2bb3c8;
-    color-scheme: dark;
-  }
-}
-
-:root[data-theme='dark'] {
-  --paper: #141413;
-  --ink: #ecebe4;
-  --ink-soft: #a9a8a0;
-  --ink-ghost: #8d8c85;
-  --rule-soft: #4d4d48;
-  --pencil: #ff6a26;
-  --select: #2bb3c8;
+  --bg: #000000;
+  --panel: #0d0d0d;
+  --line: #2a2416;
+  /* Outline of something you can hit; hairlines (--line) only divide. */
+  --edge: #6b6b6b;
+  --fg: #f4f4f4;
+  --fg-soft: #b0b0b0;
+  --fg-dim: #858585;
+  --amber: #ffb000;
+  --amber-fill: #2a1d00;
+  --amber-edge: #b37b00;
+  --amber-dim: #c48d00;
+  --lime: #c8ff00;
+  /* Selection and focus: amber, except inside song screens (see .song-screen). */
+  --accent: var(--amber);
+  --font: 'HUD Mono', ui-monospace, 'Roboto Mono', Menlo, monospace;
+  --radius: 8px;
+  --gutter: clamp(18px, 4.8vw, 32px);
+  --frame-inset: 6px;
+  --frame-radius: 18px;
+  --glow-amber: 0 0 12px rgba(255, 176, 0, 0.72), 0 0 28px rgba(255, 176, 0, 0.34);
+  --glow-amber-soft: 0 0 8px rgba(255, 176, 0, 0.48);
+  --glow-amber-control: 0 0 10px rgba(255, 176, 0, 0.24), inset 0 0 10px rgba(255, 176, 0, 0.14);
+  --glow-amber-box: 0 0 14px rgba(255, 176, 0, 0.65), 0 0 28px rgba(255, 176, 0, 0.28);
+  --glow-control: 0 0 6px rgba(255, 176, 0, 0.16), inset 0 0 6px rgba(255, 176, 0, 0.1);
+  --glow-lime: 0 0 8px rgba(200, 255, 0, 0.55);
+  --glow-lime-frame: 0 0 10px rgba(200, 255, 0, 0.42), inset 0 0 8px rgba(200, 255, 0, 0.18);
+  --glow-lime-flash: 0 0 18px rgba(200, 255, 0, 0.92), 0 0 36px rgba(200, 255, 0, 0.45), inset 0 0 16px rgba(200, 255, 0, 0.45);
   color-scheme: dark;
+}
+
+.song-screen,
+.songs {
+  --accent: var(--lime);
 }
 
 *,
@@ -50,25 +64,47 @@
 html,
 body {
   margin: 0;
-  background: var(--paper);
-  color: var(--ink);
-  font-family: var(--font-label);
+  background: var(--bg);
+  color: var(--fg);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
   -webkit-tap-highlight-color: transparent;
   -webkit-font-smoothing: antialiased;
 }
 
+body {
+  overscroll-behavior: none;
+}
+
 ::selection {
-  background: var(--select);
-  color: var(--paper);
+  background: var(--amber);
+  color: var(--bg);
 }
 
 :focus-visible {
-  outline: 3px solid var(--select);
-  outline-offset: 3px;
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  accent-color: var(--accent);
 }
 
 button {
-  font: inherit;
+  border-radius: var(--radius);
+  touch-action: manipulation;
   -webkit-user-select: none;
   user-select: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

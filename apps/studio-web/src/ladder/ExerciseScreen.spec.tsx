@@ -55,6 +55,7 @@ const setup = async (id = 'pas-16', rows: Progress[] = []) => {
 };
 
 const bpm = () => screen.getByTestId('exercise-bpm').textContent?.replace(/\D/g, '');
+const openTargets = () => fireEvent.click(screen.getByRole('button', { name: 'Targets & tip' }));
 const checklist = () => screen.getAllByRole('checkbox', { name: /beat 1|Stick heights|relaxed/ });
 
 describe('ExerciseScreen', () => {
@@ -64,6 +65,7 @@ describe('ExerciseScreen', () => {
     expect(bpm()).toBe('55');
     expect(screen.getByText('16ths')).toBeTruthy();
     expect(document.querySelectorAll('[data-slot]')).toHaveLength(8);
+    openTargets();
     const targets = screen.getByRole('list', { name: 'Targets' });
     expect([...targets.querySelectorAll('li')].map((li) => li.textContent)).toEqual(['Bronze65', 'Silver95', 'Gold125', 'Master155']);
   });
@@ -104,11 +106,13 @@ describe('ExerciseScreen', () => {
     await setup();
     const tip = exerciseById('pas-16')!.transferTip!;
     expect(screen.queryByText(tip)).toBeNull();
+    openTargets();
     fireEvent.click(screen.getByRole('button', { name: 'Log clean tempo' }));
     const input = screen.getByRole('spinbutton', { name: 'Clean tempo' });
     expect((input as HTMLInputElement).value).toBe('55');
     fireEvent.change(input, { target: { value: '70' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    openTargets();
     await waitFor(() =>
       expect(screen.getByRole('list', { name: 'Targets' }).querySelector('[aria-current="true"]')?.textContent).toBe('Bronze65'),
     );
@@ -118,6 +122,7 @@ describe('ExerciseScreen', () => {
 
   it('rank test runs 8 gap bars at the target, then claims the rank and restores practice', async () => {
     const { engine, progress } = await setup();
+    openTargets();
     fireEvent.click(screen.getByRole('button', { name: 'Rank test' }));
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start test' })));
     const s = engine.start.mock.calls[0][0];
@@ -134,6 +139,7 @@ describe('ExerciseScreen', () => {
 
   it('coordination grooves remind you to start with the feet', async () => {
     await setup('coord-1-1');
+    openTargets();
     expect(screen.getByText('Feet first: play the feet line alone for a minute.')).toBeTruthy();
   });
 
@@ -143,15 +149,36 @@ describe('ExerciseScreen', () => {
     expect(screen.getByText('Hands · Tier 1')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Climb to Gold 125' })).toBeTruthy();
   });
-  it('the counts switch shows the count row and remembers it', async () => {
+  it('the counts option shows the count row and remembers it', async () => {
     const { prefs } = await setup();
     expect(document.querySelectorAll('[data-count]')).toHaveLength(0);
-    const sw = screen.getByRole('switch', { name: 'Show counts' });
-    expect(sw.getAttribute('aria-checked') ?? String((sw as HTMLInputElement).checked)).toBe('false');
-    await act(async () => fireEvent.click(sw));
+    openTargets();
+    await act(async () => fireEvent.click(screen.getByRole('checkbox', { name: 'Show counts' })));
     await waitFor(() => expect(document.querySelectorAll('[data-count]')).toHaveLength(8));
     expect(prefs.save).toHaveBeenCalledWith(expect.objectContaining({ showCounts: true }));
-    expect((screen.getByRole('switch', { name: 'Show counts' }) as HTMLInputElement).checked).toBe(true);
+    expect(screen.getByRole('checkbox', { name: 'Show counts' })).toHaveProperty('checked', true);
+  });
+
+  it('changes the click sound from the targets sheet', async () => {
+    const { engine } = await setup();
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Play' })));
+    openTargets();
+    fireEvent.click(screen.getByRole('radio', { name: 'Rimshot' }));
+    expect(engine.update).toHaveBeenLastCalledWith(expect.objectContaining({ soundId: 'rim' }));
+  });
+
+  it('the rank test runs beside the notation, with the normal transport off', async () => {
+    const { engine } = await setup();
+    openTargets();
+    fireEvent.click(screen.getByRole('button', { name: 'Rank test' }));
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Start test' })));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Tap tempo' })).toHaveProperty('disabled', true);
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(engine.stop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop test' }));
+    expect(engine.stop).toHaveBeenCalled();
+    expect(bpm()).toBe('55');
   });
 
   it('opens with counts showing when the pref is on', async () => {
@@ -169,5 +196,23 @@ describe('ExerciseScreen', () => {
     );
     await screen.findByTestId('exercise-bpm');
     expect(document.querySelectorAll('[data-count]')).toHaveLength(8);
+  });
+
+  it('Space plays and T taps, but not behind an open sheet', async () => {
+    const { engine } = await setup();
+    openTargets();
+    fireEvent.click(screen.getByRole('button', { name: 'Rank test' }));
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(engine.start).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await act(async () => void fireEvent.keyDown(window, { key: ' ' }));
+    expect(engine.start).toHaveBeenCalledTimes(1);
+    const now = vi.spyOn(performance, 'now');
+    now.mockReturnValue(1000);
+    fireEvent.keyDown(window, { key: 't' });
+    now.mockReturnValue(1600);
+    fireEvent.keyDown(window, { key: 't' });
+    now.mockRestore();
+    expect(bpm()).toBe('100');
   });
 });

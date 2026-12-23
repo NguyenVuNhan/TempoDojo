@@ -13,7 +13,6 @@ export interface TodayScreenProps {
   events: { all(): Promise<PracticeEvent[]> };
   now?: () => number;
   onOpen: (ex: Exercise) => void;
-  onOpenMetro: () => void;
   /** Extra settings (the backup section) shown at the bottom of the Settings sheet. */
   settingsExtra?: ReactNode;
 }
@@ -24,7 +23,7 @@ function clampInt(raw: string, min: number, max: number, fallback: number): numb
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
-export function TodayScreen({ ladder, events, now = Date.now, onOpen, onOpenMetro, settingsExtra }: TodayScreenProps) {
+export function TodayScreen({ ladder, events, now = Date.now, onOpen, settingsExtra }: TodayScreenProps) {
   const [loadedEvents, setLoadedEvents] = useState<PracticeEvent[] | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [draftSessions, setDraftSessions] = useState(String(ladder.prefs.weeklyTarget.sessions));
@@ -119,9 +118,6 @@ export function TodayScreen({ ladder, events, now = Date.now, onOpen, onOpenMetr
             );
           })}
         </ul>
-        <button type="button" className="text-button today-metro-btn" onClick={onOpenMetro}>
-          Plain metronome
-        </button>
       </section>
 
       <section className="today-section">

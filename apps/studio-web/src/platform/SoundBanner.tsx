@@ -5,7 +5,7 @@ export function SoundBanner({ blocked, onResume }: { blocked: boolean; onResume:
   return (
     <div role="alert" className="sound-banner">
       <button type="button" onClick={onResume}>
-        The iPad paused the sound. Tap to resume.
+        Sound paused. Tap to resume.
       </button>
     </div>
   );

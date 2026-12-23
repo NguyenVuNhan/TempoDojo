@@ -1,0 +1,136 @@
+.loop-track {
+  /* Room for the outside of a bracket at each end of the rail. */
+  padding: 4px 38px 6px;
+}
+
+.loop-rail {
+  position: relative;
+  height: 52px;
+  overflow: visible;
+}
+
+/* The unlit track: a mid line, plus the note envelope when the score gives one. */
+.loop-wave {
+  position: absolute;
+  inset: 0;
+  color: #586e00;
+  background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat;
+}
+
+.loop-wave svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  fill: currentColor;
+}
+
+.loop-wave-fill {
+  fill-opacity: 0.36;
+}
+
+.loop-wave-bars {
+  fill-opacity: 1;
+}
+
+.loop-wave-in {
+  color: var(--lime);
+  filter: drop-shadow(0 0 5px rgba(200, 255, 0, 0.72));
+}
+
+.loop-track[data-loop='false'] .loop-wave-in {
+  opacity: 0.55;
+  filter: none;
+}
+
+.loop-mark {
+  position: absolute;
+  top: 50%;
+  width: 1px;
+  height: 12px;
+  background: #7ea300;
+  opacity: 0.75;
+  transform: translateY(-50%);
+}
+
+.loop-playhead {
+  position: absolute;
+  inset: 2px 0;
+  border-left: 2px solid var(--fg);
+  pointer-events: none;
+}
+
+/* 48 px to grab, 2 px drawn: 38 px outside the loop, 10 px inside, so the brackets of a one-bar loop don't fight. */
+.loop-bracket {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 48px;
+  touch-action: none;
+  cursor: ew-resize;
+  color: var(--lime);
+}
+
+.loop-bracket[data-edge='a'] {
+  margin-left: -38px;
+}
+
+.loop-bracket[data-edge='b'] {
+  margin-left: -10px;
+}
+
+.loop-bracket::before {
+  content: '';
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 10px;
+  border: 2px solid currentColor;
+  filter: drop-shadow(0 0 6px rgba(200, 255, 0, 0.85));
+}
+
+.loop-bracket[data-edge='a']::before {
+  right: 0;
+  border-right: 0;
+}
+
+.loop-bracket[data-edge='b']::before {
+  left: 0;
+  border-left: 0;
+}
+
+.loop-track[data-loop='false'] .loop-bracket::before {
+  filter: none;
+  opacity: 0.75;
+}
+
+.loop-bracket span {
+  position: absolute;
+  top: 50%;
+  width: 18px;
+  padding: 5px 0;
+  border-radius: 3px;
+  background: var(--lime);
+  color: #000;
+  font: 800 0.6875rem/1 var(--font);
+  text-align: center;
+  box-shadow: var(--glow-lime);
+  transform: translateY(-50%);
+}
+
+.loop-bracket[data-edge='a'] span {
+  right: 11px;
+}
+
+.loop-bracket[data-edge='b'] span {
+  left: 11px;
+}
+
+.loop-track[data-loop='false'] .loop-bracket span {
+  box-shadow: none;
+  opacity: 0.8;
+}
+
+.loop-bracket[aria-disabled='true'] {
+  opacity: 0.4;
+  cursor: default;
+}

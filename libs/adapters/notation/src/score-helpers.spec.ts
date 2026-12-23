@@ -1,4 +1,4 @@
-import { barRangeToTicks, pickDrumTrack, scoreInfoFrom } from './score-helpers';
+import { barRangeToTicks, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
 
 const track = (isPercussion: boolean) => ({ staves: [{ isPercussion }] });
 const bar = (start: number, section: { text: string } | null = null) => ({ start, section, calculateDuration: () => 3840 });
@@ -56,5 +56,24 @@ describe('score helpers', () => {
     const info = scoreInfoFrom({ title: 'Demo Groove  (x)', tempo: 100, masterBars: [{ section: { text: 'Pre Chorus' } }] });
     expect(info.title).toBe('Demo Groove (x)');
     expect(info.markers[0].name).toBe('Pre Chorus');
+  });
+
+  it('noteEnvelope counts notes per slice of each bar, scaled to the busiest', () => {
+    const beat = (playbackStart: number, notes: number[], isRest = false) => ({
+      playbackStart,
+      isRest,
+      notes: notes.map((accentuated) => ({ accentuated })),
+    });
+    const staff = {
+      bars: [
+        { voices: [{ beats: [beat(0, [0, 0]), beat(1920, [0]), beat(2880, [], true)] }] },
+        { voices: [{ beats: [beat(0, [1, 1, 0])] }] },
+      ],
+    };
+    expect(noteEnvelope([staff], [bar(0), bar(3840)], 2)).toEqual([0.5, 0.25, 1, 0]);
+  });
+
+  it('noteEnvelope of an empty score is flat', () => {
+    expect(noteEnvelope([], [bar(0)], 4)).toEqual([0, 0, 0, 0]);
   });
 });

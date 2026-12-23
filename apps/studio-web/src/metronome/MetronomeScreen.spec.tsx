@@ -66,24 +66,30 @@ describe('MetronomeScreen', () => {
     expect(engine.update).toHaveBeenLastCalledWith(expect.objectContaining({ bpm: 121 }));
   });
 
-  it('cycles a beat accent when its LED is tapped', async () => {
+  it('cycles a beat accent in the meter sheet', async () => {
     await renderScreen();
+    fireEvent.click(screen.getByRole('button', { name: /^Edit meter:/ }));
     const beat2 = screen.getByRole('button', { name: 'Beat 2: normal' });
     fireEvent.click(beat2);
     expect(screen.getByRole('button', { name: 'Beat 2: ghost' })).toBeTruthy();
   });
 
-  it('lights the LED of the pulse being played', async () => {
-    const { engine } = await renderScreen();
+  it('names the silent bars of the gap trainer', async () => {
+    const { engine } = await renderScreen({
+      ...DEFAULT_SETTINGS,
+      automator: { speedUp: null, gap: { barsOn: 1, barsOff: 1 } },
+    });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Trainer: gap/ })).toBeTruthy());
     await act(async () => {
       fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     });
-    await act(async () => {
-      engine.emit({ pulse: 1, sub: 0 });
-      await new Promise((r) => setTimeout(r, 0));
-    });
-    expect(screen.getByRole('button', { name: 'Beat 2: normal' }).getAttribute('data-active')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Beat 1: accent' }).getAttribute('data-active')).toBe('false');
+    for (const [bar, text] of [[0, 'Bar 1'], [1, 'Bar 2 silent']] as const) {
+      await act(async () => {
+        engine.emit({ bar, pulse: 0, sub: 0 });
+        await new Promise((r) => setTimeout(r, 0));
+      });
+      expect(screen.getByText(text)).toBeTruthy();
+    }
   });
 
   it('sets tempo from taps', async () => {
@@ -110,10 +116,11 @@ describe('MetronomeScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Edit meter:/ }));
     fireEvent.click(screen.getByRole('radio', { name: '8' }));
     for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'More beats' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
-    expect(screen.queryByRole('dialog')).toBeNull();
     expect(screen.getAllByRole('button', { name: /^Beat \d+:/ })).toHaveLength(7);
     expect(screen.getByRole('button', { name: 'Beat 1: accent' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('button', { name: /^Edit meter:/ }).textContent).toContain('7/8');
   });
 
   it('loads a preset and shows its name in the running head', async () => {
@@ -133,5 +140,62 @@ describe('MetronomeScreen', () => {
     fireEvent.click(screen.getByRole('checkbox', { name: 'Gap click' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
     expect(screen.getByRole('button', { name: /^Trainer:/ }).textContent).toBe('Trainer: gap 3 on / 1 off');
+  });
+
+  it('mutes the click without stopping it or touching the accents', async () => {
+    const { engine, repo } = await renderScreen();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    });
+    const mute = screen.getByRole('button', { name: 'Mute click' });
+    fireEvent.click(mute);
+    expect(mute.getAttribute('aria-pressed')).toBe('true');
+    expect(engine.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ accents: ['mute', 'mute', 'mute', 'mute'], subdivisionLevel: 'mute', bpm: 120 }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Increase tempo by 1' }));
+    expect(engine.update.mock.lastCall?.[0]).toMatchObject({ bpm: 121, subdivisionLevel: 'mute' });
+    fireEvent.click(mute);
+    expect(engine.update.mock.lastCall?.[0]).toMatchObject({ accents: ['accent', 'normal', 'normal', 'normal'] });
+    expect(engine.stop).not.toHaveBeenCalled();
+    await waitFor(() => expect(repo.last?.accents[0]).toBe('accent'), { timeout: 1500 });
+  });
+
+  it('flashes the edge frame once per bar, and only while playing', async () => {
+    const { engine } = await renderScreen();
+    expect(screen.queryByTestId('beat-frame')).toBeNull();
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    });
+    const beat = (bar: number, pulse: number) =>
+      act(async () => {
+        engine.emit({ bar, pulse, sub: 0 });
+        await new Promise((r) => setTimeout(r, 0));
+      });
+    await beat(0, 0);
+    const first = screen.getByTestId('beat-frame');
+    await beat(0, 1);
+    expect(screen.getByTestId('beat-frame')).toBe(first);
+    await beat(1, 0);
+    expect(screen.getByTestId('beat-frame')).not.toBe(first);
+    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    expect(screen.queryByTestId('beat-frame')).toBeNull();
+  });
+
+  it('counts a touch on the tap bar once, on the way down', async () => {
+    const now = vi.spyOn(performance, 'now');
+    await renderScreen();
+    const tap = screen.getByRole('button', { name: 'Tap tempo' });
+    for (const t of [1000, 1500]) {
+      now.mockReturnValue(t);
+      fireEvent.pointerDown(tap, { button: 0 });
+      now.mockReturnValue(t + 90);
+      fireEvent.click(tap, { detail: 1 });
+    }
+    expect(bpm()).toBe('120');
+    now.mockReturnValue(2250);
+    fireEvent.keyDown(window, { key: 't' });
+    expect(bpm()).toBe('96');
+    now.mockRestore();
   });
 });

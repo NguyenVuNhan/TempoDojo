@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS } from '@tempodojo/core-metronome';
 import { PresetsSheet } from './PresetsSheet';
 import { MemoryRepo } from './test-utils';
 
-const setup = async (repo = new MemoryRepo()) => {
+const setup = async (repo = new MemoryRepo(), confirm = () => true) => {
   const onLoad = vi.fn();
   const onClose = vi.fn();
   let id = 0;
@@ -14,6 +14,7 @@ const setup = async (repo = new MemoryRepo()) => {
       current={{ ...DEFAULT_SETTINGS, bpm: 90 }}
       onLoad={onLoad}
       onClose={onClose}
+      confirm={confirm}
       now={() => 1000 + id}
       makeId={() => `p${++id}`}
     />,
@@ -54,6 +55,15 @@ describe('PresetsSheet', () => {
     expect(await screen.findByText('140 BPM · 4/4')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Load Swing' }));
     expect(onLoad).toHaveBeenCalledWith(expect.objectContaining({ id: 'x', name: 'Swing' }));
+  });
+
+  it('keeps the preset when the delete is not confirmed', async () => {
+    const repo = new MemoryRepo();
+    repo.presets = [{ id: 'x', name: 'Swing', updatedAt: 1, settings: DEFAULT_SETTINGS }];
+    await setup(repo, () => false);
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Swing' }));
+    expect(screen.getByRole('button', { name: 'Load Swing' })).toBeTruthy();
+    expect(repo.presets).toHaveLength(1);
   });
 
   it('deletes a preset', async () => {
