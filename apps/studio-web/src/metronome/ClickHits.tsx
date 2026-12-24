@@ -29,7 +29,10 @@ export function ClickHits({
           aria-expanded={item.expanded}
           tabIndex={item.key === tabStop ? 0 : -1}
           style={{ left: item.left, width: item.width }}
-          onClick={item.onPress}
+          onClick={() => {
+            onTabStop(item.key);
+            item.onPress();
+          }}
           onKeyUp={(e) => {
             if (e.key === ' ') e.preventDefault();
           }}

@@ -133,10 +133,10 @@ function Head({ level, open, x, y }: { level: AccentLevel; open: boolean; x: num
       />
       {ghost && (
         <>
-          <text data-paren x={cx - 9.5} y={y + 5} style={{ fontSize: 13 }}>
+          <text data-paren x={cx - 8} y={y + 4.5} style={{ fontSize: 12 }}>
             (
           </text>
-          <text data-paren x={cx + 10} y={y + 5} style={{ fontSize: 13 }}>
+          <text data-paren x={cx + 8.6} y={y + 4.5} style={{ fontSize: 12 }}>
             )
           </text>
         </>

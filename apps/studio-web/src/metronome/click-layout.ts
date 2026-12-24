@@ -21,7 +21,7 @@ const SIDE_MAX_HEIGHT = 180;
 const SIDE_GAP = 16;
 const STACK_GAP = 8;
 const MIN_OPEN_BEAT_HEIGHT = 88;
-const OPEN_BEAT_RATIO = 0.6;
+const OPEN_BEAT_RATIO = 0.55;
 
 export interface Box {
   width: number;

@@ -1,15 +1,43 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { MetronomeSettings } from '@tempodojo/core-metronome';
-import { layoutBar } from './click-layout';
+import { clickMode, layoutBar, layoutOpenBeat, splitOpen, type Box, type ClickGeometry } from './click-layout';
 import { ClickHits, type ClickHit } from './ClickHits';
 import { ClickLine } from './ClickNotes';
-import { clickBar, describeClickBar } from './click-notation';
+import { clickBar, describeClickBar, type ClickBeat } from './click-notation';
 import '../ladder/staff/staff.css';
 import './click-staff.css';
 
 const LINE_SPACING = 8;
 
-/** The bar the metronome is playing, broken between beats into the lines that draw it largest. */
+interface View {
+  box: Box;
+  /** The box with no beat open. Opening one can make the staff taller, which must not change how it is tapped. */
+  closedBox: Box;
+  open: number | null;
+  /** The meter and subdivision the open beat belongs to. */
+  bar: string;
+}
+
+/** One target per note; the first and last of a beat also take its padding, so there are no dead gaps. */
+function noteHits(beat: ClickBeat, index: number, left: number, g: ClickGeometry, onPress: (sub: number) => void): ClickHit[] {
+  const count = beat.notes.length;
+  return beat.notes.map((level, sub) => {
+    const from = sub === 0 ? 0 : g.beatPad + sub * g.slot;
+    const to = sub === count - 1 ? g.beatWidth : g.beatPad + (sub + 1) * g.slot;
+    return {
+      key: `${index}-${sub}`,
+      label: count === 1 ? `Beat ${index + 1}: ${level}` : `Beat ${index + 1}, note ${sub + 1}: ${level}`,
+      left: (left + from) * g.scale,
+      width: (to - from) * g.scale,
+      onPress: () => onPress(sub),
+    };
+  });
+}
+
+/**
+ * The bar the metronome is playing, broken between beats into the lines that draw it largest. Tapping a note steps its
+ * loudness. When the notes are too small for a finger, tapping a beat opens it large, with its notes to tap.
+ */
 export function ClickStaff({
   settings,
   livePulse,
@@ -22,62 +50,79 @@ export function ClickStaff({
   silent?: boolean;
   onCycle: (beat: number, sub: number) => void;
 }) {
-  const [box, setBox] = useState({ width: 0, height: 0 });
-  const [tabStop, setTabStop] = useState('0-0');
+  const { meter, subdivision, subdivisionLevel, between, accents } = settings;
+  const barKey = `${meter.beatsPerBar}/${meter.denominator} ${meter.beatUnit} ${subdivision}`;
+  const [view, setView] = useState<View>(() => {
+    const none = { width: 0, height: 0 };
+    return { box: none, closedBox: none, open: null, bar: barKey };
+  });
+  const [tabStop, setTabStop] = useState('');
+  const [openTabStop, setOpenTabStop] = useState('');
   const rootRef = useRef<HTMLDivElement | null>(null);
+
+  // Another bar arrived, from the sheet or a preset: the open beat may not exist in it.
+  if (view.bar !== barKey) setView({ ...view, bar: barKey, open: null, closedBox: view.box });
 
   useEffect(() => {
     const el = rootRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const observer = new ResizeObserver(([{ contentRect }]) =>
-      setBox({ width: contentRect.width, height: contentRect.height }),
-    );
+    const observer = new ResizeObserver(([{ contentRect }]) => {
+      const box = { width: contentRect.width, height: contentRect.height };
+      setView((v) => {
+        const turned = Math.abs(box.width - v.box.width) > 1;
+        const open = turned ? null : v.open;
+        return { ...v, box, open, closedBox: open === null ? box : v.closedBox };
+      });
+    });
     observer.observe(el);
     return () => observer.disconnect();
   }, []);
 
-  const { meter, subdivision, subdivisionLevel, between, accents } = settings;
   const bar = useMemo(
     () => clickBar({ meter, subdivision, subdivisionLevel, between, accents }),
     [meter, subdivision, subdivisionLevel, between, accents],
   );
+  const toggle = useCallback((beat: number) => setView((v) => ({ ...v, open: v.open === beat ? null : beat })), []);
 
-  const { value, notes } = bar[0];
-  const geometry = layoutBar({ beats: bar.length, notes: notes.length, tuplet: value.tuplet !== null }, box);
+  const shape = { beats: bar.length, notes: bar[0].notes.length, tuplet: bar[0].value.tuplet !== null };
+  const mode = clickMode(shape, view.closedBox);
+  const open = mode === 'beats' && view.open !== null && view.open < bar.length ? view.open : null;
+  const split = open === null ? null : splitOpen(view.box);
+  const geometry = layoutBar(shape, split?.bar ?? view.box);
+  const openGeometry = split && layoutOpenBeat(shape, split.beat);
 
-  const lines: { first: number; beats: typeof bar; items: ClickHit[] }[] = [];
+  const lines: { first: number; beats: ClickBeat[]; hits: ClickHit[] }[] = [];
   for (let first = 0; first < bar.length; first += geometry.beatsPerLine) {
     const beats = bar.slice(first, first + geometry.beatsPerLine);
-    const items: ClickHit[] = [];
-    beats.forEach((beat, i) => {
-      const beatIndex = first + i;
-      const n = beat.notes.length;
-      const beatStart = geometry.margin + i * geometry.beatWidth;
-      beat.notes.forEach((level, sub) => {
-        const key = `${beatIndex}-${sub}`;
-        const label = n === 1 ? `Beat ${beatIndex + 1}: ${level}` : `Beat ${beatIndex + 1}, note ${sub + 1}: ${level}`;
-        const x0 = sub === 0 ? beatStart : beatStart + geometry.beatPad + sub * geometry.slot;
-        const x1 = sub === n - 1 ? beatStart + geometry.beatWidth : beatStart + geometry.beatPad + (sub + 1) * geometry.slot;
-        items.push({
-          key,
-          label,
-          left: x0 * geometry.scale,
-          width: (x1 - x0) * geometry.scale,
-          onPress: () => {
-            setTabStop(key);
-            onCycle(beatIndex, sub);
-          },
-        });
-      });
+    const hits = beats.flatMap((beat, i): ClickHit[] => {
+      const index = first + i;
+      const left = geometry.margin + i * geometry.beatWidth;
+      if (mode === 'notes') return noteHits(beat, index, left, geometry, (sub) => onCycle(index, sub));
+      return [
+        {
+          key: `${index}`,
+          label: `Beat ${index + 1}`,
+          left: left * geometry.scale,
+          width: geometry.beatWidth * geometry.scale,
+          expanded: open === index,
+          onPress: () => toggle(index),
+        },
+      ];
     });
-    lines.push({ first, beats, items });
+    lines.push({ first, beats, hits });
   }
-
-  const allItems = lines.flatMap((line) => line.items);
-  const activeTabStop = allItems.some((item) => item.key === tabStop) ? tabStop : (allItems[0]?.key ?? '0-0');
+  const hitKeys = lines.flatMap((line) => line.hits.map((hit) => hit.key));
 
   return (
-    <div className="staff click-staff" ref={rootRef} role="group" aria-label={describeClickBar(bar)} data-silent={silent}>
+    <div
+      className="staff click-staff"
+      ref={rootRef}
+      role="group"
+      aria-label={describeClickBar(bar)}
+      data-silent={silent}
+      data-open={open !== null}
+      data-side={split?.side ?? false}
+    >
       <div
         className="staff-lines"
         data-hits=""
@@ -86,25 +131,40 @@ export function ClickStaff({
           width: (geometry.beatsPerLine * geometry.beatWidth + 2 * geometry.margin) * geometry.scale,
         }}
       >
-        {lines.map(({ first, beats, items }) => {
-          const live =
-            livePulse !== null && livePulse >= first && livePulse < first + beats.length
-              ? { index: livePulse - first, downbeat: livePulse === 0 }
-              : null;
-          return (
-            <ClickLine
-              key={first}
-              beats={beats}
-              geometry={geometry}
-              live={live}
-              start={first === 0}
-              end={first + beats.length === bar.length}
-            >
-              <ClickHits items={items} tabStop={activeTabStop} onTabStop={setTabStop} />
-            </ClickLine>
-          );
-        })}
+        {lines.map(({ first, beats, hits }) => (
+          <ClickLine
+            key={first}
+            beats={beats}
+            geometry={geometry}
+            live={
+              livePulse !== null && livePulse >= first && livePulse < first + beats.length
+                ? { index: livePulse - first, downbeat: livePulse === 0 }
+                : null
+            }
+            start={first === 0}
+            end={first + beats.length === bar.length}
+          >
+            <ClickHits items={hits} tabStop={hitKeys.includes(tabStop) ? tabStop : hitKeys[0]} onTabStop={setTabStop} />
+          </ClickLine>
+        ))}
       </div>
+      {open !== null && openGeometry && (
+        <div className="staff-lines click-open" data-hits="">
+          <ClickLine
+            beats={[bar[open]]}
+            geometry={openGeometry}
+            live={livePulse === open ? { index: 0, downbeat: open === 0 } : null}
+            start={false}
+            end={false}
+          >
+            <ClickHits
+              items={noteHits(bar[open], open, openGeometry.margin, openGeometry, (sub) => onCycle(open, sub))}
+              tabStop={openTabStop.startsWith(`${open}-`) ? openTabStop : `${open}-0`}
+              onTabStop={setOpenTabStop}
+            />
+          </ClickLine>
+        </div>
+      )}
     </div>
   );
 }

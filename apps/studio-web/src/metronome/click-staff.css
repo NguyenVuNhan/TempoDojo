@@ -77,6 +77,31 @@
   outline-offset: -3px;
 }
 
+/* A beat opened for tapping: under the bar, or beside it in a sideways phone. */
+.click-staff[data-open='true'] {
+  gap: 8px;
+  justify-items: center;
+}
+
+.click-staff[data-side='true'] {
+  grid-auto-flow: column;
+  align-items: center;
+  gap: 16px;
+}
+
+/* Marked along the bottom edge; the beat being played is marked along the top. */
+.click-hit[aria-expanded='true'] {
+  background: rgba(255, 176, 0, 0.16);
+  box-shadow: inset 0 -3px 0 var(--amber);
+}
+
+/* Short phones: an open beat borrows the preset and trainer rows. */
+@media (orientation: portrait) and (max-height: 760px) {
+  .click-screen:has(.click-staff[data-open='true']) .deck-row {
+    display: none;
+  }
+}
+
 /* Sideways: the bar runs the full width over the tempo and the controls, as in Drill. */
 @media (orientation: landscape) and (min-width: 640px) {
   .click-screen {
