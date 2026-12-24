@@ -50,7 +50,8 @@ const LOAD_TIMEOUT_MS = 15_000;
 /** YouTube's loader refuses to run twice, so a stuck one has to go before a second try can work. */
 function forgetApi(): void {
   apiPromise = null;
-  if (!window.YT?.Player) delete window.YT;
+  // Declared with `var` by the loader, so it can be emptied but not deleted.
+  if (!window.YT?.Player) window.YT = undefined;
 }
 
 function loadYouTubeApi(): Promise<void> {

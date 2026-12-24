@@ -86,7 +86,7 @@ describe('createYouTubePlayer', () => {
 
   it('gives up on a load that never answers, and clears the way for another try', async () => {
     vi.useFakeTimers();
-    page.YT = { loading: 1 };
+    Object.defineProperty(page, 'YT', { value: { loading: 1 }, writable: true, configurable: false });
     const { ready } = create(element() as never, 'id');
     const failed = expect(ready).rejects.toMatchObject({ code: 'unavailable' });
     await vi.advanceTimersByTimeAsync(15_000);
