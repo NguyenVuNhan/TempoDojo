@@ -22,6 +22,13 @@
   text-align: left;
 }
 
+/* In the Meter and sound sheet, where the accents used to be set. */
+.field-note {
+  margin: 0;
+  color: var(--fg-soft);
+  font: 500 0.875rem/1.45 var(--font);
+}
+
 /* Up to 96 notes: glow only on the beat that is sounding. */
 .click-staff g:not(.staff-slot-live) > .staff-beam,
 .click-staff [data-beat]:not(.staff-slot-live) :is(.staff-note-normal, .staff-stem, .staff-accent) {
@@ -48,6 +55,26 @@
   stroke: var(--amber);
   stroke-width: 2;
   stroke-linecap: round;
+}
+
+.click-hit {
+  position: absolute;
+  top: 0;
+  height: 100%;
+  background: transparent;
+  border: 0;
+  padding: 0;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+/* Translucent: the button lies over the notes. */
+.click-hit:active {
+  background: rgba(255, 176, 0, 0.22);
+}
+
+.click-hit:focus-visible {
+  outline-offset: -3px;
 }
 
 /* Sideways: the bar runs the full width over the tempo and the controls, as in Drill. */

@@ -2,16 +2,13 @@ import { VOICES } from '@tempodojo/audio-web';
 import {
   clickPreset2and4,
   defaultBeatUnit,
-  nextAccent,
-  pulsesPerBar,
-  resizeAccents,
   type Meter,
   type MetronomeSettings,
   type Subdivision,
   type SubdivisionLevel,
+  withMeter,
 } from '@tempodojo/core-metronome';
 import { Sheet } from '@tempodojo/ui-kit';
-import { AccentEditor } from './AccentEditor';
 import { noteName } from './click-notation';
 
 const MIN_BEATS = 1;
@@ -41,16 +38,11 @@ export interface SettingsSheetProps {
   onClose: () => void;
 }
 
-/** Modal sheet for configuring meter, subdivision, click sound, count-in, and accents. */
+/** Modal sheet for configuring meter, subdivision, click sound and count-in. */
 export function SettingsSheet({ open, settings, onChange, onClose }: SettingsSheetProps) {
   const { beatsPerBar, denominator, beatUnit } = settings.meter;
 
-  const updateMeter = (newMeter: Meter) => {
-    onChange({
-      meter: newMeter,
-      accents: resizeAccents(settings.accents, pulsesPerBar(newMeter)),
-    });
-  };
+  const updateMeter = (meter: Meter) => onChange(withMeter(settings, meter));
 
   const handleBeatsChange = (n: number) => {
     const nextBeatUnit =
@@ -127,12 +119,7 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
 
       <section className="field">
         <h3 className="field-label">Accents</h3>
-        <AccentEditor
-          accents={settings.accents}
-          onCycle={(index) =>
-            onChange({ accents: settings.accents.map((a, i) => (i === index ? nextAccent(a) : a)) })
-          }
-        />
+        <p className="field-note">Tap the notes on the Click screen to set how loud each one is.</p>
         <button
           type="button"
           className="text-button"
@@ -169,8 +156,8 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
                 type="radio"
                 name="subdivisionLevel"
                 value={level.value}
-                checked={settings.subdivisionLevel === level.value}
-                onChange={() => onChange({ subdivisionLevel: level.value })}
+                checked={!settings.between && settings.subdivisionLevel === level.value}
+                onChange={() => onChange({ subdivisionLevel: level.value, between: null })}
               />
               <span>{level.label}</span>
             </label>

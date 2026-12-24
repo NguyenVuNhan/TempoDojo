@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { DEFAULT_SETTINGS, type MetronomeSettings } from '@tempodojo/core-metronome';
 import { SettingsSheet } from './SettingsSheet';
 
@@ -60,7 +60,7 @@ describe('SettingsSheet', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Triplets' }));
     expect(onChange).toHaveBeenLastCalledWith({ subdivision: 3 });
     fireEvent.click(screen.getByRole('radio', { name: 'Mute' }));
-    expect(onChange).toHaveBeenLastCalledWith({ subdivisionLevel: 'mute' });
+    expect(onChange).toHaveBeenLastCalledWith({ subdivisionLevel: 'mute', between: null });
     fireEvent.click(screen.getByRole('radio', { name: 'Rimshot' }));
     expect(onChange).toHaveBeenLastCalledWith({ soundId: 'rim' });
     fireEvent.click(screen.getByRole('radio', { name: '2 bars' }));
@@ -72,6 +72,20 @@ describe('SettingsSheet', () => {
     expect((screen.getByRole('radio', { name: 'Sixteenths' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('radio', { name: '1 bar' }) as HTMLInputElement).checked).toBe(true);
     expect((screen.getByRole('radio', { name: '4' }) as HTMLInputElement).checked).toBe(true);
+  });
+
+  it('selects no subdivision level while the notes differ, and keeps them when a beat is added', () => {
+    const { onChange } = setup({ subdivision: 2, between: ['accent', 'ghost', 'normal', 'mute'] });
+    const levels = within(screen.getByRole('radiogroup', { name: 'Subdivision clicks' })).getAllByRole('radio');
+    expect(levels.some((r) => (r as HTMLInputElement).checked)).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'More beats' }));
+    expect(onChange.mock.lastCall![0].between).toEqual(['accent', 'ghost', 'normal', 'mute', 'ghost']);
+  });
+
+  it('points to the staff for accents instead of repeating them', () => {
+    setup();
+    expect(screen.getByText('Tap the notes on the Click screen to set how loud each one is.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /^Beat \d/ })).toBeNull();
   });
 
   it('applies the click-on-2-and-4 preset', () => {

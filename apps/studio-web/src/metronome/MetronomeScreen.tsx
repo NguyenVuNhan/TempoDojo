@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { WebAudioMetronome } from '@tempodojo/audio-web';
-import { DEFAULT_SETTINGS, isBarMuted, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
+import { cycleNote, DEFAULT_SETTINGS, isBarMuted, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
 import { createDexiePresetRepository } from '@tempodojo/storage';
 import { BeatFrame } from '../hud/BeatFrame';
 import { Dock, MuteButton } from '../hud/Dock';
@@ -138,7 +138,12 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
         <Nudges onNudge={m.nudge} label={tempoNudgeLabel} />
       </section>
 
-      <ClickStaff settings={settings} livePulse={live?.pulse ?? null} silent={silent} />
+      <ClickStaff
+        settings={settings}
+        livePulse={live?.pulse ?? null}
+        silent={silent}
+        onCycle={(beat, sub) => m.setSettings((s) => cycleNote(s, beat, sub))}
+      />
 
       <section className="deck" aria-label="Session">
         {!sound.blocked && tip}

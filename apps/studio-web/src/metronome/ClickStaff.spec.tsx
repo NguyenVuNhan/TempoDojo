@@ -1,9 +1,9 @@
-import { render } from '@testing-library/react';
+import { act, render } from '@testing-library/react';
 import { DEFAULT_SETTINGS, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
 import { ClickStaff } from './ClickStaff';
 
 const view = (patch: Partial<MetronomeSettings> = {}, livePulse: number | null = null) =>
-  render(<ClickStaff settings={normalizeSettings({ ...DEFAULT_SETTINGS, ...patch })} livePulse={livePulse} />).container;
+  render(<ClickStaff settings={normalizeSettings({ ...DEFAULT_SETTINGS, ...patch })} livePulse={livePulse} onCycle={() => undefined} />).container;
 
 describe('ClickStaff', () => {
   it('draws every click of 8/4 in quintuplets, numbered per beat', () => {
@@ -23,6 +23,32 @@ describe('ClickStaff', () => {
   it('draws ghosts and rests between beats as it does on them', () => {
     expect(view({ subdivision: 2 }).querySelectorAll('[data-paren]')).toHaveLength(8);
     expect(view({ subdivision: 2, subdivisionLevel: 'mute' }).querySelectorAll('[data-rest]')).toHaveLength(4);
+  });
+
+  it('keeps its size when the last accent goes', () => {
+    let measure = () => undefined as void;
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(cb: (e: unknown[]) => void) {
+          measure = () => cb([{ contentRect: { width: 353, height: 228 } }]);
+        }
+        observe() {
+          /* measured by hand */
+        }
+        disconnect() {
+          /* nothing to stop */
+        }
+      },
+    );
+    const box = (accents: MetronomeSettings['accents']) => {
+      const c = view({ subdivision: 4, accents });
+      act(() => measure());
+      const svg = c.querySelector('svg')!;
+      return [svg.getAttribute('viewBox'), svg.parentElement!.style.width];
+    };
+    expect(box(['normal', 'normal', 'normal', 'normal'])).toEqual(box(['accent', 'normal', 'normal', 'normal']));
+    vi.unstubAllGlobals();
   });
 
   it('lights only the beat being played', () => {
