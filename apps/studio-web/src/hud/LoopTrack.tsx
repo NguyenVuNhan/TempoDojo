@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import './loop-track.css';
 
 export interface LoopTrackProps {
@@ -21,7 +21,9 @@ export interface LoopTrackProps {
   describe: (edge: 'a' | 'b', value: number) => string;
   /** Commits a new loop, once per drag or key press. */
   onChange: (a: number, b: number) => void;
+  /** Lets the rail be tapped to jump, dragged to scrub, and held inside the loop to move it. */
   onSeek?: (time: number) => void;
+  /** The moment under a drag, then null when it ends. */
   onPreview?: (time: number | null) => void;
   /** A tap (or Enter) on a bracket, without a drag: put that edge where the song is now. */
   onMark?: (edge: 'a' | 'b') => void;
@@ -34,18 +36,34 @@ interface Draft {
   value: number;
   pointer: number;
   startX: number;
+  /** How far from its edge the bracket was taken, so it doesn't jump to the finger. */
+  grab: number;
   /** Past the slop: until then the press may still be a tap. */
   moved: boolean;
 }
 
 /** A finger rolls this far on a tap. */
 const TAP_SLOP = 6;
+/** Held still this long inside the loop, a press picks the whole loop up. */
+const HOLD_MS = 300;
+
+/** A press on the rail: a tap until it moves (then it scrubs) or is held still inside the loop (then it carries it). */
+interface Press {
+  id: number;
+  x: number;
+  mode: 'tap' | 'scrub' | 'move';
+  offset: number;
+  hold?: number;
+}
 
 /** The song from end to end with a playhead and draggable [A — B] brackets. */
 export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview }: LoopTrackProps) {
   const rail = useRef<HTMLDivElement>(null);
-  const press = useRef<{ id: number; x: number; time: number; moved: boolean; offset: number } | null>(null);
+  const press = useRef<Press | null>(null);
   const [offset, setOffset] = useState(0);
+  const [carrying, setCarrying] = useState(false);
+  const [scrub, setScrub] = useState<number | null>(null);
+  useEffect(() => () => window.clearTimeout(press.current?.hold), []);
   const [draft, setDraftState] = useState<Draft | null>(null);
   // Moves and the release can arrive before the next render, so the handlers read the drag from here.
   const draftRef = useRef<Draft | null>(null);
@@ -69,15 +87,21 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
     return box && box.width > 0 ? ((clientX - box.left) / box.width) * length : 0;
   };
 
+  const timeAt = (clientX: number) => Math.max(0, Math.min(length, valueAt(clientX)));
+
   const commit = (edge: Edge, value: number) => onChange(edge === 'a' ? value : start, edge === 'b' ? value : end);
 
   const finishPress = (e: PointerEvent<HTMLDivElement>, cancel = false) => {
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
     press.current = null;
+    window.clearTimeout(p.hold);
     setOffset(0);
+    setCarrying(false);
+    setScrub(null);
+    if (p.mode === 'scrub') onPreview?.(null);
     if (cancel) return;
-    if (!p.moved) onSeek?.(Math.max(0, Math.min(length, valueAt(e.clientX))));
+    if (p.mode !== 'move') onSeek?.(timeAt(e.clientX));
     else if (p.offset && a !== null && b !== null) onChange(a + p.offset, b + p.offset);
   };
 
@@ -102,13 +126,13 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         e.stopPropagation();
         if (!usable || e.button > 0 || press.current || draftRef.current) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        setDraft({ edge, value, pointer: e.pointerId, startX: e.clientX, moved: false });
+        setDraft({ edge, value, pointer: e.pointerId, startX: e.clientX, grab: valueAt(e.clientX) - value, moved: false });
       },
       onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
         const d = draftRef.current;
         if (d?.edge !== edge || d.pointer !== e.pointerId) return;
         if (!d.moved && Math.abs(e.clientX - d.startX) < TAP_SLOP) return;
-        const next = clampEdge(edge, valueAt(e.clientX));
+        const next = clampEdge(edge, valueAt(e.clientX) - d.grab);
         if (!d.moved || next !== d.value) onPreview?.(next);
         setDraft({ ...d, moved: true, value: next });
       },
@@ -166,18 +190,35 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         className="loop-rail"
         ref={rail}
         data-seekable={usable && !!onSeek}
-        data-moving={offset !== 0}
+        data-moving={carrying}
         onPointerDown={(e) => {
           if (!usable || !onSeek || e.button > 0 || press.current || draftRef.current) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
-          press.current = { id: e.pointerId, x: e.clientX, time: e.timeStamp, moved: false, offset: 0 };
+          const p: Press = { id: e.pointerId, x: e.clientX, mode: 'tap', offset: 0 };
+          press.current = p;
+          const at = valueAt(e.clientX);
+          if (a !== null && b !== null && at >= a && at <= b) {
+            p.hold = window.setTimeout(() => {
+              p.mode = 'move';
+              setCarrying(true);
+            }, HOLD_MS);
+          }
         }}
         onPointerMove={(e) => {
           const p = press.current;
           if (!p || p.id !== e.pointerId) return;
-          if (!p.moved && Math.abs(e.clientX - p.x) < TAP_SLOP) return;
-          p.moved = true;
-          if (a === null || b === null || e.timeStamp - p.time < 300) return;
+          if (p.mode === 'tap') {
+            if (Math.abs(e.clientX - p.x) < TAP_SLOP) return;
+            window.clearTimeout(p.hold);
+            p.mode = 'scrub';
+          }
+          if (p.mode === 'scrub') {
+            const time = timeAt(e.clientX);
+            setScrub(time);
+            onPreview?.(time);
+            return;
+          }
+          if (a === null || b === null) return;
           const delta = Math.round((valueAt(e.clientX) - valueAt(p.x)) / step) * step;
           p.offset = Math.max(-a, Math.min(length - b, delta));
           setOffset(p.offset);
@@ -193,7 +234,7 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         {marks.map((m) => (
           <span key={m} className="loop-mark" style={{ left: `${pct(m)}%` }} aria-hidden="true" />
         ))}
-        <div className="loop-playhead" style={{ transform: `translateX(${pct(onPreview && draft?.moved ? draft.value : position)}%)` }} aria-hidden="true" />
+        <div className="loop-playhead" style={{ transform: `translateX(${pct(scrub ?? (onPreview && draft?.moved ? draft.value : position))}%)` }} aria-hidden="true" />
         <div className="loop-bracket" data-edge="a" style={{ left: `${pct(start)}%` }} {...handle('a')}>
           <span aria-hidden="true">A</span>
         </div>

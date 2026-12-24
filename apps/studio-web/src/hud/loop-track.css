@@ -19,6 +19,11 @@
   cursor: grabbing;
 }
 
+/* Picked up: the whole loop lights, so the hold is seen before it moves. */
+.loop-rail[data-moving='true'] .loop-wave-in {
+  background: rgba(200, 255, 0, 0.22);
+}
+
 /* The unlit track: a mid line, plus the note envelope when the score gives one. */
 .loop-wave {
   position: absolute;

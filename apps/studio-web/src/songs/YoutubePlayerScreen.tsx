@@ -36,6 +36,12 @@ export interface YoutubePlayerScreenProps {
 
 /** Shortest A–B loop. */
 const MIN_LOOP_SEC = 1;
+/** Two looks at the video further apart than this are a jump, not playing. */
+const MAX_STEP_SEC = 2.5;
+/** How long YouTube gets to carry out a jump back to A before it is asked again. */
+const SEEK_WAIT_MS = 2000;
+/** Play was pressed and nothing has moved by now. */
+const START_TIMEOUT_MS = 10_000;
 
 function formatTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -90,6 +96,9 @@ export function YoutubePlayerScreen({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [stalled, setStalled] = useState(false);
+  /** Counts tries at loading the video. */
+  const [attempt, setAttempt] = useState(0);
   const [clock, setClock] = useState({ time: 0, duration: 0 });
 
   const videoSlotRef = useRef<HTMLDivElement>(null);
@@ -107,7 +116,13 @@ export function YoutubePlayerScreen({
     pendingSeek.current = null;
     lastSeek.current = performance.now();
   };
-  const pausedPreview = useRef(false);
+  /** What the loop check knows about the current time through the loop. */
+  const lap = useRef<{ last: number | null; fromA: boolean; backAt: number }>({ last: null, fromA: false, backAt: -Infinity });
+  /** The video ended inside a loop and is being sent back to A. */
+  const resuming = useRef(false);
+  /** What the practice log was last told. */
+  const logged = useRef(false);
+  const startTimer = useRef<number | undefined>(undefined);
   const countInRunningRef = useRef(false);
   const countInUnsubRef = useRef<(() => void) | null>(null);
 
@@ -145,9 +160,25 @@ export function YoutubePlayerScreen({
     engineRef.current.stop();
   };
 
+  /** The practice log follows the video itself, however it was started or stopped. */
+  const log = (on: boolean) => {
+    if (logged.current === on) return;
+    logged.current = on;
+    onTransportRef.current?.(on ? 'play' : 'stop', { kind: 'song', songId: currentRef.current.id });
+  };
+
+  const showPlaying = (on: boolean) => {
+    window.clearTimeout(startTimer.current);
+    playingRef.current = on;
+    setPlaying(on);
+  };
+
+  useEffect(() => {
+    void libraryRef.current.touch(currentRef.current.id);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
-    void libraryRef.current.touch(currentRef.current.id);
 
     const el = videoSlotRef.current;
     if (!el) return;
@@ -156,18 +187,30 @@ export function YoutubePlayerScreen({
     videoRef.current = video;
 
     const offPlaying = video.onPlaying((p) => {
-      playingRef.current = p;
-      setPlaying(p);
+      if (countInRunningRef.current) return;
+      if (p) {
+        resuming.current = false;
+        setStalled(false);
+      } else if (resuming.current) return;
+      showPlaying(p);
+      log(p);
+    });
+
+    const offEnded = video.onEnded?.(() => {
+      const { loopOn: active, pointA: a, pointB: b } = loopStateRef.current;
+      if (!active || a === null || b === null || countInRunningRef.current) return;
+      // YouTube rounds the length up, so a loop to the end is over when the video is.
+      resuming.current = true;
+      backToA.current(lap.current.fromA);
+      if (!countInRunningRef.current) video.play();
     });
 
     const fail = () => {
       if (cancelled) return;
+      stopCountIn();
       setUnavailable(true);
-      if (playingRef.current) {
-        playingRef.current = false;
-        setPlaying(false);
-        onTransportRef.current?.('stop', { kind: 'song', songId: currentRef.current.id });
-      }
+      showPlaying(false);
+      log(false);
     };
     const offError = video.onError?.(fail);
 
@@ -181,17 +224,17 @@ export function YoutubePlayerScreen({
     return () => {
       cancelled = true;
       offPlaying();
+      offEnded?.();
       offError?.();
       stopCountIn();
-      if (playingRef.current) {
-        playingRef.current = false;
-        video.pause();
-        onTransportRef.current?.('stop', { kind: 'song', songId: currentRef.current.id });
-      }
+      window.clearTimeout(startTimer.current);
+      if (playingRef.current) video.pause();
+      playingRef.current = false;
+      log(false);
       video.destroy();
       videoRef.current = null;
     };
-  }, []);
+  }, [attempt]);
 
   useEffect(() => {
     if (!allowedRates || !videoRef.current) return;
@@ -213,44 +256,72 @@ export function YoutubePlayerScreen({
     onPass: trainer.onPass,
   };
 
+  // Another loop starts its own count, and the part of it already heard is not a pass.
+  const resetTrainer = trainer.reset;
+  useEffect(() => {
+    lap.current = { last: null, fromA: false, backAt: -Infinity };
+    resetTrainer();
+  }, [pointA, pointB, resetTrainer]);
+
+  /** Sends the video to A. Only a time through that was really played is a pass, and only a pass counts in. */
+  const backToA = useRef<(played: boolean) => void>(() => undefined);
+  backToA.current = (played) => {
+    const { pointA: a, countInOn: countIn, onPass } = loopStateRef.current;
+    const video = videoRef.current;
+    if (!video || a === null) return;
+    lap.current = { last: null, fromA: false, backAt: performance.now() };
+    if (played) onPass();
+    if (played && countIn && currentRef.current.bpm !== null) {
+      stopCountIn();
+      countInRunningRef.current = true;
+      // In this order: an ended video would start again on the jump.
+      video.seek(a);
+      video.pause();
+      const unsub = engineRef.current.onEvent((e) => {
+        if (e.bar >= 1) {
+          countInRunningRef.current = false;
+          countInUnsubRef.current = null;
+          unsub();
+          engineRef.current.stop();
+          videoRef.current?.play();
+        }
+      });
+      countInUnsubRef.current = unsub;
+      void engineRef.current.start({
+        ...DEFAULT_SETTINGS,
+        bpm: Math.round(currentRef.current.bpm * effectiveRateRef.current),
+        meter: { beatsPerBar: 4, denominator: 4, beatUnit: 'quarter' },
+        subdivision: 1,
+        countInBars: 0,
+        automator: { speedUp: null, gap: null },
+      });
+    } else {
+      video.seek(a);
+    }
+  };
+
   useEffect(() => {
     const id = setInterval(() => {
-      const { loopOn: active, pointA: a, pointB: b, countInOn: countIn, onPass } = loopStateRef.current;
+      const { loopOn: active, pointA: a, pointB: b } = loopStateRef.current;
       const video = videoRef.current;
-      if (!active || a === null || b === null || !video || countInRunningRef.current) return;
-      if (previewing.current || (pausedPreview.current && !playingRef.current)) return;
-      pausedPreview.current = false;
-      if (video.time() < b) return;
-
-      onPass();
-      if (countIn && currentRef.current.bpm !== null) {
-        video.pause();
-        video.seek(a);
-        stopCountIn();
-        countInRunningRef.current = true;
-        const unsub = engineRef.current.onEvent((e) => {
-          if (e.bar >= 1) {
-            countInRunningRef.current = false;
-            countInUnsubRef.current = null;
-            unsub();
-            engineRef.current.stop();
-            playingRef.current = true;
-            setPlaying(true);
-            videoRef.current?.play();
-          }
-        });
-        countInUnsubRef.current = unsub;
-        void engineRef.current.start({
-          ...DEFAULT_SETTINGS,
-          bpm: Math.round(currentRef.current.bpm * effectiveRateRef.current),
-          meter: { beatsPerBar: 4, denominator: 4, beatUnit: 'quarter' },
-          subdivision: 1,
-          countInBars: 0,
-          automator: { speedUp: null, gap: null },
-        });
-      } else {
-        video.seek(a);
+      const seen = lap.current;
+      if (!video || !playingRef.current || previewing.current || countInRunningRef.current) {
+        seen.last = null;
+        return;
       }
+      if (!active || a === null || b === null) return;
+      const now = video.time();
+      const jumped = seen.last === null || now < seen.last || now - seen.last > MAX_STEP_SEC;
+      // A time through counts from A: where a jump lands, or as the video plays across it.
+      if (jumped) seen.fromA = Math.abs(now - a) < 1;
+      else if (seen.last !== null && seen.last < a && now >= a) seen.fromA = true;
+      seen.last = now;
+      if (now < b) {
+        seen.backAt = -Infinity;
+        return;
+      }
+      if (performance.now() - seen.backAt < SEEK_WAIT_MS) return;
+      backToA.current(!jumped && seen.fromA);
     }, pollMs);
 
     return () => clearInterval(id);
@@ -305,19 +376,23 @@ export function YoutubePlayerScreen({
 
   const togglePlay = () => {
     const video = videoRef.current;
-    if (!video || unavailable) return;
-    const source: PracticeSource = { kind: 'song', songId: currentRef.current.id };
+    if (!video || unavailable || !allowedRates) return;
+    setStalled(false);
     if (playingRef.current) {
       stopCountIn();
-      playingRef.current = false;
-      setPlaying(false);
+      resuming.current = false;
+      showPlaying(false);
       video.pause();
-      onTransportRef.current?.('stop', source);
+      log(false);
     } else {
-      playingRef.current = true;
-      setPlaying(true);
+      showPlaying(true);
+      startTimer.current = window.setTimeout(() => {
+        if (logged.current) return;
+        video.pause();
+        showPlaying(false);
+        setStalled(true);
+      }, START_TIMEOUT_MS);
       video.play();
-      onTransportRef.current?.('play', source);
     }
   };
 
@@ -380,7 +455,8 @@ export function YoutubePlayerScreen({
           <h1 className="song-name" title={current.title}>{current.title}</h1>
           <p className="song-sub">
             {/* The hint stands where the loop's times will. */}
-            {!abReady && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
+            {!allowedRates && !unavailable && <span role="status">Loading video…</span>}
+            {allowedRates && !abReady && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
             {pointA !== null && <span>{`A ${formatTime(pointA)} · B ${pointB !== null ? formatTime(pointB) : '–'}`}</span>}
             {loopOn && <span>{`Pass ${trainer.pass + 1}`}</span>}
           </p>
@@ -395,9 +471,20 @@ export function YoutubePlayerScreen({
 
       <div className="stage">
         {unavailable && (
-          <p role="alert" className="stage-error">
-            This video can&apos;t play here. Check your connection, or that its owner allows it outside YouTube.
-          </p>
+          <div className="stage-error">
+            <p role="alert">This video can&apos;t play here. Check your connection, or that its owner allows it outside YouTube.</p>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                setUnavailable(false);
+                setAllowedRates(null);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Try again
+            </button>
+          </div>
         )}
         <div className="yt-video-box" hidden={unavailable}>
           <div ref={videoSlotRef} className="yt-video-slot" />
@@ -422,7 +509,6 @@ export function YoutubePlayerScreen({
           }}
           onPreview={(time) => {
             previewing.current = time !== null;
-            pausedPreview.current = !playingRef.current;
             // Avoid restarting YouTube buffering on every pointer event. Flush on release.
             if (time !== null) pendingSeek.current = time;
             const delay = 120 - (performance.now() - lastSeek.current);
@@ -444,14 +530,23 @@ export function YoutubePlayerScreen({
       <SongBar
         playing={playing}
         onToggle={togglePlay}
-        playDisabled={unavailable}
+        playDisabled={unavailable || !allowedRates}
         loopOn={loopOn}
         loopDisabled={!abReady}
         onLoop={setLoopOn}
         percent={Math.round(effectiveRate * 100)}
         onSpeed={() => setSpeedOpen(true)}
         onOptions={() => setOptionsOpen(true)}
-        notice={<SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />}
+        notice={
+          <>
+            <SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />
+            {stalled && (
+              <p role="alert" className="deck-hint">
+                The video didn&apos;t start. Check your connection, then press Play again.
+              </p>
+            )}
+          </>
+        }
       />
 
       <Sheet open={speedOpen} title="Speed" onClose={() => setSpeedOpen(false)}>

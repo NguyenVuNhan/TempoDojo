@@ -8,6 +8,9 @@ interface YTPlayer {
   getDuration(): number;
   setPlaybackRate(suggestedRate: number): void;
   getAvailablePlaybackRates(): number[];
+  mute(): void;
+  unMute(): void;
+  isMuted(): boolean;
   destroy(): void;
 }
 
@@ -41,6 +44,15 @@ declare global {
 
 let apiPromise: Promise<void> | null = null;
 
+/** Without an answer from YouTube by now, the video is not coming. */
+const LOAD_TIMEOUT_MS = 15_000;
+
+/** YouTube's loader refuses to run twice, so a stuck one has to go before a second try can work. */
+function forgetApi(): void {
+  apiPromise = null;
+  if (!window.YT?.Player) delete window.YT;
+}
+
 function loadYouTubeApi(): Promise<void> {
   if (window.YT?.Player) {
     return Promise.resolve();
@@ -60,7 +72,7 @@ function loadYouTubeApi(): Promise<void> {
     script.src = 'https://www.youtube.com/iframe_api';
     script.async = true;
     script.onerror = () => {
-      apiPromise = null;
+      forgetApi();
       reject(new VideoError('unavailable'));
     };
     document.head.appendChild(script);
@@ -78,8 +90,19 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
   let destroyed = false;
   const listeners = new Set<(playing: boolean) => void>();
   const errorListeners = new Set<() => void>();
+  const endedListeners = new Set<() => void>();
+  /** The video has played, so YouTube keeps it paused through a seek. */
+  let started = false;
+  /** Showing a moment of a video nobody has started: it runs muted until YouTube lets it be paused. */
+  let quiet = false;
+  let unmuteAfter = false;
+  const endQuiet = () => {
+    if (!quiet) return;
+    quiet = false;
+    if (unmuteAfter) player?.unMute();
+  };
 
-  const ready = loadYouTubeApi().then(
+  const loading = loadYouTubeApi().then(
     () =>
       new Promise<void>((resolve, reject) => {
         if (destroyed || !window.YT?.Player) {
@@ -103,9 +126,19 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
               resolve();
             },
             onStateChange: (event) => {
+              if (quiet) {
+                if (event.data === 1) player?.pauseVideo();
+                if (event.data === 2) {
+                  started = true;
+                  endQuiet();
+                }
+                return;
+              }
               if (event.data === 1) {
+                started = true;
                 for (const cb of listeners) cb(true);
               } else if (event.data === 2 || event.data === 0) {
+                if (event.data === 0) for (const cb of endedListeners) cb();
                 for (const cb of listeners) cb(false);
               }
             },
@@ -121,6 +154,15 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
       }),
   );
 
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      forgetApi();
+      reject(new VideoError('unavailable'));
+    }, LOAD_TIMEOUT_MS);
+  });
+  const ready = Promise.race([loading, timeout]).finally(() => clearTimeout(timer));
+
   return {
     ready,
     play() {
@@ -128,13 +170,20 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
         const nav = navigator as unknown as { audioSession?: { type: string } };
         if (nav.audioSession) nav.audioSession.type = 'playback';
       }
+      endQuiet();
       if (isReady) player?.playVideo();
     },
     pause() {
       if (isReady) player?.pauseVideo();
     },
     seek(sec: number) {
-      if (isReady) player?.seekTo(sec, true);
+      if (!isReady || !player) return;
+      if (!started && !quiet) {
+        quiet = true;
+        unmuteAfter = !player.isMuted();
+        player.mute();
+      }
+      player.seekTo(sec, true);
     },
     time(): number {
       return isReady && player ? player.getCurrentTime() : 0;
@@ -154,6 +203,12 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
         listeners.delete(cb);
       };
     },
+    onEnded(cb: () => void): () => void {
+      endedListeners.add(cb);
+      return () => {
+        endedListeners.delete(cb);
+      };
+    },
     onError(cb: () => void): () => void {
       errorListeners.add(cb);
       return () => {
@@ -165,6 +220,8 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
       isReady = false;
       listeners.clear();
       errorListeners.clear();
+      endedListeners.clear();
+      clearTimeout(timer);
       player?.destroy();
       player = null;
       container.remove();

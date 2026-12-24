@@ -154,6 +154,19 @@ export class FakeVideoPlayer implements VideoPlayer {
     this.errors.add(cb);
     return () => this.errors.delete(cb);
   }
+  private ends = new Set<() => void>();
+  onEnded(cb: () => void) {
+    this.ends.add(cb);
+    return () => this.ends.delete(cb);
+  }
+  /** As YouTube does it: ended, then no longer playing. */
+  emitEnded() {
+    this.ends.forEach((cb) => cb());
+    this.playing.forEach((cb) => cb(false));
+  }
+  emitPlaying(p: boolean) {
+    this.playing.forEach((cb) => cb(p));
+  }
   emitError() {
     this.errors.forEach((cb) => cb());
   }
