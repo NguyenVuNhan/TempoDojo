@@ -1,0 +1,28 @@
+import { render } from '@testing-library/react';
+import { DEFAULT_SETTINGS, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
+import { ClickStaff } from './ClickStaff';
+
+const view = (patch: Partial<MetronomeSettings> = {}, livePulse: number | null = null) =>
+  render(<ClickStaff settings={normalizeSettings({ ...DEFAULT_SETTINGS, ...patch })} livePulse={livePulse} />).container;
+
+describe('ClickStaff', () => {
+  it('draws every click of 8/4 in quintuplets, numbered per beat', () => {
+    const c = view({ meter: { beatsPerBar: 8, denominator: 4, beatUnit: 'quarter' }, subdivision: 5 });
+    expect(c.querySelectorAll('[data-note]')).toHaveLength(40);
+    expect([...c.querySelectorAll('.staff-tuplet')].map((t) => t.textContent)).toEqual(Array(8).fill('5'));
+    expect(c.querySelectorAll('[data-accent]')).toHaveLength(1);
+  });
+
+  it('shows ghosts in brackets and silent beats as rests', () => {
+    const c = view({ accents: ['accent', 'ghost', 'mute', 'normal'] });
+    expect(c.querySelectorAll('[data-paren]')).toHaveLength(2);
+    expect(c.querySelectorAll('[data-rest]')).toHaveLength(1);
+    expect(c.querySelectorAll('[data-note]')).toHaveLength(3);
+  });
+
+  it('lights only the beat being played', () => {
+    const lit = view({}, 2).querySelectorAll('[data-beat]');
+    expect([...lit].map((b) => b.classList.contains('staff-slot-live'))).toEqual([false, false, true, false]);
+    expect(view().querySelector('.staff-live')).toBeNull();
+  });
+});

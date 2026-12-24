@@ -10,9 +10,10 @@ import {
   type Section,
   type Song,
 } from '@tempodojo/core-songlab';
-import { NotationError, type NotationPlayer, type TrackInfo } from '@tempodojo/notation';
+import { type NotationPlayer, type TrackInfo } from '@tempodojo/notation';
 import { BeatFrame } from '../hud/BeatFrame';
-import { Dock, MuteButton } from '../hud/Dock';
+import { Sheet } from '@tempodojo/ui-kit';
+import { MuteButton, TapButton } from '../hud/Dock';
 import { LoopTrack } from '../hud/LoopTrack';
 import { Nudges, percentNudgeLabel } from '../hud/Nudges';
 import { StatusLine } from '../hud/StatusLine';
@@ -20,7 +21,9 @@ import { useTaps } from '../hud/useTaps';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
 import { SectionClean } from './SectionClean';
+import { scoreLayout } from './score-layout';
 import { SectionsSheet } from './SectionsSheet';
+import { SongBar } from './SongBar';
 import { TracksSheet } from './TracksSheet';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
@@ -68,6 +71,8 @@ export function GpPlayerScreen({
   const [toInput, setToInput] = useState('4');
   const [loopEnabled, setLoopEnabled] = useState(false);
 
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [tracksOpen, setTracksOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
 
@@ -119,6 +124,7 @@ export function GpPlayerScreen({
     let unsubPlaying: (() => void) | undefined;
     let unsubPass: (() => void) | undefined;
     let unsubRange: (() => void) | undefined;
+    let resize: ResizeObserver | undefined;
 
     void libraryRef.current.touch(song.id);
 
@@ -138,13 +144,17 @@ export function GpPlayerScreen({
       if (!el) return;
       const scrollEl = scrollRef.current ?? el;
 
-      const width = scrollEl.clientWidth || el.clientWidth;
-      player = playersRef.current.notation(el, {
-        barsPerRow: width < 600 ? 3 : 4,
-        scale: width < 600 ? 0.75 : 0.85,
-        scrollElement: scrollEl,
-      });
-      playerRef.current = player;
+      const layout = () => scoreLayout(scrollEl.clientWidth || el.clientWidth, scrollEl.clientHeight);
+      const created = playersRef.current.notation(el, { ...layout(), scrollElement: scrollEl });
+      player = created;
+      playerRef.current = created;
+      // Turning the phone changes the room for the score.
+      if (typeof ResizeObserver !== 'undefined') {
+        resize = new ResizeObserver(() => {
+          if (scrollEl.clientWidth > 0) created.setLayout?.(layout());
+        });
+        resize.observe(scrollEl);
+      }
 
       try {
         const loaded = await player.load(stored.bytes);
@@ -175,12 +185,8 @@ export function GpPlayerScreen({
             resetTrainerRef.current();
           }
         });
-      } catch (err) {
-        if (!cancelled && err instanceof NotationError) {
-          setLoadError(true);
-        } else if (!cancelled) {
-          setLoadError(true);
-        }
+      } catch {
+        if (!cancelled) setLoadError(true);
       }
     };
 
@@ -188,6 +194,7 @@ export function GpPlayerScreen({
 
     return () => {
       cancelled = true;
+      resize?.disconnect();
       const source: PracticeSource = { kind: 'song', songId: song.id };
       if (player) {
         if (playingRef.current) {
@@ -336,8 +343,10 @@ export function GpPlayerScreen({
         </button>
         <div className="song-id">
           <h1 className="song-name" title={current.title}>{current.title}</h1>
-          {/* At full speed the file tempo is the big number already. */}
-          <p className="song-sub">{info && effective !== 100 ? `${info.tempo} BPM in the file` : 'Guitar Pro'}</p>
+          <p className="song-sub">
+            {info && !loadError && <span>{`Bar ${bar} of ${info.barCount}`}</span>}
+            {activeTrainer && <span>{`Pass ${trainer.pass + 1}`}</span>}
+          </p>
         </div>
         <p className="song-bpm">
           <span className="song-bpm-value">{shownBpm ?? '--'}</span>
@@ -357,7 +366,7 @@ export function GpPlayerScreen({
         </div>
       </div>
 
-      <section className="deck" aria-label="Loop and speed">
+      <section className="deck" aria-label="Loop">
         <LoopTrack
           length={barCount}
           a={bracket ? bracket.startBar - 1 : null}
@@ -372,80 +381,96 @@ export function GpPlayerScreen({
           onChange={handleBracketChange}
         />
 
-        {info && !loadError && (
-          <p className="song-position">
-            <span>{`Bar ${bar} of ${info.barCount}`}</span>
-            {activeTrainer && <span>{`Pass ${trainer.pass + 1}`}</span>}
-          </p>
-        )}
-
-        <div className="loop-row">
-          <label className="check loop-check">
-            <input
-              type="checkbox"
-              checked={loopEnabled}
-              onChange={(e) => handleLoopToggle(e.target.checked)}
-            />
-            <span>Loop</span>
-          </label>
-          <label className="loop-field">
-            <span>From bar</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={info?.barCount}
-              value={fromInput}
-              onChange={(e) => handleFromChange(e.target.value)}
-            />
-          </label>
-          <label className="loop-field">
-            <span>To bar</span>
-            <input
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={info?.barCount}
-              value={toInput}
-              onChange={(e) => handleToChange(e.target.value)}
-            />
-          </label>
-        </div>
-
-        {/* The loop trainer sets the speed itself while it is on. */}
-        <Nudges onNudge={nudge} label={percentNudgeLabel} disabled={activeTrainer !== null}>
-          <span className="percent-value" data-testid="song-percent">
-            {`${effective} %`}
-          </span>
-        </Nudges>
-
         <SectionClean sections={current.sections} range={currentRange} percent={effective} onChange={(sections) => persist({ sections })} />
 
-        <div className="deck-options">
+      </section>
+
+      <SongBar
+        playing={playing}
+        onToggle={togglePlay}
+        playDisabled={!info || loadError}
+        loopOn={loopEnabled}
+        loopDisabled={!info || loadError}
+        onLoop={handleLoopToggle}
+        percent={effective}
+        onSpeed={() => setSpeedOpen(true)}
+        onOptions={() => setOptionsOpen(true)}
+      />
+
+      <Sheet open={speedOpen} title="Speed" onClose={() => setSpeedOpen(false)}>
+        <section className="field">
+          {/* The loop trainer sets the speed itself while it is on. */}
+          <Nudges onNudge={nudge} label={percentNudgeLabel} disabled={activeTrainer !== null}>
+            <span className="percent-value">{`${effective} %`}</span>
+          </Nudges>
+          {/* At full speed the file tempo is the big number already. */}
+          {info && effective !== 100 && <p className="deck-hint">{`${info.tempo} BPM in the file`}</p>}
+          <TapButton onTap={tap} taps={taps} disabled={!info || loadError || activeTrainer !== null} />
+        </section>
+        <section className="field">
+          <TrainerControls trainer={current.trainer} onChange={handleTrainerChange} />
+          {current.trainer && !loopEnabled && <p className="deck-hint">Turn on Loop to start the trainer.</p>}
+        </section>
+      </Sheet>
+
+      <Sheet open={optionsOpen} title="Song options" onClose={() => setOptionsOpen(false)}>
+        <section className="field">
+          <h3 className="field-label">Loop</h3>
+          <div className="num-row">
+            <label className="num">
+              <span>From bar</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={info?.barCount}
+                value={fromInput}
+                onChange={(e) => handleFromChange(e.target.value)}
+              />
+            </label>
+            <label className="num">
+              <span>To bar</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={info?.barCount}
+                value={toInput}
+                onChange={(e) => handleToChange(e.target.value)}
+              />
+            </label>
+          </div>
+        </section>
+        <section className="field song-options-sound">
           <label className="check">
             <input type="checkbox" checked={countIn} onChange={(e) => toggleCountIn(e.target.checked)} />
             <span>Count-in</span>
           </label>
-          <button type="button" className="text-button" onClick={() => setTracksOpen(true)}>
+          <MuteButton muted={!click} onToggle={() => toggleClick(!click)} />
+        </section>
+        <section className="field song-options-links">
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setOptionsOpen(false);
+              setTracksOpen(true);
+            }}
+          >
             Tracks
           </button>
-          <button type="button" className="text-button" onClick={() => setSectionsOpen(true)}>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setOptionsOpen(false);
+              setSectionsOpen(true);
+            }}
+          >
             Sections
           </button>
-        </div>
-        <TrainerControls trainer={current.trainer} onChange={handleTrainerChange} />
-        {current.trainer && !loopEnabled && <p className="deck-hint">Turn on Loop to start the trainer.</p>}
-      </section>
-
-      <Dock
-        playing={playing}
-        onToggle={togglePlay}
-        playDisabled={!info || loadError}
-        onTap={tap}
-        taps={taps}
-        tapDisabled={!info || loadError || activeTrainer !== null}
-        secondary={<MuteButton muted={!click} onToggle={() => toggleClick(!click)} />}
-      />
+        </section>
+      </Sheet>
 
       <TracksSheet
         open={tracksOpen}

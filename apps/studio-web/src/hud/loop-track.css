@@ -9,6 +9,16 @@
   overflow: visible;
 }
 
+.loop-rail[data-seekable='true'] {
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+}
+
+.loop-rail[data-moving='true'] {
+  cursor: grabbing;
+}
+
 /* The unlit track: a mid line, plus the note envelope when the score gives one. */
 .loop-wave {
   position: absolute;

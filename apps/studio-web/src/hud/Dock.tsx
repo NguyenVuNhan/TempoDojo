@@ -21,40 +21,45 @@ export function Dock({ playing, onToggle, playDisabled, onTap, taps, tapDisabled
   return (
     <section className="dock" aria-label="Transport">
       {notice}
-      <button
-        type="button"
-        className="dock-tap"
-        aria-label="Tap tempo"
-        aria-keyshortcuts="T"
-        disabled={tapDisabled}
-        onPointerDown={(e) => {
-          if (e.button === 0) onTap();
-        }}
-        // Pointer clicks were already counted on touch-down; detail 0 is a keyboard or assistive click.
-        onClick={(e) => {
-          if (e.detail === 0) onTap();
-        }}
-      >
-        {taps > 0 && <span key={taps} className="dock-tap-flash" aria-hidden="true" />}
-        <span className="dock-tap-label">Tap tempo</span>
-      </button>
+      <TapButton onTap={onTap} taps={taps} disabled={tapDisabled} />
       <div className="dock-split">
-        <button
-          type="button"
-          className="dock-play"
-          aria-pressed={playing}
-          aria-keyshortcuts="Space"
-          disabled={playDisabled}
-          onClick={onToggle}
-        >
-          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
-            {playing ? <path d="M3 3H17V17H3Z" /> : <path d="M4 2L18 10L4 18Z" />}
-          </svg>
-          {playing ? 'Stop' : 'Play'}
-        </button>
+        <PlayButton playing={playing} onToggle={onToggle} disabled={playDisabled} />
         {secondary}
       </div>
     </section>
+  );
+}
+
+export function TapButton({ onTap, taps, disabled }: { onTap: () => void; taps: number; disabled?: boolean }) {
+  return (
+    <button
+      type="button"
+      className="dock-tap"
+      aria-label="Tap tempo"
+      aria-keyshortcuts="T"
+      disabled={disabled}
+      onPointerDown={(e) => {
+        if (e.button === 0) onTap();
+      }}
+      // Pointer clicks were already counted on touch-down; detail 0 is a keyboard or assistive click.
+      onClick={(e) => {
+        if (e.detail === 0) onTap();
+      }}
+    >
+      {taps > 0 && <span key={taps} className="dock-tap-flash" aria-hidden="true" />}
+      <span className="dock-tap-label">Tap tempo</span>
+    </button>
+  );
+}
+
+export function PlayButton({ playing, onToggle, disabled }: { playing: boolean; onToggle: () => void; disabled?: boolean }) {
+  return (
+    <button type="button" className="dock-play" aria-pressed={playing} aria-keyshortcuts="Space" disabled={disabled} onClick={onToggle}>
+      <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+        {playing ? <path d="M3 3H17V17H3Z" /> : <path d="M4 2L18 10L4 18Z" />}
+      </svg>
+      {playing ? 'Stop' : 'Play'}
+    </button>
   );
 }
 

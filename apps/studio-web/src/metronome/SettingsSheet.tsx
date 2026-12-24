@@ -12,19 +12,15 @@ import {
 } from '@tempodojo/core-metronome';
 import { Sheet } from '@tempodojo/ui-kit';
 import { AccentEditor } from './AccentEditor';
+import { noteName } from './click-notation';
 
 const MIN_BEATS = 1;
 const MAX_BEATS = 16;
 const DENOMINATORS = [2, 4, 8] as const;
 
-const SUBDIVISIONS: readonly { value: Subdivision; label: string }[] = [
-  { value: 1, label: 'Quarters' },
-  { value: 2, label: 'Eighths' },
-  { value: 3, label: 'Triplets' },
-  { value: 4, label: 'Sixteenths' },
-  { value: 5, label: 'Quintuplets' },
-  { value: 6, label: 'Sextuplets' },
-];
+const SUBDIVISIONS: readonly Subdivision[] = [1, 2, 3, 4, 5, 6];
+
+const capitalise = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 const SUBDIVISION_LEVELS: readonly { value: SubdivisionLevel; label: string }[] = [
   { value: 'normal', label: 'Normal' },
@@ -150,15 +146,15 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
         <h3 className="field-label">Subdivision</h3>
         <div className="segmented" role="radiogroup" aria-label="Subdivision">
           {SUBDIVISIONS.map((sub) => (
-            <label key={sub.value}>
+            <label key={sub}>
               <input
                 type="radio"
                 name="subdivision"
-                value={sub.value}
-                checked={settings.subdivision === sub.value}
-                onChange={() => onChange({ subdivision: sub.value })}
+                value={sub}
+                checked={settings.subdivision === sub}
+                onChange={() => onChange({ subdivision: sub })}
               />
-              <span>{sub.label}</span>
+              <span>{capitalise(noteName(beatUnit, sub))}</span>
             </label>
           ))}
         </div>
