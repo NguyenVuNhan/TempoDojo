@@ -8,6 +8,7 @@ import {
   type MetronomeSettings,
   type SpeedUp,
   type Subdivision,
+  type SubdivisionLevel,
 } from './types';
 
 export const DEFAULT_SETTINGS: MetronomeSettings = {
@@ -16,6 +17,7 @@ export const DEFAULT_SETTINGS: MetronomeSettings = {
   subdivision: 1,
   accents: ['accent', 'normal', 'normal', 'normal'],
   subdivisionLevel: 'ghost',
+  between: null,
   countInBars: 0,
   automator: { speedUp: null, gap: null },
   soundId: 'woodblock',
@@ -67,6 +69,66 @@ export function resizeAccents(accents: AccentLevel[], length: number): AccentLev
 export function clickPreset2and4(meter: Meter): AccentLevel[] {
   const count = pulsesPerBar(meter);
   return Array.from({ length: count }, (_, i) => (i % 2 === 1 ? 'accent' : 'mute'));
+}
+
+function isAccentLevel(value: unknown): value is AccentLevel {
+  return value === 'accent' || value === 'normal' || value === 'ghost' || value === 'mute';
+}
+
+function isSubdivisionLevel(value: AccentLevel): value is SubdivisionLevel {
+  return value === 'normal' || value === 'ghost' || value === 'mute';
+}
+
+export function noteLevel(
+  s: Pick<MetronomeSettings, 'accents' | 'between' | 'subdivision' | 'subdivisionLevel'>,
+  beat: number,
+  sub: number,
+): AccentLevel {
+  if (sub === 0) {
+    return s.accents[beat];
+  }
+  if (s.between) {
+    return s.between[beat * (s.subdivision - 1) + (sub - 1)] ?? s.subdivisionLevel;
+  }
+  return s.subdivisionLevel;
+}
+
+export function cycleNote(
+  s: MetronomeSettings,
+  beat: number,
+  sub: number,
+): Partial<MetronomeSettings> {
+  if (sub === 0) {
+    const accents = s.accents.slice();
+    accents[beat] = nextAccent(accents[beat]);
+    return { accents };
+  }
+  const perBeat = s.subdivision - 1;
+  if (perBeat <= 0) {
+    return {};
+  }
+  const total = pulsesPerBar(s.meter) * perBeat;
+  const between =
+    s.between && s.between.length === total
+      ? s.between.slice()
+      : Array<AccentLevel>(total).fill(s.subdivisionLevel);
+  const index = beat * perBeat + (sub - 1);
+  between[index] = nextAccent(between[index]);
+  return { between };
+}
+
+export function withMeter(s: MetronomeSettings, meter: Meter): Partial<MetronomeSettings> {
+  const pulses = pulsesPerBar(meter);
+  const accents = resizeAccents(s.accents, pulses);
+  if (!s.between || s.subdivision <= 1) {
+    return { meter, accents };
+  }
+  const needed = pulses * (s.subdivision - 1);
+  const between = s.between.slice(0, needed);
+  while (between.length < needed) {
+    between.push(s.subdivisionLevel);
+  }
+  return { meter, accents, between };
 }
 
 function clamp(value: number, min: number, max: number, fallback: number): number {
@@ -137,12 +199,30 @@ export function normalizeSettings(s: MetronomeSettings): MetronomeSettings {
   const subdivision = Math.round(clamp(s.subdivision, 1, 6, DEFAULT_SETTINGS.subdivision)) as Subdivision;
   const countInBars = Math.round(clamp(s.countInBars, 0, 2, DEFAULT_SETTINGS.countInBars)) as 0 | 1 | 2;
 
+  const expectedBetween = pulsesPerBar(meter) * (subdivision - 1);
+  let subdivisionLevel: SubdivisionLevel = s.subdivisionLevel;
+  let between: AccentLevel[] | null = null;
+  if (
+    expectedBetween > 0 &&
+    Array.isArray(s.between) &&
+    s.between.length === expectedBetween &&
+    s.between.every(isAccentLevel)
+  ) {
+    const first = s.between[0];
+    if (s.between.every((level) => level === first) && isSubdivisionLevel(first)) {
+      subdivisionLevel = first;
+    } else {
+      between = s.between.slice();
+    }
+  }
+
   return {
     bpm,
     meter,
     subdivision,
     accents,
-    subdivisionLevel: s.subdivisionLevel,
+    subdivisionLevel,
+    between,
     countInBars,
     automator: {
       speedUp: normalizeSpeedUp(s.automator.speedUp),

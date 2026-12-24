@@ -1,5 +1,5 @@
 import { barTempo, isBarMuted } from './automator';
-import { normalizeSettings, pulseSeconds, pulsesPerBar } from './meter';
+import { normalizeSettings, noteLevel, pulseSeconds, pulsesPerBar } from './meter';
 import type { AccentLevel, MetronomeSettings } from './types';
 
 export interface ClickEvent {
@@ -114,9 +114,7 @@ export class ClickTimeline {
       for (let sub = 0; sub < subCount; sub++) {
         const level: AccentLevel = muted
           ? 'mute'
-          : sub === 0
-            ? this.settings.accents[this.pulse]
-            : this.settings.subdivisionLevel;
+          : noteLevel(this.settings, this.pulse, sub);
 
         this.queue.push({
           time: pulseTime + sub * subSec,

@@ -34,6 +34,8 @@ export interface MetronomeSettings {
   /** One entry per pulse; length === pulsesPerBar(meter). */
   accents: AccentLevel[];
   subdivisionLevel: SubdivisionLevel;
+  /** One entry per between-beat note in playing order, or null to use subdivisionLevel. */
+  between: AccentLevel[] | null;
   countInBars: 0 | 1 | 2;
   automator: Automator;
   soundId: string;
