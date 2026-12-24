@@ -1,7 +1,7 @@
-import { act, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Song } from '@tempodojo/core-songlab';
 import { FakeEngine } from '../metronome/test-utils';
-import { fakeFactories, songRow } from './test-utils';
+import { fakeFactories, songRow, type FakeVideoPlayer } from './test-utils';
 import type { SongLibrary } from './types';
 import { YoutubePlayerScreen } from './YoutubePlayerScreen';
 
@@ -51,6 +51,15 @@ const mark = (edge: 'A' | 'B') => {
   fireEvent.pointerDown(bracket, { pointerId: 1, clientX: 40 });
   fireEvent.pointerUp(bracket, { pointerId: 1, clientX: 40 });
 };
+/** Lets the screen look at the video a few times. */
+const looks = () => act(() => new Promise<void>((r) => setTimeout(r, 40)));
+/** Plays on to `to` in steps, as a video does. */
+const playTo = async (video: FakeVideoPlayer, to: number) => {
+  while (video.t < to) {
+    video.t = Math.min(to, video.t + 1);
+    await looks();
+  }
+};
 const ready = () => waitFor(() => expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuemax')).toBe('240'));
 
 describe('YoutubePlayerScreen', () => {
@@ -81,12 +90,41 @@ describe('YoutubePlayerScreen', () => {
     const rail = screen.getByRole('slider', { name: 'Loop start A' }).parentElement!;
     vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 240, 52));
     fireEvent.pointerDown(rail, { clientX: 40 });
-    const move = createEvent.pointerMove(rail, { clientX: 230 });
-    Object.defineProperty(move, 'timeStamp', { value: move.timeStamp + 350 });
-    fireEvent(rail, move);
+    await act(() => new Promise<void>((r) => setTimeout(r, 350)));
+    expect(rail.dataset.moving).toBe('true');
+    fireEvent.pointerMove(rail, { clientX: 230 });
     fireEvent.pointerUp(rail, { clientX: 230 });
     expect(screen.getByText('A 3:00 · B 4:00')).toBeTruthy();
     expect(video.seek).not.toHaveBeenCalled();
+  });
+
+  it('a slow swipe scrubs and leaves the loop alone, wherever it starts', async () => {
+    const { video } = await setup();
+    video.t = 20;
+    mark('A');
+    video.t = 80;
+    mark('B');
+    const rail = screen.getByRole('slider', { name: 'Loop start A' }).parentElement!;
+    vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 240, 52));
+    for (const [from, to] of [[40, 60], [200, 180]]) {
+      fireEvent.pointerDown(rail, { clientX: from });
+      fireEvent.pointerMove(rail, { clientX: (from + to) / 2 });
+      await act(() => new Promise<void>((r) => setTimeout(r, 350)));
+      fireEvent.pointerMove(rail, { clientX: to });
+      fireEvent.pointerUp(rail, { clientX: to });
+      expect(video.seek).toHaveBeenLastCalledWith(to);
+      expect(screen.getByText('A 0:20 · B 1:20')).toBeTruthy();
+    }
+  });
+
+  it('a bracket taken off its line moves with the finger instead of jumping to it', async () => {
+    await setup();
+    const b = screen.getByRole('slider', { name: 'Loop end B' });
+    vi.spyOn(b.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 240, 52));
+    fireEvent.pointerDown(b, { clientX: 260 });
+    fireEvent.pointerMove(b, { clientX: 250 });
+    fireEvent.pointerUp(b, { clientX: 250 });
+    expect(screen.getByText('A 0:00 · B 3:50')).toBeTruthy();
   });
 
   it('opens the video and shows the song', async () => {
@@ -106,13 +144,80 @@ describe('YoutubePlayerScreen', () => {
 
   it('reaching B jumps back to A and counts the pass', async () => {
     const { video } = await setup();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     video.t = 65;
     mark('A');
-    video.t = 92;
+    video.t = 68;
     mark('B');
-    video.t = 92.1;
+    await waitFor(() => expect(video.seek).toHaveBeenLastCalledWith(65));
+    await looks();
+    // Setting B only starts the loop: nothing has been played through yet.
+    expect(screen.getByText('Pass 1')).toBeTruthy();
+    video.seek.mockClear();
+    await playTo(video, 67.9);
+    video.t = 68.1;
     await waitFor(() => expect(video.seek).toHaveBeenLastCalledWith(65));
     expect(screen.getByText('Pass 2')).toBeTruthy();
+    await looks();
+    expect(screen.getByText('Pass 2')).toBeTruthy();
+  });
+
+  it('a late jump back to A is one pass, not one per look', async () => {
+    const { video } = await setup();
+    video.t = 10;
+    mark('A');
+    video.t = 12;
+    mark('B');
+    video.t = 10;
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await looks();
+    await playTo(video, 11.9);
+    video.seek.mockImplementation(() => undefined);
+    video.t = 12.1;
+    await looks();
+    await looks();
+    expect(screen.getByText('Pass 2')).toBeTruthy();
+    expect(video.seek).toHaveBeenCalledTimes(1);
+  });
+
+  it('jumping past the end of the loop is not a pass, and another loop counts from 1', async () => {
+    const { video } = await setup();
+    video.t = 10;
+    mark('A');
+    video.t = 12;
+    mark('B');
+    video.t = 10;
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await looks();
+    video.t = 40;
+    await waitFor(() => expect(video.t).toBe(10));
+    expect(screen.getByText('Pass 1')).toBeTruthy();
+    await playTo(video, 11.9);
+    video.t = 12.1;
+    await waitFor(() => expect(screen.getByText('Pass 2')).toBeTruthy());
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop end B' }), { key: 'ArrowRight' });
+    expect(screen.getByText('Pass 1')).toBeTruthy();
+  });
+
+  it('a loop to the end of the video repeats, and the log sees one unbroken stretch', async () => {
+    const { video, onTransport } = await setup();
+    video.t = 238;
+    mark('A');
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop start A' }), { key: 'ArrowLeft' });
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await looks();
+    video.t = 239.2;
+    await looks();
+    // YouTube answers later, after it has said that it stopped.
+    video.play.mockClear();
+    video.play.mockImplementation(() => undefined);
+    act(() => video.emitEnded());
+    expect(video.seek).toHaveBeenLastCalledWith(237.5);
+    expect(video.play).toHaveBeenCalled();
+    act(() => video.emitPlaying(true));
+    expect(screen.getByText('Pass 2')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    expect(onTransport.mock.calls.map((c) => c[0])).toEqual(['play']);
   });
 
   it('offers only the speeds the video allows and remembers the choice', async () => {
@@ -140,17 +245,24 @@ describe('YoutubePlayerScreen', () => {
     const { video, engine } = await setup({ bpm: 100, lastPercent: 50 });
     video.t = 10;
     mark('A');
-    video.t = 20;
+    video.t = 12;
     mark('B');
     openSheet('Song options');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Count-in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    video.t = 10;
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await looks();
+    await playTo(video, 11.9);
     video.play.mockClear();
-    video.t = 20.05;
+    video.t = 12.05;
     await waitFor(() => expect(engine.start).toHaveBeenCalled());
     expect(video.pause).toHaveBeenCalled();
     expect(video.seek).toHaveBeenLastCalledWith(10);
     expect(engine.start.mock.calls[0][0]).toMatchObject({ bpm: 50, subdivision: 1, countInBars: 0, meter: { beatsPerBar: 4 } });
     expect(video.play).not.toHaveBeenCalled();
+    // Counting in is playing: Stop is what the button offers.
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
     act(() => engine.emit({ bar: 1, pulse: 0, sub: 0 }));
     expect(engine.stop).toHaveBeenCalled();
     expect(video.play).toHaveBeenCalled();
@@ -163,10 +275,15 @@ describe('YoutubePlayerScreen', () => {
     expect(screen.getByText('Set A and B on the timeline to start the trainer.')).toBeTruthy();
     video.t = 1;
     mark('A');
-    video.t = 5;
+    video.t = 3;
     mark('B');
     expect(video.setRate).toHaveBeenLastCalledWith(0.5);
-    video.t = 5.5;
+    video.t = 1;
+    act(() => video.emitPlaying(true));
+    await looks();
+    expect(video.setRate).toHaveBeenLastCalledWith(0.5);
+    await playTo(video, 2.9);
+    video.t = 3.1;
     await waitFor(() => expect(video.setRate).toHaveBeenLastCalledWith(0.75));
   });
 
@@ -178,6 +295,65 @@ describe('YoutubePlayerScreen', () => {
     unmount();
     expect(onTransport).toHaveBeenLastCalledWith('stop', { kind: 'song', songId: 'y' });
     expect(video.destroy).toHaveBeenCalled();
+  });
+});
+
+describe('YoutubePlayerScreen practice log', () => {
+  const types = (f: { mock: { calls: unknown[][] } }) => f.mock.calls.map((c) => c[0]);
+
+  it('counts a video started by tapping it, and ends when the video does', async () => {
+    const { video, onTransport, unmount } = await setup();
+    act(() => video.emitPlaying(true));
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeTruthy();
+    act(() => video.emitEnded());
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    unmount();
+    expect(types(onTransport)).toEqual(['play', 'stop']);
+  });
+
+  it('logs nothing for a video that never starts, and says so', async () => {
+    const { video, onTransport } = await setup();
+    video.play.mockImplementation(() => undefined);
+    vi.useFakeTimers();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    act(() => vi.advanceTimersByTime(10_000));
+    vi.useRealTimers();
+    expect(screen.getByRole('alert').textContent).toContain("The video didn't start");
+    expect(screen.getByRole('button', { name: 'Play' })).toBeTruthy();
+    expect(onTransport).not.toHaveBeenCalled();
+  });
+});
+
+describe('YoutubePlayerScreen loading', () => {
+  const open = (video: Partial<FakeVideoPlayer>) => {
+    const song = songRow('y', { title: 'Rosanna', kind: 'youtube', fileId: null, fileName: null, youtubeId: 'dQw4w9WgXcQ' });
+    const f = fakeFactories();
+    Object.assign(f.video, video);
+    render(<YoutubePlayerScreen song={song} library={fakeLibrary(song)} players={f.factories} engine={new FakeEngine()} exercises={[]} onBack={vi.fn()} onOpenExercise={vi.fn()} pollMs={10} />);
+    return f;
+  };
+
+  it('Play waits for the video', async () => {
+    let resolve = () => undefined as void;
+    const { video } = open({ ready: new Promise<void>((r) => (resolve = r)) });
+    expect(screen.getByRole('status').textContent).toBe('Loading video…');
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);
+    fireEvent.keyDown(window, { key: ' ' });
+    expect(video.play).not.toHaveBeenCalled();
+    await act(async () => resolve());
+    expect(screen.queryByText('Loading video…')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveProperty('disabled', false);
+  });
+
+  it('a video that fails to load can be tried again', async () => {
+    const f = open({ ready: Promise.reject(new Error('unavailable')) });
+    expect((await screen.findByRole('alert')).textContent).toContain("can't play here");
+    f.video.ready = Promise.resolve();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    await act(async () => undefined);
+    expect(f.factories.video).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveProperty('disabled', false);
   });
 });
 

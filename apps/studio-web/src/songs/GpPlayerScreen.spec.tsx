@@ -101,15 +101,29 @@ describe('GpPlayerScreen', () => {
     expect(percent()).toBe('26 %');
   });
 
-  it('loops the chosen bars, ordered and clamped', async () => {
+  it('loops the typed bars once they are typed, in order and inside the song', async () => {
     const { notation } = await setup();
     openSheet('Song options');
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'From bar' }), { target: { value: '12' } });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'To bar' }), { target: { value: '4' } });
+    const field = (name: string) => screen.getByRole('spinbutton', { name });
+    const type = (name: string, ...keys: string[]) => {
+      keys.forEach((value) => fireEvent.change(field(name), { target: { value } }));
+      fireEvent.blur(field(name));
+    };
     fireEvent.click(screen.getByRole('checkbox', { name: 'Loop' }));
-    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 4, endBar: 12 });
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'To bar' }), { target: { value: '99' } });
-    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 12, endBar: 40 });
+    notation.setLoop.mockClear();
+    type('To bar', '', '1', '16');
+    expect(notation.setLoop.mock.calls).toEqual([[{ startBar: 1, endBar: 16 }]]);
+    // From past To takes To along: 20 to 24 can be typed in either order.
+    type('To bar', '4');
+    type('From bar', '2', '20');
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 20, endBar: 23 });
+    type('To bar', '99');
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 20, endBar: 40 });
+    type('To bar', '');
+    expect(field('To bar')).toHaveProperty('value', '40');
+    fireEvent.change(field('From bar'), { target: { value: '30' } });
+    fireEvent.keyDown(field('From bar'), { key: 'Enter' });
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 30, endBar: 40 });
     fireEvent.click(screen.getByRole('checkbox', { name: 'Loop' }));
     expect(notation.setLoop).toHaveBeenLastCalledWith(null);
   });

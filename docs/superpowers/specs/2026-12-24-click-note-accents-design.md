@@ -56,6 +56,8 @@ Estimated column widths with the current staff geometry:
 | 4/4 quintuplets | 30 B | 28 B | 19 B | 24 B | 48 A |
 | 8/4 quintuplets | 20 B | 16 B | 14 B | 18 B | 39 A |
 
+**Update after the audit:** notes now spread out to fill the line, and the bar takes another line if that makes them tappable. 4/4 eighths, triplets and sixteenths are A on all five screens; 4/4 quintuplets are A at 412×800, 844×390 and 1180×820. The table shows the widths before that change.
+
 4/4 sixteenths must stay in A at 390×844 and 412×800. If drawing brackets needs wider slots, check that first.
 
 The size must not depend on loudness. Today the staff gets shorter when no beat is accented, so one tap could resize it under the finger and even switch modes. Always keep the space for the accent wedge **(my call)**; bars without accents draw slightly smaller than now.

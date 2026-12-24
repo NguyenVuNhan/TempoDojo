@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react';
+import { memo } from 'react';
 import type { AccentLevel } from '@tempodojo/core-metronome';
 import type { ClickGeometry } from './click-layout';
 import type { ClickBeat, NoteValue } from './click-notation';
@@ -6,21 +6,19 @@ import type { ClickBeat, NoteValue } from './click-notation';
 const STEM_X = 6.4;
 const BEAM_STEP = 8;
 
-/** One line of the click staff: optional live highlight, SVG notation, and interactive overlays. */
+/** One line of the click staff: optional live highlight, and SVG notation. */
 export function ClickLine({
   beats,
   geometry,
   live,
   start,
   end,
-  children,
 }: {
   beats: ClickBeat[];
   geometry: ClickGeometry;
   live: { index: number; downbeat: boolean } | null;
   start: boolean;
   end: boolean;
-  children?: ReactNode;
 }) {
   const width = beats.length * geometry.beatWidth + 2 * geometry.margin;
   return (
@@ -51,7 +49,6 @@ export function ClickLine({
           />
         ))}
       </svg>
-      {children}
     </div>
   );
 }

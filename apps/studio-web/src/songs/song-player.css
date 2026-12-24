@@ -89,9 +89,15 @@
 
 .stage-error {
   align-self: center;
-  margin: 0;
+  justify-items: start;
+  display: grid;
+  gap: 16px;
   padding: 16px var(--gutter);
   font: 600 1rem/1.5 var(--font);
+}
+
+.stage-error p {
+  margin: 0;
 }
 
 /* alphaTab draws absolutely positioned layers inside .gp-score-surface while .gp-score scrolls. */

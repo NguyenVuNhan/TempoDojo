@@ -107,7 +107,7 @@
 
 /* The last line on the screen, clear of the frame. Empty, it gives its row back. */
 .status-slot {
-  padding: 2px var(--gutter) calc(14px + env(safe-area-inset-bottom));
+  padding: 2px var(--gutter) calc(var(--frame-inset) + 14px + env(safe-area-inset-bottom, 0px));
 }
 
 .status-slot:empty {

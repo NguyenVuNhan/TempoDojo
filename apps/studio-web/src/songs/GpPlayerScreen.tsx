@@ -20,6 +20,7 @@ import { StatusLine } from '../hud/StatusLine';
 import { useTaps } from '../hud/useTaps';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
+import { BarField } from './BarField';
 import { SectionClean } from './SectionClean';
 import { scoreLayout } from './score-layout';
 import { SectionsSheet } from './SectionsSheet';
@@ -231,14 +232,24 @@ export function GpPlayerScreen({
     }
   };
 
-  const handleFromChange = (value: string) => {
-    setFromInput(value);
-    if (loopEnabled) applyLoop(value, toInput);
-  };
-
-  const handleToChange = (value: string) => {
-    setToInput(value);
-    if (loopEnabled) applyLoop(fromInput, value);
+  /** One end typed past the other takes it along, so the loop keeps its length instead of turning inside out. */
+  const setLoopBar = (end: 'from' | 'to', typed: number) => {
+    if (!info) return;
+    const clamp = (n: number) => Math.min(info.barCount, Math.max(1, Math.round(n)));
+    const bar = clamp(typed);
+    let from = clamp(Number(fromInput) || 1);
+    let to = clamp(Number(toInput) || 1);
+    const span = Math.abs(to - from);
+    if (end === 'from') {
+      from = bar;
+      if (to < from) to = clamp(from + span);
+    } else {
+      to = bar;
+      if (from > to) from = clamp(to - span);
+    }
+    setFromInput(String(from));
+    setToInput(String(to));
+    if (loopEnabled) applyLoop(String(from), String(to));
   };
 
   const handleLoopToggle = (checked: boolean) => {
@@ -417,28 +428,8 @@ export function GpPlayerScreen({
         <section className="field">
           <h3 className="field-label">Loop</h3>
           <div className="num-row">
-            <label className="num">
-              <span>From bar</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={info?.barCount}
-                value={fromInput}
-                onChange={(e) => handleFromChange(e.target.value)}
-              />
-            </label>
-            <label className="num">
-              <span>To bar</span>
-              <input
-                type="number"
-                inputMode="numeric"
-                min={1}
-                max={info?.barCount}
-                value={toInput}
-                onChange={(e) => handleToChange(e.target.value)}
-              />
-            </label>
+            <BarField label="From bar" value={fromInput} max={info?.barCount} onCommit={(n) => setLoopBar('from', n)} />
+            <BarField label="To bar" value={toInput} max={info?.barCount} onCommit={(n) => setLoopBar('to', n)} />
           </div>
         </section>
         <section className="field song-options-sound">

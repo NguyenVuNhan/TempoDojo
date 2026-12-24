@@ -19,7 +19,7 @@ interface View {
 }
 
 /** One target per note; the first and last of a beat also take its padding, so there are no dead gaps. */
-function noteHits(beat: ClickBeat, index: number, left: number, g: ClickGeometry, onPress: (sub: number) => void): ClickHit[] {
+function noteHits(beat: ClickBeat, index: number, left: number, top: number, g: ClickGeometry, onPress: (sub: number) => void): ClickHit[] {
   const count = beat.notes.length;
   return beat.notes.map((level, sub) => {
     const from = sub === 0 ? 0 : g.beatPad + sub * g.slot;
@@ -28,7 +28,9 @@ function noteHits(beat: ClickBeat, index: number, left: number, g: ClickGeometry
       key: `${index}-${sub}`,
       label: count === 1 ? `Beat ${index + 1}: ${level}` : `Beat ${index + 1}, note ${sub + 1}: ${level}`,
       left: (left + from) * g.scale,
+      top: top * g.scale,
       width: (to - from) * g.scale,
+      height: g.height * g.scale,
       onPress: () => onPress(sub),
     };
   });
@@ -97,13 +99,16 @@ export function ClickStaff({
     const hits = beats.flatMap((beat, i): ClickHit[] => {
       const index = first + i;
       const left = geometry.margin + i * geometry.beatWidth;
-      if (mode === 'notes') return noteHits(beat, index, left, geometry, (sub) => onCycle(index, sub));
+      const top = lines.length * (geometry.height + LINE_SPACING);
+      if (mode === 'notes') return noteHits(beat, index, left, top, geometry, (sub) => onCycle(index, sub));
       return [
         {
           key: `${index}`,
           label: `Beat ${index + 1}`,
           left: left * geometry.scale,
+          top: top * geometry.scale,
           width: geometry.beatWidth * geometry.scale,
+          height: geometry.height * geometry.scale,
           expanded: open === index,
           onPress: () => toggle(index),
         },
@@ -111,7 +116,7 @@ export function ClickStaff({
     });
     lines.push({ first, beats, hits });
   }
-  const hitKeys = lines.flatMap((line) => line.hits.map((hit) => hit.key));
+  const hits = lines.flatMap((line) => line.hits);
 
   return (
     <div
@@ -131,7 +136,7 @@ export function ClickStaff({
           width: (geometry.beatsPerLine * geometry.beatWidth + 2 * geometry.margin) * geometry.scale,
         }}
       >
-        {lines.map(({ first, beats, hits }) => (
+        {lines.map(({ first, beats }) => (
           <ClickLine
             key={first}
             beats={beats}
@@ -143,10 +148,9 @@ export function ClickStaff({
             }
             start={first === 0}
             end={first + beats.length === bar.length}
-          >
-            <ClickHits items={hits} tabStop={hitKeys.includes(tabStop) ? tabStop : hitKeys[0]} onTabStop={setTabStop} />
-          </ClickLine>
+          />
         ))}
+        <ClickHits items={hits} tabStop={hits.some((hit) => hit.key === tabStop) ? tabStop : hits[0].key} onTabStop={setTabStop} />
       </div>
       {open !== null && openGeometry && (
         <div className="staff-lines click-open" data-hits="">
@@ -156,13 +160,12 @@ export function ClickStaff({
             live={livePulse === open ? { index: 0, downbeat: open === 0 } : null}
             start={false}
             end={false}
-          >
-            <ClickHits
-              items={noteHits(bar[open], open, openGeometry.margin, openGeometry, (sub) => onCycle(open, sub))}
-              tabStop={openTabStop.startsWith(`${open}-`) ? openTabStop : `${open}-0`}
-              onTabStop={setOpenTabStop}
-            />
-          </ClickLine>
+          />
+          <ClickHits
+            items={noteHits(bar[open], open, openGeometry.margin, 0, openGeometry, (sub) => onCycle(open, sub))}
+            tabStop={openTabStop.startsWith(`${open}-`) ? openTabStop : `${open}-0`}
+            onTabStop={setOpenTabStop}
+          />
         </div>
       )}
     </div>

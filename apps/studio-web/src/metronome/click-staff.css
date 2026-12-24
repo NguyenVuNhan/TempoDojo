@@ -4,6 +4,10 @@
   grid-template-areas: 'hero' 'staff' 'deck' 'dock';
 }
 
+.click-staff .staff-lines {
+  position: relative;
+}
+
 .click-staff {
   grid-area: staff;
   margin-inline: var(--gutter);
@@ -59,8 +63,6 @@
 
 .click-hit {
   position: absolute;
-  top: 0;
-  height: 100%;
   background: transparent;
   border: 0;
   padding: 0;
@@ -97,6 +99,11 @@
 
 /* Short phones: an open beat borrows the preset and trainer rows. */
 @media (orientation: portrait) and (max-height: 760px) {
+  /* The tempo keeps its height, or the pads would slide under the finger that opened the beat. */
+  .click-screen {
+    grid-template-rows: 168px minmax(0, 1fr) auto auto;
+  }
+
   .click-screen:has(.click-staff[data-open='true']) .deck-row {
     display: none;
   }

@@ -5,6 +5,28 @@ export function pickDrumTrack(tracks: { staves: { isPercussion: boolean }[] }[])
   return index === -1 ? 0 : index;
 }
 
+interface NoteHeads {
+  noteHeadDefault: number;
+  noteHeadHalf: number;
+  noteHeadWhole: number;
+}
+
+/** alphaTab's "draw nothing", and the ordinary filled, half and whole heads of its music font (SMuFL). */
+const NO_HEAD = -1;
+const PLAIN_HEADS: NoteHeads = { noteHeadDefault: 0xe0a4, noteHeadHalf: 0xe0a3, noteHeadWhole: 0xe0a2 };
+
+/**
+ * MusicXML may leave `<notehead>` out for an ordinary head. alphaTab then has none for a drum the file declares,
+ * and draws a stem with nothing on it.
+ */
+export function giveDrumsNoteHeads(tracks: { percussionArticulations: NoteHeads[] }[]): void {
+  for (const { percussionArticulations } of tracks) {
+    for (const drum of percussionArticulations) {
+      if (drum.noteHeadDefault === NO_HEAD) Object.assign(drum, PLAIN_HEADS);
+    }
+  }
+}
+
 export function barRangeToTicks(
   masterBars: { start: number; calculateDuration(): number }[],
   startBar: number,
