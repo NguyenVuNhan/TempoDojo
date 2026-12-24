@@ -239,6 +239,7 @@ export function exerciseSettings(
     meter: ex.meter,
     subdivision: ex.subdivision,
     accents: accentsForExercise(ex),
+    between: null,
     countInBars: 0,
     automator: {
       speedUp,
@@ -259,6 +260,7 @@ export function rankTestSettings(
     meter: ex.meter,
     subdivision: ex.subdivision,
     accents: accentsForExercise(ex),
+    between: null,
     countInBars: 1,
     automator: {
       speedUp: null,

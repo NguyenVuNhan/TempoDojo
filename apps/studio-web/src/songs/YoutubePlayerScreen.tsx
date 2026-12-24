@@ -5,7 +5,8 @@ import type { PracticeSource } from '@tempodojo/core-practice';
 import { YOUTUBE_RATES, normalizeRange, snapYoutubeRate, type LoopRange, type LoopTrainer, type Section, type Song } from '@tempodojo/core-songlab';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
-import { Dock } from '../hud/Dock';
+import { Sheet } from '@tempodojo/ui-kit';
+import { TapButton } from '../hud/Dock';
 import { LoopTrack } from '../hud/LoopTrack';
 import { StatusLine } from '../hud/StatusLine';
 import { useTaps } from '../hud/useTaps';
@@ -15,6 +16,7 @@ import { useSoundState } from '../platform/useSoundState';
 import { useWakeLock } from '../platform/useWakeLock';
 import { SectionClean } from './SectionClean';
 import { SectionsSheet } from './SectionsSheet';
+import { SongBar } from './SongBar';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
 import { useLoopTrainer } from './useLoopTrainer';
@@ -31,6 +33,9 @@ export interface YoutubePlayerScreenProps {
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
   pollMs?: number;
 }
+
+/** Shortest A–B loop. */
+const MIN_LOOP_SEC = 1;
 
 function formatTime(sec: number): string {
   const total = Math.max(0, Math.floor(sec));
@@ -81,6 +86,8 @@ export function YoutubePlayerScreen({
   const [loopOn, setLoopOn] = useState(false);
   const [countInOn, setCountInOn] = useState(false);
   const [bpmInput, setBpmInput] = useState(() => (song.bpm !== null ? String(song.bpm) : ''));
+  const [speedOpen, setSpeedOpen] = useState(false);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [clock, setClock] = useState({ time: 0, duration: 0 });
@@ -88,6 +95,8 @@ export function YoutubePlayerScreen({
   const videoSlotRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<VideoPlayer | null>(null);
   const playingRef = useRef(false);
+  const previewing = useRef(false);
+  const pausedPreview = useRef(false);
   const countInRunningRef = useRef(false);
   const countInUnsubRef = useRef<(() => void) | null>(null);
 
@@ -198,6 +207,8 @@ export function YoutubePlayerScreen({
       const { loopOn: active, pointA: a, pointB: b, countInOn: countIn, onPass } = loopStateRef.current;
       const video = videoRef.current;
       if (!active || a === null || b === null || !video || countInRunningRef.current) return;
+      if (previewing.current || (pausedPreview.current && !playingRef.current)) return;
+      pausedPreview.current = false;
       if (video.time() < b) return;
 
       onPass();
@@ -254,24 +265,18 @@ export function YoutubePlayerScreen({
     setLoopOn(true);
   };
 
-  const handleSetA = () => {
+  /** Puts one edge at the current time. A mark past the other edge swaps them; B completes the loop. */
+  const handleMark = (edge: 'a' | 'b') => {
     const t = roundTenth(videoRef.current?.time() ?? 0);
-    if (pointB !== null && t > pointB) {
-      setPointA(pointB);
-      setPointB(t);
-    } else {
+    const other = edge === 'a' ? pointB : (pointA ?? 0);
+    if (other === null) {
       setPointA(t);
+      return;
     }
-  };
-
-  const handleSetB = () => {
-    const t = roundTenth(videoRef.current?.time() ?? 0);
-    if (pointA !== null && pointA > t) {
-      setPointB(pointA);
-      setPointA(t);
-    } else {
-      setPointB(t);
-    }
+    if (Math.abs(t - other) < MIN_LOOP_SEC) return;
+    setPointA(Math.min(t, other));
+    setPointB(Math.max(t, other));
+    if (edge === 'b') setLoopOn(true);
   };
 
   const commitBpm = () => {
@@ -362,12 +367,19 @@ export function YoutubePlayerScreen({
         </button>
         <div className="song-id">
           <h1 className="song-name" title={current.title}>{current.title}</h1>
-          <p className="song-sub">YouTube</p>
+          <p className="song-sub">
+            {/* The hint stands where the loop's times will. */}
+            {!abReady && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
+            {pointA !== null && <span>{`A ${formatTime(pointA)} · B ${pointB !== null ? formatTime(pointB) : '–'}`}</span>}
+            {loopOn && <span>{`Pass ${trainer.pass + 1}`}</span>}
+          </p>
         </div>
-        <p className="song-bpm">
-          <span className="song-bpm-value">{current.bpm !== null ? Math.round(current.bpm * effectiveRate) : '--'}</span>
-          <span className="song-bpm-unit">BPM</span>
-        </p>
+        {current.bpm !== null && (
+          <p className="song-bpm">
+            <span className="song-bpm-value">{Math.round(current.bpm * effectiveRate)}</span>
+            <span className="song-bpm-unit">BPM</span>
+          </p>
+        )}
       </header>
 
       <div className="stage">
@@ -381,7 +393,7 @@ export function YoutubePlayerScreen({
         </div>
       </div>
 
-      <section className="deck" aria-label="Loop and speed">
+      <section className="deck" aria-label="Loop">
         <LoopTrack
           length={clock.duration}
           a={pointA}
@@ -389,60 +401,76 @@ export function YoutubePlayerScreen({
           loopOn={loopOn}
           position={clock.time}
           step={0.5}
-          minGap={1}
+          minGap={MIN_LOOP_SEC}
           marks={minuteMarks}
           describe={(_, v) => formatTime(v)}
           onChange={handleBracketChange}
+          onSeek={(time) => {
+            if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
+            videoRef.current?.seek(time);
+          }}
+          onPreview={(time) => {
+            previewing.current = time !== null;
+            pausedPreview.current = !playingRef.current;
+            if (time !== null) videoRef.current?.seek(time);
+          }}
+          onMark={handleMark}
         />
-
-        <p className="song-position">
-          <span>{`A ${pointA !== null ? formatTime(pointA) : '–'} · B ${pointB !== null ? formatTime(pointB) : '–'}`}</span>
-          {loopOn && <span>{`Pass ${trainer.pass + 1}`}</span>}
-        </p>
-
-        <div className="yt-ab" role="group" aria-label="A/B loop">
-          <button type="button" onClick={handleSetA}>
-            Set A
-          </button>
-          <button type="button" onClick={handleSetB}>
-            Set B
-          </button>
-          <label className="check loop-check">
-            <input
-              type="checkbox"
-              disabled={!abReady}
-              checked={loopOn}
-              onChange={(e) => setLoopOn(e.target.checked)}
-            />
-            <span>Loop A to B</span>
-          </label>
-        </div>
-        {allowedRates && (
-          <div className="segmented speed-rates" role="radiogroup" aria-label="Speed">
-            {allowedRates.map((rate) => (
-              <label key={rate}>
-                <input
-                  type="radio"
-                  name="yt-speed"
-                  value={rate}
-                  checked={effectiveRate === rate}
-                  // The loop trainer sets the speed itself while it is on.
-                  disabled={activeTrainer !== null}
-                  onChange={() => {
-                    persist({ lastPercent: rate * 100 });
-                    videoRef.current?.setRate(rate);
-                  }}
-                />
-                <span>{`${rate * 100}%`}</span>
-              </label>
-            ))}
-          </div>
-        )}
 
         <SectionClean sections={current.sections} range={currentRange} percent={Math.round(effectiveRate * 100)} onChange={(sections) => persist({ sections })} />
 
-        <div className="deck-options">
-          <label className="num yt-bpm-field">
+      </section>
+
+      <SongBar
+        playing={playing}
+        onToggle={togglePlay}
+        playDisabled={unavailable}
+        loopOn={loopOn}
+        loopDisabled={!abReady}
+        onLoop={setLoopOn}
+        percent={Math.round(effectiveRate * 100)}
+        onSpeed={() => setSpeedOpen(true)}
+        onOptions={() => setOptionsOpen(true)}
+        notice={<SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />}
+      />
+
+      <Sheet open={speedOpen} title="Speed" onClose={() => setSpeedOpen(false)}>
+        {allowedRates && (
+          <section className="field">
+            <div className="segmented speed-rates" role="radiogroup" aria-label="Speed">
+              {allowedRates.map((rate) => (
+                <label key={rate}>
+                  <input
+                    type="radio"
+                    name="yt-speed"
+                    value={rate}
+                    checked={effectiveRate === rate}
+                    // The loop trainer sets the speed itself while it is on.
+                    disabled={activeTrainer !== null}
+                    onChange={() => {
+                      persist({ lastPercent: rate * 100 });
+                      videoRef.current?.setRate(rate);
+                    }}
+                  />
+                  <span>{`${rate * 100}%`}</span>
+                </label>
+              ))}
+            </div>
+          </section>
+        )}
+        <section className="field">
+          <TrainerControls trainer={current.trainer} onChange={handleTrainerChange} />
+          {current.trainer && !loopOn && (
+            <p className="deck-hint">
+              {abReady ? 'Turn on Loop to start the trainer.' : 'Set A and B on the timeline to start the trainer.'}
+            </p>
+          )}
+        </section>
+      </Sheet>
+
+      <Sheet open={optionsOpen} title="Song options" onClose={() => setOptionsOpen(false)}>
+        <section className="field">
+          <label className="num">
             <span>Song BPM</span>
             <input
               type="number"
@@ -457,28 +485,8 @@ export function YoutubePlayerScreen({
               }}
             />
           </label>
-          <button type="button" className="text-button" onClick={() => setSectionsOpen(true)}>
-            Sections
-          </button>
-        </div>
-        {current.bpm === null && <p className="deck-hint">Add the song&apos;s BPM to count in.</p>}
-        <TrainerControls trainer={current.trainer} onChange={handleTrainerChange} />
-        {current.trainer && !loopOn && (
-          <p className="deck-hint">
-            {abReady ? 'Turn on Loop A to B to start the trainer.' : 'Set A and B, then turn on the loop to start the trainer.'}
-          </p>
-        )}
-      </section>
-
-      <Dock
-        playing={playing}
-        onToggle={togglePlay}
-        playDisabled={unavailable}
-        onTap={tap}
-        taps={taps}
-        // A video has no click to mute; its one click is the count-in before each pass.
-        secondary={
-          <label className="check dock-check">
+          <TapButton onTap={tap} taps={taps} />
+          <label className="check">
             <input
               type="checkbox"
               disabled={current.bpm === null}
@@ -487,9 +495,21 @@ export function YoutubePlayerScreen({
             />
             <span>Count-in</span>
           </label>
-        }
-        notice={<SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />}
-      />
+          {current.bpm === null && <p className="deck-hint">Add the song&apos;s BPM to count in.</p>}
+        </section>
+        <section className="field song-options-links">
+          <button
+            type="button"
+            className="text-button"
+            onClick={() => {
+              setOptionsOpen(false);
+              setSectionsOpen(true);
+            }}
+          >
+            Sections
+          </button>
+        </section>
+      </Sheet>
 
       <SectionsSheet
         open={sectionsOpen}

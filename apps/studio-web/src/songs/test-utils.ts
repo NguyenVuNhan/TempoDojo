@@ -104,6 +104,7 @@ export class FakeNotationPlayer implements NotationPlayer {
   setMetronome = vi.fn((..._args: unknown[]) => undefined);
   setTrackMute = vi.fn((..._args: unknown[]) => undefined);
   setTrackSolo = vi.fn((..._args: unknown[]) => undefined);
+  setLayout = vi.fn((..._args: unknown[]) => undefined);
   showTracks = vi.fn((..._args: unknown[]) => undefined);
   destroy = vi.fn((..._args: unknown[]) => undefined);
   onBar(cb: (bar: number) => void) {

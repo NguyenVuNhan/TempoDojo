@@ -97,8 +97,10 @@ One face: Martian Mono, variable, self-hosted, locked to its 75 % width in `@fon
 
 - Locked to `100dvh`; only the deck scrolls. The mode switcher is the title line (`CLICK // DRILL // SONG`); the status line is the last row, under the dock.
 - Hero: digits left, BPM over the meter right, tempo pads. Deck: context for the mode. Dock: TAP TEMPO over Play and Mute.
+- **Click**: tempo, the bar as notation, session, dock. The bar takes the room that is left; sideways it runs the full width on top.
 - **Drill**: the notation is the screen. Title, tempo between its pads, two options and the dock are strips around it; everything read before playing (targets, tip, log, rank test, counts, click sound) is in the Targets & tip sheet. Short phones get a one-row dock; a landscape iPad runs the staff full width over the tempo and controls.
-- **Song**: the score or video takes the hero zone and BPM moves to the head strip.
+- **Song**: the score or video is the screen. Under it, only the loop track and one row: Play, Loop, speed, options. Speed pads, tap tempo and the loop trainer are in the Speed sheet; exact bars, count-in, click, tracks and sections in Song options. From 640 px the track and the row share one line. A phone on its side hides the mode bar and status line.
+- **Score size**: a floor, never a fit (`score-layout.ts`). A small screen shows fewer bars and rows, not smaller notes, and the current row stays centred when the phone turns.
 - **PDF**: the page is the screen. Upright, Previous and Next are a bar under it; sideways they stand on either side of it. Wide screens show two pages and turn two at a time. A phone on its side fits the page's width and scrolls.
 - Landscape from 640 px: hero left, deck over dock right.
 
@@ -114,17 +116,17 @@ Depth is light, not shadow: `--glow-*` tokens on text, live notes and controls. 
 
 - **Beat frame** (signature): a dim lime frame is always on; a bright one over it flashes on beat 1 by opacity only.
 - **Status line**: battery (only where the browser reports it) and click sound. It is read, never pressed. When the device pauses the sound, a banner in the dock says so.
-- **Accent editor**: in the Meter and sound sheet, one box per beat with three ticks (accent 3, normal 2, ghost 1, mute 0). It sets up the bar; the playing screens don't repeat it.
-- **Loop track**: glowing lime inside `[A — B]`, olive outside, 48 px to grab. Guitar Pro draws the drum part's notes per quarter-bar; YouTube gives no audio, so it gets a plain ruler.
+- **Loop track**: glowing lime inside `[A — B]`, olive outside, 48 px to grab. Guitar Pro draws the drum part's notes per quarter-bar; YouTube gives no audio, so it gets a plain ruler; there a tap on A or B puts it at the current time, and B completes the loop.
 - **Sections**: one row each; tapping it loops it, Edit unfolds name, linked exercise and delete. While a saved section loops, the song deck shows its best and the clean-pass button.
 - **Staff**: amber notes over dim lines with large sticking letters below. A wedge plus a capital marks an accent. The live beat is brighter over a tinted column. The bar breaks between beats into whichever number of lines draws the notes largest; it never scrolls sideways. A silent beat shows a rest.
+- **Click staff**: the bar as it sounds, on one line because the click has one voice. Values follow the beat unit, tuplets are numbered, a muted note is a rest, and every ghost is a smaller head in brackets. The beat being played is lit; a bar the gap trainer silences is dimmed. Tapping a note steps it through accent, normal, ghost and mute; this is where loudness is set. When notes are narrower than 32 px, tapping a beat opens it large with its notes to tap, and the choice never changes while a beat is open (`click-layout.ts`). The open beat is marked along its bottom edge, the live beat along its top.
 - **Sheet, segmented, stepper, check, number field**: `libs/ui/kit`. A sheet that would lose typed input closes with Cancel, others with Done. While one is open it holds the keyboard. Deleting asks first.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- Keep every target at 48 px or more.
+- Keep every target at 48 px or more. One exception: notes on the Click staff may be 32 px wide, because the whole height of the line belongs to them and a wrong tap is undone by tapping on. Beats in the bar above an open beat may shrink to 24 px.
 - Turn lights on with no transition.
 - Give every live number tabular figures.
 

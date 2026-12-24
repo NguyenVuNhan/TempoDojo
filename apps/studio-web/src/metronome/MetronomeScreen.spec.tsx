@@ -66,9 +66,8 @@ describe('MetronomeScreen', () => {
     expect(engine.update).toHaveBeenLastCalledWith(expect.objectContaining({ bpm: 121 }));
   });
 
-  it('cycles a beat accent in the meter sheet', async () => {
+  it('cycles a beat accent on the staff', async () => {
     await renderScreen();
-    fireEvent.click(screen.getByRole('button', { name: /^Edit meter:/ }));
     const beat2 = screen.getByRole('button', { name: 'Beat 2: normal' });
     fireEvent.click(beat2);
     expect(screen.getByRole('button', { name: 'Beat 2: ghost' })).toBeTruthy();

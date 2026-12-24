@@ -2,29 +2,22 @@ import { VOICES } from '@tempodojo/audio-web';
 import {
   clickPreset2and4,
   defaultBeatUnit,
-  nextAccent,
-  pulsesPerBar,
-  resizeAccents,
   type Meter,
   type MetronomeSettings,
   type Subdivision,
   type SubdivisionLevel,
+  withMeter,
 } from '@tempodojo/core-metronome';
 import { Sheet } from '@tempodojo/ui-kit';
-import { AccentEditor } from './AccentEditor';
+import { noteName } from './click-notation';
 
 const MIN_BEATS = 1;
 const MAX_BEATS = 16;
 const DENOMINATORS = [2, 4, 8] as const;
 
-const SUBDIVISIONS: readonly { value: Subdivision; label: string }[] = [
-  { value: 1, label: 'Quarters' },
-  { value: 2, label: 'Eighths' },
-  { value: 3, label: 'Triplets' },
-  { value: 4, label: 'Sixteenths' },
-  { value: 5, label: 'Quintuplets' },
-  { value: 6, label: 'Sextuplets' },
-];
+const SUBDIVISIONS: readonly Subdivision[] = [1, 2, 3, 4, 5, 6];
+
+const capitalise = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 const SUBDIVISION_LEVELS: readonly { value: SubdivisionLevel; label: string }[] = [
   { value: 'normal', label: 'Normal' },
@@ -45,16 +38,11 @@ export interface SettingsSheetProps {
   onClose: () => void;
 }
 
-/** Modal sheet for configuring meter, subdivision, click sound, count-in, and accents. */
+/** Modal sheet for configuring meter, subdivision, click sound and count-in. */
 export function SettingsSheet({ open, settings, onChange, onClose }: SettingsSheetProps) {
   const { beatsPerBar, denominator, beatUnit } = settings.meter;
 
-  const updateMeter = (newMeter: Meter) => {
-    onChange({
-      meter: newMeter,
-      accents: resizeAccents(settings.accents, pulsesPerBar(newMeter)),
-    });
-  };
+  const updateMeter = (meter: Meter) => onChange(withMeter(settings, meter));
 
   const handleBeatsChange = (n: number) => {
     const nextBeatUnit =
@@ -131,12 +119,7 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
 
       <section className="field">
         <h3 className="field-label">Accents</h3>
-        <AccentEditor
-          accents={settings.accents}
-          onCycle={(index) =>
-            onChange({ accents: settings.accents.map((a, i) => (i === index ? nextAccent(a) : a)) })
-          }
-        />
+        <p className="field-note">Tap the notes on the Click screen to set how loud each one is.</p>
         <button
           type="button"
           className="text-button"
@@ -150,15 +133,15 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
         <h3 className="field-label">Subdivision</h3>
         <div className="segmented" role="radiogroup" aria-label="Subdivision">
           {SUBDIVISIONS.map((sub) => (
-            <label key={sub.value}>
+            <label key={sub}>
               <input
                 type="radio"
                 name="subdivision"
-                value={sub.value}
-                checked={settings.subdivision === sub.value}
-                onChange={() => onChange({ subdivision: sub.value })}
+                value={sub}
+                checked={settings.subdivision === sub}
+                onChange={() => onChange({ subdivision: sub })}
               />
-              <span>{sub.label}</span>
+              <span>{capitalise(noteName(beatUnit, sub))}</span>
             </label>
           ))}
         </div>
@@ -173,8 +156,8 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
                 type="radio"
                 name="subdivisionLevel"
                 value={level.value}
-                checked={settings.subdivisionLevel === level.value}
-                onChange={() => onChange({ subdivisionLevel: level.value })}
+                checked={!settings.between && settings.subdivisionLevel === level.value}
+                onChange={() => onChange({ subdivisionLevel: level.value, between: null })}
               />
               <span>{level.label}</span>
             </label>

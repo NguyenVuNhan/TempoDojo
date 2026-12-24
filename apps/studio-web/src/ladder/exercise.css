@@ -308,7 +308,7 @@
   }
 }
 
-/* Short phones: one dock row gives its other row to the notation. */
+/* Short phones: taller pads round a smaller tempo; hud.css puts the dock on one row. */
 @media (orientation: portrait) and (max-height: 760px) {
   .ex-screen .nudge {
     min-height: 60px;
@@ -316,36 +316,6 @@
 
   .ex-bpm {
     font-size: 3.25rem;
-  }
-}
-
-@media (max-height: 760px) and (max-width: 899px) {
-  .ex-screen .dock {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-
-  .ex-screen .dock > .sound-banner {
-    grid-column: 1 / -1;
-  }
-
-  .ex-screen .dock-split {
-    display: contents;
-  }
-
-  .ex-screen .dock-play {
-    order: -1;
-  }
-
-  .ex-screen .dock-tap,
-  .ex-screen .dock-play,
-  .ex-screen .dock-mute {
-    padding: 0 4px;
-    font-size: 0.75rem;
-    letter-spacing: 0.02em;
-  }
-
-  .ex-screen .dock-mute svg {
-    display: none;
   }
 }
 

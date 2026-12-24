@@ -6,8 +6,8 @@
   --glow-lime-soft: 0 0 6px rgba(200, 255, 0, 0.45);
   --glow-lime-control: 0 0 8px rgba(200, 255, 0, 0.2), inset 0 0 8px rgba(200, 255, 0, 0.12);
   --glow-lime-box: 0 0 14px rgba(200, 255, 0, 0.65), 0 0 26px rgba(200, 255, 0, 0.28);
-  /* The deck's floor shows the track, position, speed pads and loop/speed row without scrolling. */
-  grid-template-rows: auto minmax(0, 1fr) clamp(238px, 34dvh, 420px) auto;
+  /* The score or video takes everything the head, the timeline and one row of controls leave. */
+  grid-template-rows: auto minmax(0, 1fr) auto auto;
   grid-template-areas: 'head' 'stage' 'deck' 'dock';
 }
 
@@ -45,6 +45,11 @@
 
 .song-sub {
   margin: 2px 0 0;
+  display: flex;
+  gap: 0 12px;
+  overflow: hidden;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
   color: var(--fg-soft);
   font: 500 0.6875rem/1.2 var(--font);
   letter-spacing: 0.06em;
@@ -78,6 +83,7 @@
   min-width: 0;
   min-height: 0;
   display: grid;
+  container-type: size;
   border-top: 1px solid var(--line);
 }
 
@@ -107,8 +113,7 @@
 
 .yt-video-box {
   place-self: center;
-  height: 100%;
-  max-width: calc(100% - 2 * var(--gutter));
+  width: min(100cqw - 2 * var(--gutter), 100cqh * 16 / 9);
   aspect-ratio: 16 / 9;
   overflow: hidden;
 }
@@ -123,25 +128,11 @@
 
 /* Deck rows */
 .song-screen .deck {
-  padding-bottom: 12px;
-  scrollbar-color: var(--lime-edge) transparent;
+  overflow: visible;
+  border-bottom: 0;
 }
 
-.song-position {
-  margin: 0;
-  padding: 2px 0 6px;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 4px 16px;
-  color: var(--fg-soft);
-  font: 600 0.75rem/1.2 var(--font);
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  font-variant-numeric: tabular-nums;
-}
-
-/* Lime control style inside the song deck */
+/* Lime control style inside the song screens */
 .song-screen .nudge {
   border: 1.5px solid var(--lime-edge);
   background: var(--lime-fill);
@@ -167,46 +158,10 @@
   font-variant-numeric: tabular-nums;
 }
 
-.yt-ab button {
-  min-height: 48px;
-  padding: 0 4px;
-  border: 1.5px solid var(--lime-edge);
-  border-radius: var(--radius);
-  background: var(--lime-fill);
-  color: var(--lime);
-  font: 700 0.875rem/1 var(--font);
-  text-shadow: var(--glow-lime-soft);
-  box-shadow: var(--glow-lime-control);
-  cursor: pointer;
-}
-
-.yt-ab button {
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.yt-ab button:active {
-  border-color: var(--lime);
-  background: var(--lime);
-  color: #000;
-  text-shadow: none;
-  box-shadow: var(--glow-lime-box);
-}
-
-.yt-ab {
-  display: grid;
-  grid-template-columns: 1fr 1fr auto;
-  align-items: center;
-  gap: 6px;
-  margin-bottom: 6px;
-}
-
 .song-screen .segmented.speed-rates {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 6px;
-  margin-bottom: 10px;
 }
 
 .song-screen .segmented.speed-rates span {
@@ -241,7 +196,7 @@
   box-shadow: var(--glow-lime-box);
 }
 
-.song-screen .deck .check span {
+.song-dock .check span {
   padding: 0 10px;
   border: 1.5px solid var(--lime-edge);
   border-radius: var(--radius);
@@ -255,14 +210,14 @@
   white-space: nowrap;
 }
 
-.song-screen .deck .check span::before {
+.song-dock .check span::before {
   width: 12px;
   height: 12px;
   border: 1.5px solid currentColor;
   border-radius: 2px;
 }
 
-.song-screen .deck .check input:checked + span {
+.song-dock .check input:checked + span {
   border-color: var(--lime);
   background: var(--lime);
   color: #000;
@@ -270,50 +225,18 @@
   box-shadow: var(--glow-lime-box);
 }
 
-.song-screen .deck .check input:checked + span::before {
+.song-dock .check input:checked + span::before {
   background: #000;
   border-color: #000;
 }
 
-.song-screen .deck .check input:disabled + span {
+.song-dock .check input:disabled + span {
   border-color: var(--line);
   background: var(--bg);
   color: var(--fg-dim);
   text-shadow: none;
   box-shadow: none;
   cursor: default;
-}
-
-.loop-row {
-  display: grid;
-  grid-template-columns: auto 1fr 1fr;
-  align-items: end;
-  gap: 8px;
-  margin-bottom: 10px;
-}
-
-.loop-field,
-.song-screen .deck .num {
-  display: grid;
-  gap: 4px;
-  color: var(--fg-soft);
-  font: 500 0.6875rem/1 var(--font);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.loop-field input,
-.song-screen .deck .num input {
-  width: 100%;
-  min-height: 48px;
-  padding: 0 10px;
-  border: 1.5px solid var(--lime-edge);
-  border-radius: var(--radius);
-  background: var(--lime-fill);
-  color: var(--lime);
-  font: 700 1.0625rem/1 var(--font);
-  font-variant-numeric: tabular-nums;
-  box-shadow: var(--glow-lime-control);
 }
 
 .song-screen .deck .text-button {
@@ -339,28 +262,77 @@
   box-shadow: var(--glow-lime-box);
 }
 
-.deck-options {
-  padding: 8px 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: end;
-  gap: 8px 12px;
-  border-top: 1px solid var(--line);
-}
-
 .deck-hint {
-  margin: 0 0 8px;
+  margin: 0;
   color: var(--fg-soft);
   font: 500 0.8125rem/1.45 var(--font);
 }
 
-.yt-bpm-field {
-  width: 128px;
+/* One row: Play, Loop, speed, options. */
+.song-dock {
+  padding-top: 6px;
 }
 
-.trainer-controls {
-  border-top: 1px solid var(--line);
-  padding-top: 8px;
+.song-dock-row {
+  display: grid;
+  grid-template-columns: minmax(96px, 1fr) auto auto 52px;
+  gap: 8px;
+}
+
+.song-dock .dock-play,
+.song-dock .check span,
+.song-dock-button {
+  min-height: 52px;
+}
+
+.song-dock-button {
+  min-width: 72px;
+  padding: 0 10px;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 800 1rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--glow-lime-soft);
+  box-shadow: var(--glow-lime-control);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.song-dock-button:active {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+}
+
+.song-dock-options {
+  min-width: 0;
+  padding: 0;
+}
+
+.song-dock-options svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.song-options-sound {
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+}
+
+.song-options-links {
+  grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+}
+
+.song-options-links .text-button {
+  justify-self: stretch;
 }
 
 /* Track list in the Tracks sheet */
@@ -394,16 +366,47 @@
   gap: 16px;
 }
 
-@media (orientation: landscape) and (min-width: 640px) {
+/* Wide: the score still runs the full width, with the timeline and controls on one line under it. */
+@media (min-width: 640px) {
   .hud-screen.song-screen {
+    grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: auto minmax(0, 1fr) auto;
-    grid-template-areas: 'head deck' 'stage deck' 'stage dock';
+    grid-template-areas: 'head head' 'stage stage' 'deck dock';
   }
 
-  .yt-video-box {
-    width: 100%;
-    height: auto;
-    max-height: 100%;
+  .song-screen .deck {
+    margin-left: var(--gutter);
+    padding: 6px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .song-dock {
+    align-content: start;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+}
+
+/* A phone on its side is for reading: the mode bar and status line give their rows to the score. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .shell:has(.song-screen:not(.pdf-screen)) {
+    grid-template-rows: minmax(0, 1fr) auto;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+
+  .shell:has(.song-screen:not(.pdf-screen)) > :is(.mode-bar, .status-slot) {
+    display: none;
+  }
+
+  .song-screen:not(.pdf-screen) .song-head {
+    min-height: 52px;
+    padding-top: 8px;
+    padding-bottom: 0;
+  }
+
+  .song-screen:not(.pdf-screen) {
+    padding-bottom: calc(8px + env(safe-area-inset-bottom));
   }
 }
 

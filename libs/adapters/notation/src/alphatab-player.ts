@@ -4,6 +4,7 @@ import {
   NotationError,
   type NotationOptions,
   type NotationPlayer,
+  type ScoreLayout,
   type TrackInfo,
 } from './notation-player';
 import { barRangeToTicks, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
@@ -133,6 +134,11 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
       centerOnBeat(startBeat, false);
     },
   };
+  // A new size or width moves every row, so find the current one again.
+  const offRendered = api.postRenderFinished.on(() => {
+    lastSystemY = -1;
+    api.scrollToCursor();
+  });
   const offPlayingAttr = api.playerStateChanged.on((e) => {
     el.toggleAttribute('data-at-playing', e.state === alphaTab.synth.PlayerState.Playing);
   });
@@ -379,7 +385,17 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
       });
     },
 
+    setLayout({ barsPerRow, scale = 1 }: ScoreLayout): void {
+      const { display } = api.settings;
+      if (display.barsPerRow === barsPerRow && display.scale === scale) return;
+      display.barsPerRow = barsPerRow;
+      display.scale = scale;
+      api.updateSettings();
+      if (api.score) api.render();
+    },
+
     destroy(): void {
+      offRendered();
       offPlayingAttr();
       darkQuery?.removeEventListener('change', rethemeScore);
       themeObserver.disconnect();

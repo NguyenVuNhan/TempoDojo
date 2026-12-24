@@ -33,6 +33,8 @@ export interface NotationPlayer {
   onLoopPass(cb: () => void): () => void;
   /** Fires when the user selects or clears a playback range directly on the score. */
   onRangeChange?(cb: (range: { startBar: number; endBar: number } | null) => void): () => void;
+  /** Redraws at a new size and keeps the current bar in view; the same layout is ignored. */
+  setLayout?(layout: ScoreLayout): void;
   destroy(): void;
 }
 
@@ -43,10 +45,13 @@ export class NotationError extends Error {
   }
 }
 
-export interface NotationOptions {
-  /** Bars per row of the score. */
+export interface ScoreLayout {
+  /** Bars per row of the score; -1 fits as many as the width allows. */
   barsPerRow: number;
   /** Engraving scale; larger so the score reads from the drum throne (default 1). */
   scale?: number;
+}
+
+export interface NotationOptions extends ScoreLayout {
   scrollElement?: HTMLElement;
 }

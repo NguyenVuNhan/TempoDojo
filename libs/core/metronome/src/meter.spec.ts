@@ -86,6 +86,7 @@ describe('DEFAULT_SETTINGS', () => {
       subdivision: 1,
       accents: ['accent', 'normal', 'normal', 'normal'],
       subdivisionLevel: 'ghost',
+      between: null,
       countInBars: 0,
       automator: { speedUp: null, gap: null },
       soundId: 'woodblock',

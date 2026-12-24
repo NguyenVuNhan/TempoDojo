@@ -330,8 +330,7 @@ button.signature .signature-sub {
 
 .dock-tap,
 .dock-play,
-.dock-mute,
-.dock-check span {
+.dock-mute {
   min-height: 54px;
   padding: 0 10px;
   border: 1.5px solid var(--amber);
@@ -443,25 +442,13 @@ button.signature .signature-sub {
   text-shadow: none;
 }
 
-.dock :disabled,
-.dock-check input:disabled + span {
+.dock :disabled {
   border-color: var(--line);
   background: var(--bg);
   color: var(--fg-dim);
   text-shadow: none;
   box-shadow: none;
   cursor: default;
-}
-
-.dock-check span {
-  width: 100%;
-  justify-content: center;
-  border-radius: var(--radius);
-  font-size: 0.8125rem;
-}
-
-.dock-check {
-  width: 100%;
 }
 
 /* Status in the top bar */
@@ -541,13 +528,43 @@ button.signature .signature-sub {
 
   .dock-tap,
   .dock-play,
-  .dock-mute,
-  .dock-check span {
+  .dock-mute {
     min-height: 48px;
   }
 
   .deck-section {
     padding: 8px 0;
+  }
+}
+
+/* Short screens: one dock row gives its other row to the notation. */
+@media (max-height: 760px) and (max-width: 899px) {
+  .hud-screen:is(.ex-screen, .click-screen) .dock {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .hud-screen:is(.ex-screen, .click-screen) .dock > .sound-banner {
+    grid-column: 1 / -1;
+  }
+
+  .hud-screen:is(.ex-screen, .click-screen) .dock-split {
+    display: contents;
+  }
+
+  .hud-screen:is(.ex-screen, .click-screen) .dock-play {
+    order: -1;
+  }
+
+  .hud-screen:is(.ex-screen, .click-screen) .dock-tap,
+  .hud-screen:is(.ex-screen, .click-screen) .dock-play,
+  .hud-screen:is(.ex-screen, .click-screen) .dock-mute {
+    padding: 0 4px;
+    font-size: 0.75rem;
+    letter-spacing: 0.02em;
+  }
+
+  .hud-screen:is(.ex-screen, .click-screen) .dock-mute svg {
+    display: none;
   }
 }
 

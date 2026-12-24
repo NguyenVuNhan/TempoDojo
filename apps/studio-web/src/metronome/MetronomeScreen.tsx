@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { WebAudioMetronome } from '@tempodojo/audio-web';
-import { isBarMuted, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
+import { cycleNote, DEFAULT_SETTINGS, isBarMuted, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
 import { createDexiePresetRepository } from '@tempodojo/storage';
 import { BeatFrame } from '../hud/BeatFrame';
 import { Dock, MuteButton } from '../hud/Dock';
@@ -9,6 +9,8 @@ import { StatusLine } from '../hud/StatusLine';
 import { useClickMute } from '../hud/useClickMute';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
+import { noteName } from './click-notation';
+import { ClickStaff } from './ClickStaff';
 import { PresetsSheet } from './PresetsSheet';
 import { SettingsSheet } from './SettingsSheet';
 import { TrainerSheet } from './TrainerSheet';
@@ -16,15 +18,6 @@ import { SoundBanner } from '../platform/SoundBanner';
 import { useSoundState } from '../platform/useSoundState';
 import { useMetronome, type MetronomeDeps, type MetronomeOptions } from './useMetronome';
 import { usePracticeTimer } from './usePracticeTimer';
-
-const SUBDIVISION_NAMES: Record<number, string> = {
-  1: 'quarters',
-  2: 'eighths',
-  3: 'triplets',
-  4: 'sixteenths',
-  5: 'quintuplets',
-  6: 'sextuplets',
-};
 
 const DRAG_PX_PER_BPM = 8;
 
@@ -97,12 +90,14 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
   };
   const onWheel = (e: React.WheelEvent) => m.nudge(e.deltaY < 0 ? 1 : -1);
 
-  const where = !playing || !position ? 'Ready' : position.countIn ? 'Count-in' : `Bar ${position.bar + 1}${isBarMuted(settings.automator.gap, position.bar) ? ' silent' : ''}`;
+  const live = playing && position && !position.countIn ? position : null;
+  const silent = live !== null && isBarMuted(settings.automator.gap, live.bar);
+  const where = !playing || !position ? 'Ready' : position.countIn ? 'Count-in' : `Bar ${position.bar + 1}${silent ? ' silent' : ''}`;
   const timeLabel = timer.remainingSec !== null ? 'Time left' : 'Time played';
   const time = timer.remainingSec !== null ? `${clock(timer.remainingSec)} left` : clock(timer.elapsedSec);
 
   return (
-    <main className="hud-screen" data-playing={playing}>
+    <main className="hud-screen click-screen" data-playing={playing}>
       <BeatFrame beat={playing && position ? String(position.bar) : null} />
       <StatusLine soundId={settings.soundId} />
 
@@ -135,7 +130,7 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
               <span className="signature-meter">
                 {settings.meter.beatsPerBar}/{settings.meter.denominator}
               </span>
-              <span className="signature-sub">{SUBDIVISION_NAMES[settings.subdivision]}</span>
+              <span className="signature-sub">{noteName(settings.meter.beatUnit, settings.subdivision)}</span>
             </button>
           </div>
         </div>
@@ -143,12 +138,16 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
         <Nudges onNudge={m.nudge} label={tempoNudgeLabel} />
       </section>
 
+      <ClickStaff
+        settings={settings}
+        livePulse={live?.pulse ?? null}
+        silent={silent}
+        onCycle={(beat, sub) => m.setSettings((s) => cycleNote(s, beat, sub))}
+      />
+
       <section className="deck" aria-label="Session">
         {!sound.blocked && tip}
         <div className="deck-section">
-          <span className="deck-label" aria-hidden="true">
-            Session
-          </span>
           <p className="counters" aria-live="off">
             <span>{where}</span>
             <span>
@@ -194,13 +193,14 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
         repo={resolved.repo}
         current={settings}
         onLoad={(preset) => {
-          m.setSettings(preset.settings);
+          const loaded = normalizeSettings({ ...DEFAULT_SETTINGS, ...preset.settings });
+          m.setSettings(loaded);
           setPresetName(preset.name);
-          setLoadedAs(JSON.stringify(normalizeSettings({ ...settings, ...preset.settings })));
+          setLoadedAs(JSON.stringify(loaded));
           setSheet(null);
         }}
         onClose={() => setSheet(null)}
       />
-</main>
+    </main>
   );
 }
