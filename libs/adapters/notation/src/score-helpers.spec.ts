@@ -1,4 +1,4 @@
-import { barRangeToTicks, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
+import { barRangeToTicks, giveDrumsNoteHeads, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
 
 const track = (isPercussion: boolean) => ({ staves: [{ isPercussion }] });
 const bar = (start: number, section: { text: string } | null = null) => ({ start, section, calculateDuration: () => 3840 });
@@ -11,6 +11,14 @@ describe('score helpers', () => {
   it('pickDrumTrack falls back to the first track', () => {
     expect(pickDrumTrack([track(false), track(false)])).toBe(0);
     expect(pickDrumTrack([])).toBe(0);
+  });
+
+  it('giveDrumsNoteHeads fills in heads the file left out and keeps the others', () => {
+    const none = { noteHeadDefault: -1, noteHeadHalf: -1, noteHeadWhole: -1 };
+    const cross = { noteHeadDefault: 0xe0a9, noteHeadHalf: 0xe0a9, noteHeadWhole: 0xe0a9 };
+    const drums = { percussionArticulations: [none, { ...cross }] };
+    giveDrumsNoteHeads([drums, { percussionArticulations: [] }]);
+    expect(drums.percussionArticulations).toEqual([{ noteHeadDefault: 0xe0a4, noteHeadHalf: 0xe0a3, noteHeadWhole: 0xe0a2 }, cross]);
   });
 
   it('barRangeToTicks covers whole bars, 1-based and inclusive', () => {

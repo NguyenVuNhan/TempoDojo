@@ -7,7 +7,7 @@ import {
   type ScoreLayout,
   type TrackInfo,
 } from './notation-player';
-import { barRangeToTicks, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
+import { barRangeToTicks, giveDrumsNoteHeads, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
 
 const STYLE_ELEMENT_ID = 'tempodojo-alphatab-styles';
 
@@ -109,8 +109,10 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   const api = new alphaTab.AlphaTabApi(el, settings);
   const scrollContainer = opts.scrollElement ?? el;
   let lastSystemY = -1;
-  const centerOnBeat = (beatBounds: alphaTab.rendering.BeatBounds, force: boolean) => {
-    const barBounds = beatBounds.barBounds.masterBarBounds.visualBounds;
+  const centerOnBeat = (beatBounds: alphaTab.rendering.BeatBounds, force: boolean) =>
+    centerOnBar(beatBounds.barBounds.masterBarBounds, force);
+  const centerOnBar = (bar: alphaTab.rendering.MasterBarBounds, force: boolean) => {
+    const barBounds = bar.visualBounds;
     if (!force && barBounds.y === lastSystemY) {
       return;
     }
@@ -122,6 +124,11 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
       targetY,
       force ? 0 : api.settings.player.scrollSpeed,
     );
+  };
+  /** The cursor reaches a new position a moment later, so go by the bar rather than by the cursor. */
+  const showBar = (bar: number) => {
+    const bounds = api.boundsLookup?.findMasterBarByIndex(bar - 1);
+    if (bounds) centerOnBar(bounds, true);
   };
   api.customScrollHandler = {
     [Symbol.dispose]() {
@@ -141,6 +148,8 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   });
   const offPlayingAttr = api.playerStateChanged.on((e) => {
     el.toggleAttribute('data-at-playing', e.state === alphaTab.synth.PlayerState.Playing);
+    // Stopping goes back to the start, and the count-in plays before the cursor moves.
+    if (e.stopped) showBar(activeRange?.startBar ?? 1);
   });
 
   // Re-ink the score when the OS scheme or the page theme changes while it is open.
@@ -154,7 +163,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   const themeObserver = new MutationObserver(rethemeScore);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  let activeRange: { startTick: number; endTick: number; startBarDuration: number } | null = null;
+  let activeRange: { startBar: number; startTick: number; endTick: number; startBarDuration: number } | null = null;
   let suppressRangeEvent = false;
 
   return {
@@ -175,6 +184,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
           settled = true;
           cleanup();
           const info = scoreInfoFrom(score);
+          giveDrumsNoteHeads(score.tracks);
           for (const track of score.tracks) {
             for (const staff of track.staves) {
               staff.showTablature = false;
@@ -270,6 +280,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         pbRange.endTick = ticks.endTick;
 
         activeRange = {
+          startBar: clampedStart,
           startTick: ticks.startTick,
           endTick: ticks.endTick,
           startBarDuration,
@@ -277,7 +288,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         api.playbackRange = pbRange;
         api.isLooping = true;
         api.tickPosition = ticks.startTick;
-        api.scrollToCursor();
+        showBar(clampedStart);
       } finally {
         suppressRangeEvent = false;
       }
@@ -367,6 +378,8 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
           cb(null);
           return;
         }
+        // Our own range, echoed back late.
+        if (activeRange && pb.startTick === activeRange.startTick && pb.endTick === activeRange.endTick) return;
         const firstBar = findBarAtTick(masterBars, pb.startTick);
         const lastBar = findBarAtTick(masterBars, Math.max(pb.startTick, pb.endTick - 1));
         if (firstBar === null || lastBar === null) {
@@ -376,6 +389,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         const endBar = Math.max(firstBar, lastBar);
         const startBarDuration = masterBars[startBar - 1].calculateDuration();
         activeRange = {
+          startBar,
           startTick: pb.startTick,
           endTick: pb.endTick,
           startBarDuration,
