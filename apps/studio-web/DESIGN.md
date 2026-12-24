@@ -116,18 +116,17 @@ Depth is light, not shadow: `--glow-*` tokens on text, live notes and controls. 
 
 - **Beat frame** (signature): a dim lime frame is always on; a bright one over it flashes on beat 1 by opacity only.
 - **Status line**: battery (only where the browser reports it) and click sound. It is read, never pressed. When the device pauses the sound, a banner in the dock says so.
-- **Accent editor**: in the Meter and sound sheet, one box per beat with three ticks (accent 3, normal 2, ghost 1, mute 0). It is the only place to set accents; the Click staff shows them.
 - **Loop track**: glowing lime inside `[A — B]`, olive outside, 48 px to grab. Guitar Pro draws the drum part's notes per quarter-bar; YouTube gives no audio, so it gets a plain ruler; there a tap on A or B puts it at the current time, and B completes the loop.
 - **Sections**: one row each; tapping it loops it, Edit unfolds name, linked exercise and delete. While a saved section loops, the song deck shows its best and the clean-pass button.
 - **Staff**: amber notes over dim lines with large sticking letters below. A wedge plus a capital marks an accent. The live beat is brighter over a tinted column. The bar breaks between beats into whichever number of lines draws the notes largest; it never scrolls sideways. A silent beat shows a rest.
-- **Click staff**: the bar as it sounds, on one line because the click has one voice. Values follow the beat unit, tuplets are numbered, a silent beat is a rest, ghost beats get brackets and ghost clicks between beats a smaller head. The beat being played is lit; a bar the gap trainer silences is dimmed. Read, never pressed.
+- **Click staff**: the bar as it sounds, on one line because the click has one voice. Values follow the beat unit, tuplets are numbered, a muted note is a rest, and every ghost is a smaller head in brackets. The beat being played is lit; a bar the gap trainer silences is dimmed. Tapping a note steps it through accent, normal, ghost and mute; this is where loudness is set. When notes are narrower than 32 px, tapping a beat opens it large with its notes to tap, and the choice never changes while a beat is open (`click-layout.ts`). The open beat is marked along its bottom edge, the live beat along its top.
 - **Sheet, segmented, stepper, check, number field**: `libs/ui/kit`. A sheet that would lose typed input closes with Cancel, others with Done. While one is open it holds the keyboard. Deleting asks first.
 
 ## Do's and Don'ts
 
 ### Do:
 
-- Keep every target at 48 px or more.
+- Keep every target at 48 px or more. One exception: notes on the Click staff may be 32 px wide, because the whole height of the line belongs to them and a wrong tap is undone by tapping on. Beats in the bar above an open beat may shrink to 24 px.
 - Turn lights on with no transition.
 - Give every live number tabular figures.
 

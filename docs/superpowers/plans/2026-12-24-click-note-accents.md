@@ -231,7 +231,7 @@ export function layoutOpenBeat(shape: Omit<BarShape, 'beats'>, box: Box): ClickG
 Rules:
 - `layoutBar` is today's geometry from `ClickStaff.tsx`, moved here, with the accent band always 14.
 - `clickMode` compares `Math.round(notePx)` with `MIN_NOTE_PX` (4/4 eighths at 360×640 come out at 31.9). It returns `'notes'` for an unmeasured box (0×0), so nothing flashes before the first measurement.
-- `splitOpen`: side by side when width ≥ 600 and height < 180, two halves with a 16 px gap. Otherwise stacked with an 8 px gap: the beat gets `max(88, 60 % of the height)` and the bar gets the rest.
+- `splitOpen`: side by side when width ≥ 600 and height < 180, two halves with a 16 px gap. Otherwise stacked with an 8 px gap: the beat gets `max(88, 55 % of the height)` and the bar gets the rest.
 - `layoutOpenBeat`: margin 4, beat padding 5; `scale = min(1.9, box.height / height)`; `notePx = min(80, (box.width − 18 × scale) / notes)`; `slot = notePx / scale`.
 
 - [ ] **Step 1: Write the failing tests**
@@ -411,4 +411,4 @@ it('lights the open beat in both places', () => { /* livePulse 2 with Beat 3 ope
 - [ ] **Step 4: Update `DESIGN.md`.** Click staff: tapped, the A and B rule, brackets on every ghost, no longer "Read, never pressed". Remove Accent editor. By the 48 px rule, note the exception: "notes on the Click staff, 32 px wide and the height of the line".
 - [ ] **Step 5: Full checks.** Tests for core-metronome, core-ladder, storage and studio-web, plus types and lint. Expected: PASS.
 - [ ] **Step 6:** Commit `docs(studio-web): tapping notes on Click`
-- [ ] **Step 7 (user):** on the phone on its stand, sticks in one hand, move an accent through a paradiddle. If taps hit the neighbour, raise `MIN_NOTE_PX`; from 35 up, 4/4 sixteenths move to B at 412×800 (they are 33.5 px there).
+- [ ] **Step 7 (user):** on the phone on its stand, sticks in one hand, move an accent through a paradiddle. If taps hit the neighbour, raise `MIN_NOTE_PX`; from 34 up, 4/4 sixteenths move to B at 412×800 (they are 33 px there).
