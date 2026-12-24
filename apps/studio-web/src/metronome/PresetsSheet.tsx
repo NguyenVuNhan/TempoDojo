@@ -1,12 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { MetronomeSettings, Preset, PresetRepository } from '@tempodojo/core-metronome';
 import { Sheet } from '@tempodojo/ui-kit';
+import { noteName } from './click-notation';
 
 export interface PresetsSheetProps {
   open: boolean;
   repo: PresetRepository;
   current: MetronomeSettings;
   onLoad: (preset: Preset) => void;
+  /** The setup on the screen is now this preset. */
+  onSaved?: (preset: Preset) => void;
+  /** The preset the screen was loaded from, when it has been changed since. */
+  edited?: { id: string; name: string } | null;
   onClose: () => void;
   now?: () => number;
   makeId?: () => string;
@@ -18,6 +23,8 @@ export function PresetsSheet({
   repo,
   current,
   onLoad,
+  onSaved,
+  edited,
   onClose,
   now = Date.now,
   makeId = () => crypto.randomUUID(),
@@ -46,22 +53,37 @@ export function PresetsSheet({
 
   const trimmedName = name.trim();
 
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setError(null), [open]);
+
+  const store = async (id: string, presetName: string) => {
+    const preset: Preset = { id, name: presetName, settings: current, updatedAt: now() };
+    try {
+      await repo.save(preset);
+      await reload();
+    } catch {
+      setError("Couldn't save the preset. Your setup is still on the Click screen.");
+      return false;
+    }
+    setError(null);
+    onSaved?.(preset);
+    return true;
+  };
+
   const handleSave = async () => {
     if (!trimmedName) return;
-    await repo.save({
-      id: makeId(),
-      name: trimmedName,
-      settings: current,
-      updatedAt: now(),
-    });
-    setName('');
-    await reload();
+    if (await store(makeId(), trimmedName)) setName('');
   };
 
   const handleDelete = async (preset: Preset) => {
     if (!confirm(`Delete the preset ${preset.name}?`)) return;
-    await repo.remove(preset.id);
-    await reload();
+    try {
+      await repo.remove(preset.id);
+      await reload();
+      setError(null);
+    } catch {
+      setError(`Couldn't delete ${preset.name}. Try again.`);
+    }
   };
 
   return (
@@ -83,6 +105,16 @@ export function PresetsSheet({
         >
           Save preset
         </button>
+        {edited && (
+          <button type="button" className="text-button" onClick={() => void store(edited.id, edited.name)}>
+            Update {edited.name}
+          </button>
+        )}
+        {error && (
+          <p role="alert" className="field-note">
+            {error}
+          </p>
+        )}
       </section>
 
       <section className="field">
@@ -92,11 +124,13 @@ export function PresetsSheet({
         ) : (
           <ul className="row-list">
             {presets.map((preset) => {
-              const { bpm, meter } = preset.settings;
+              const { bpm, meter, subdivision, between } = preset.settings;
+              const notes = `${noteName(meter.beatUnit, subdivision)}${between ? ', own accents' : ''}`;
               return (
                 <li key={preset.id}>
                   <span className="row-title">{preset.name}</span>
                   <span className="row-meta">{`${Math.round(bpm)} BPM · ${meter.beatsPerBar}/${meter.denominator}`}</span>
+                  <span className="row-meta">{notes}</span>
                   <button
                     type="button"
                     className="text-button"

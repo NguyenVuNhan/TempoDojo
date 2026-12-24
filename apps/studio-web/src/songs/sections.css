@@ -237,8 +237,8 @@
   flex: none;
 }
 
-.section-clean .text-button:disabled,
-.song-screen .deck .section-clean .text-button:disabled {
+.section-clean .text-button[aria-disabled='true'],
+.song-screen .deck .section-clean .text-button[aria-disabled='true'] {
   border-color: var(--line);
   background: none;
   color: var(--fg-dim);

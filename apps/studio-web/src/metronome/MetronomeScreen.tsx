@@ -1,8 +1,7 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { WebAudioMetronome } from '@tempodojo/audio-web';
-import { cycleNote, DEFAULT_SETTINGS, isBarMuted, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
+import { cycleNote, DEFAULT_SETTINGS, isBarMuted, MAX_BPM, MIN_BPM, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
 import { createDexiePresetRepository } from '@tempodojo/storage';
-import { BeatFrame } from '../hud/BeatFrame';
 import { Dock, MuteButton } from '../hud/Dock';
 import { Nudges, tempoNudgeLabel } from '../hud/Nudges';
 import { StatusLine } from '../hud/StatusLine';
@@ -43,12 +42,13 @@ const clock = (totalSec: number) => {
   return `${String(mm).padStart(2, '0')}:${String(ss).padStart(2, '0')}`;
 };
 
-function trainerSummary(s: MetronomeSettings): string {
+function trainerSummary(s: MetronomeSettings, countdownSec: number | null): string {
   const parts: string[] = [];
   const up = s.automator.speedUp;
   if (up) parts.push(`speed-up ${up.startBpm} → ${up.targetBpm}`);
   const gap = s.automator.gap;
   if (gap) parts.push(`gap ${gap.barsOn} on / ${gap.barsOff} off`);
+  if (countdownSec !== null) parts.push(`timer ${Math.round(countdownSec / 60)} min`);
   return parts.length ? parts.join(' · ') : 'off';
 }
 
@@ -60,22 +60,43 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
   const { settings, position, playing } = m;
   const sound = useSoundState(resolved.engine, playing);
   const [sheet, setSheet] = useState<SheetName | null>(null);
-  const [presetName, setPresetName] = useState<string | null>(null);
-  /** The loaded preset as the metronome holds it, to tell when it has been changed since. */
-  const [loadedAs, setLoadedAs] = useState('');
+  /** The loaded preset, and its settings as the metronome holds them, to tell when they have been changed since. */
+  const [preset, setPreset] = useState<{ id: string; name: string; as: string } | null>(null);
+  const edited = preset !== null && JSON.stringify(settings) !== preset.as;
   const [countdownSec, setCountdownSec] = useState<number | null>(null);
   const timer = usePracticeTimer({ playing, countdownSec, onCountdownEnd: m.stop });
   useWakeLock(playing);
   const [taps, setTaps] = useState(0);
+  const { speedUp } = settings.automator;
+  // The speed-up trainer sets the tempo from its own start; a pad would only change a number nobody hears.
+  const nudge = (delta: number) => {
+    if (!speedUp) m.nudge(delta);
+  };
   const tap = () => {
+    if (speedUp) return;
     m.tap();
     setTaps((n) => n + 1);
   };
-  useKeyboardTransport({ toggle: m.toggle, nudge: m.nudge, tap });
-  const shownBpm = Math.round(playing && position && !position.countIn ? position.bpm : settings.bpm);
+  useKeyboardTransport({ toggle: m.toggle, nudge, tap });
+  const shownBpm = Math.round(playing && position ? position.bpm : (speedUp?.startBpm ?? settings.bpm));
+
+  /** The notes between beats as they were in each subdivision, so trying another one doesn't lose them. */
+  const patterns = useRef(new Map<number, Pick<MetronomeSettings, 'between' | 'subdivisionLevel'>>());
+  const changeSettings = (patch: Partial<MetronomeSettings>) => {
+    const { subdivision, between, subdivisionLevel, accents } = settings;
+    if (patch.subdivision === undefined || patch.subdivision === subdivision) {
+      m.setSettings(patch);
+      return;
+    }
+    patterns.current.set(subdivision, { between, subdivisionLevel });
+    const kept = patterns.current.get(patch.subdivision);
+    const fits = kept?.between?.length === accents.length * (patch.subdivision - 1);
+    m.setSettings(kept && fits ? { ...patch, ...kept } : patch);
+  };
 
   const drag = useRef<{ y: number; bpm: number; id: number } | null>(null);
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (speedUp) return;
     drag.current = { y: e.clientY, bpm: Math.round(settings.bpm), id: e.pointerId };
     e.currentTarget.setPointerCapture?.(e.pointerId);
   };
@@ -88,17 +109,22 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
   const endDrag = () => {
     drag.current = null;
   };
-  const onWheel = (e: React.WheelEvent) => m.nudge(e.deltaY < 0 ? 1 : -1);
+  const onWheel = (e: React.WheelEvent) => nudge(e.deltaY < 0 ? 1 : -1);
+  const onSliderKey = (e: React.KeyboardEvent) => {
+    const step = { ArrowRight: 1, ArrowLeft: -1, Home: MIN_BPM - MAX_BPM, End: MAX_BPM - MIN_BPM }[e.key];
+    if (step === undefined) return;
+    e.preventDefault();
+    nudge(step);
+  };
 
   const live = playing && position && !position.countIn ? position : null;
+  const counting = playing && position?.countIn ? position.pulse : null;
   const silent = live !== null && isBarMuted(settings.automator.gap, live.bar);
-  const where = !playing || !position ? 'Ready' : position.countIn ? 'Count-in' : `Bar ${position.bar + 1}${silent ? ' silent' : ''}`;
-  const timeLabel = timer.remainingSec !== null ? 'Time left' : 'Time played';
+  const where = !playing || !position ? 'Ready' : position.countIn ? `Count-in ${position.pulse + 1}` : `Bar ${position.bar + 1}${silent ? ' silent' : ''}`;
   const time = timer.remainingSec !== null ? `${clock(timer.remainingSec)} left` : clock(timer.elapsedSec);
 
   return (
     <main className="hud-screen click-screen" data-playing={playing}>
-      <BeatFrame beat={playing && position ? String(position.bar) : null} />
       <StatusLine soundId={settings.soundId} />
 
       <section className="hero" aria-label="Tempo">
@@ -111,6 +137,9 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
             aria-valuemin={20}
             aria-valuemax={400}
             aria-valuenow={shownBpm}
+            aria-valuetext={`${shownBpm} BPM${speedUp ? ', set by the trainer' : ''}`}
+            aria-disabled={speedUp !== null}
+            onKeyDown={onSliderKey}
             tabIndex={0}
             onPointerDown={onPointerDown}
             onPointerMove={onPointerMove}
@@ -135,12 +164,12 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
           </div>
         </div>
         <div className="hero-divider" aria-hidden="true" />
-        <Nudges onNudge={m.nudge} label={tempoNudgeLabel} />
+        <Nudges onNudge={nudge} label={tempoNudgeLabel} disabled={speedUp !== null} />
       </section>
 
       <ClickStaff
         settings={settings}
-        livePulse={live?.pulse ?? null}
+        livePulse={live?.pulse ?? counting}
         silent={silent}
         onCycle={(beat, sub) => m.setSettings((s) => cycleNote(s, beat, sub))}
       />
@@ -151,19 +180,19 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
           <p className="counters" aria-live="off">
             <span>{where}</span>
             <span>
-              <span className="visually-hidden">{timeLabel} </span>
+              {timer.remainingSec === null && <span className="visually-hidden">Time played </span>}
               {time}
             </span>
           </p>
         </div>
         <header className="deck-row">
-          <span className="deck-row-text">{presetName ? `${presetName}${JSON.stringify(settings) === loadedAs ? '' : ' (edited)'}` : 'No preset loaded'}</span>
+          <span className="deck-row-text">{preset ? `${preset.name}${edited ? ' (edited)' : ''}` : 'No preset loaded'}</span>
           <button type="button" className="text-button deck-preset-btn" onClick={() => setSheet('presets')}>
             Presets
           </button>
         </header>
         <button type="button" className="deck-row deck-row-button" onClick={() => setSheet('trainer')}>
-          Trainer: {trainerSummary(settings)}
+          Trainer: {trainerSummary(settings, countdownSec)}
         </button>
       </section>
 
@@ -172,11 +201,12 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
         onToggle={m.toggle}
         onTap={tap}
         taps={taps}
+        tapDisabled={speedUp !== null}
         secondary={<MuteButton muted={click.muted} onToggle={click.toggleMute} />}
         notice={<SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />}
       />
 
-      <SettingsSheet open={sheet === 'settings'} settings={settings} onChange={m.setSettings} onClose={() => setSheet(null)} />
+      <SettingsSheet open={sheet === 'settings'} settings={settings} onChange={changeSettings} onClose={() => setSheet(null)} />
       <TrainerSheet
         open={sheet === 'trainer'}
         settings={settings}
@@ -192,11 +222,13 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
         open={sheet === 'presets'}
         repo={resolved.repo}
         current={settings}
-        onLoad={(preset) => {
-          const loaded = normalizeSettings({ ...DEFAULT_SETTINGS, ...preset.settings });
+        edited={edited ? preset : null}
+        onSaved={(saved) => setPreset({ id: saved.id, name: saved.name, as: JSON.stringify(settings) })}
+        onLoad={(chosen) => {
+          const loaded = normalizeSettings({ ...DEFAULT_SETTINGS, ...chosen.settings });
           m.setSettings(loaded);
-          setPresetName(preset.name);
-          setLoadedAs(JSON.stringify(loaded));
+          patterns.current.clear();
+          setPreset({ id: chosen.id, name: chosen.name, as: JSON.stringify(loaded) });
           setSheet(null);
         }}
         onClose={() => setSheet(null)}

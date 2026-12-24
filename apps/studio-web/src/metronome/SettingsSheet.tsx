@@ -1,7 +1,10 @@
+import { useEffect, useState } from 'react';
 import { VOICES } from '@tempodojo/audio-web';
 import {
   clickPreset2and4,
+  DEFAULT_SETTINGS,
   defaultBeatUnit,
+  pulsesPerBar,
   type Meter,
   type MetronomeSettings,
   type Subdivision,
@@ -41,6 +44,16 @@ export interface SettingsSheetProps {
 /** Modal sheet for configuring meter, subdivision, click sound and count-in. */
 export function SettingsSheet({ open, settings, onChange, onClose }: SettingsSheetProps) {
   const { beatsPerBar, denominator, beatUnit } = settings.meter;
+
+  /** What a button that sets many notes at once replaced, until the sheet closes or the bar changes. */
+  const [before, setBefore] = useState<Partial<MetronomeSettings> | null>(null);
+  const bar = `${pulsesPerBar(settings.meter)} ${settings.subdivision}`;
+  useEffect(() => setBefore(null), [open, bar]);
+  const setMany = (patch: Partial<MetronomeSettings>) => {
+    const { accents, between, subdivisionLevel } = settings;
+    setBefore({ accents, between, subdivisionLevel });
+    onChange(patch);
+  };
 
   const updateMeter = (meter: Meter) => onChange(withMeter(settings, meter));
 
@@ -119,14 +132,37 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
 
       <section className="field">
         <h3 className="field-label">Accents</h3>
-        <p className="field-note">Tap the notes on the Click screen to set how loud each one is.</p>
-        <button
-          type="button"
-          className="text-button"
-          onClick={() => onChange({ accents: clickPreset2and4(settings.meter) })}
-        >
-          Click on 2 and 4
-        </button>
+        <p className="field-note">Tap the notes on the Click screen to set how loud each one is. In a dense bar, tap a beat first.</p>
+        <div className="accent-actions">
+          <button type="button" className="text-button" onClick={() => setMany({ accents: clickPreset2and4(settings.meter) })}>
+            Click on 2 and 4
+          </button>
+          <button
+            type="button"
+            className="text-button"
+            onClick={() =>
+              setMany({
+                accents: settings.accents.map((_, i) => (i === 0 ? 'accent' : 'normal')),
+                between: null,
+                subdivisionLevel: DEFAULT_SETTINGS.subdivisionLevel,
+              })
+            }
+          >
+            Plain bar
+          </button>
+          {before && (
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                onChange(before);
+                setBefore(null);
+              }}
+            >
+              Undo
+            </button>
+          )}
+        </div>
       </section>
 
       <section className="field">
@@ -157,12 +193,13 @@ export function SettingsSheet({ open, settings, onChange, onClose }: SettingsShe
                 name="subdivisionLevel"
                 value={level.value}
                 checked={!settings.between && settings.subdivisionLevel === level.value}
-                onChange={() => onChange({ subdivisionLevel: level.value, between: null })}
+                onChange={() => setMany({ subdivisionLevel: level.value, between: null })}
               />
               <span>{level.label}</span>
             </label>
           ))}
         </div>
+        {settings.between && <p className="field-note">You have set the notes one by one. Choosing a level sets them all.</p>}
       </section>
 
       <section className="field">

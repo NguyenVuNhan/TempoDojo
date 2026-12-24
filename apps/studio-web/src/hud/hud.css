@@ -12,30 +12,6 @@
   overflow: hidden;
 }
 
-/* Peripheral beat frame: painted once, then only its opacity changes. */
-.beat-frame {
-  position: fixed;
-  inset: var(--frame-inset);
-  z-index: 8;
-  border: 3px solid var(--lime);
-  border-radius: var(--frame-radius);
-  box-shadow: var(--glow-lime-flash);
-  pointer-events: none;
-  opacity: 0;
-  will-change: opacity;
-  animation: beat-frame 320ms ease-out;
-}
-
-@keyframes beat-frame {
-  0%,
-  25% {
-    opacity: 1;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-
 /* Hero */
 .hero {
   grid-area: hero;
@@ -121,7 +97,7 @@
 
 .hero-unit {
   color: var(--amber);
-  font: 800 clamp(1.25rem, 6.2vw, 1.875rem) / 1 var(--font);
+  font: 800 min(clamp(1.25rem, 6.2vw, 1.875rem), 8vw) / 1 var(--font);
   letter-spacing: 0.04em;
   text-shadow: var(--glow-amber-soft);
 }
@@ -146,13 +122,13 @@ button.signature {
 
 .signature-meter {
   color: var(--amber);
-  font: 800 clamp(1.375rem, 6.8vw, 2rem) / 1 var(--font);
+  font: 800 min(clamp(1.375rem, 6.8vw, 2rem), 9vw) / 1 var(--font);
   text-shadow: var(--glow-amber-soft);
 }
 
 .signature-sub {
   color: var(--amber-dim);
-  font: 600 0.6875rem / 1 var(--font);
+  font: 600 min(0.75rem, 4.5vw) / 1 var(--font);
   text-transform: uppercase;
   letter-spacing: 0.08em;
 }
@@ -193,7 +169,7 @@ button.signature .signature-sub {
   cursor: pointer;
 }
 
-.nudge:active {
+.nudge:active:not(:disabled) {
   border-color: var(--amber);
   background: var(--amber);
   color: #000;
@@ -239,7 +215,7 @@ button.signature .signature-sub {
 
 .deck-label {
   color: var(--fg-soft);
-  font: 500 0.6875rem / 1.2 var(--font);
+  font: 500 0.75rem / 1.2 var(--font);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }
@@ -282,6 +258,7 @@ button.signature .signature-sub {
 }
 
 .deck-preset-btn {
+  flex: none;
   min-width: 48px;
   min-height: 48px;
   padding: 0 12px;
@@ -416,7 +393,7 @@ button.signature .signature-sub {
 .dock-mute {
   gap: 6px;
   padding: 0 8px;
-  font-size: clamp(0.6875rem, 3.1vw, 0.8125rem);
+  font-size: clamp(0.75rem, 3.1vw, 0.8125rem);
   letter-spacing: 0.04em;
 }
 
@@ -442,7 +419,9 @@ button.signature .signature-sub {
   text-shadow: none;
 }
 
-.dock :disabled {
+.dock :disabled,
+.dock-tap:disabled,
+.dock-mute:disabled {
   border-color: var(--line);
   background: var(--bg);
   color: var(--fg-dim);
@@ -461,7 +440,7 @@ button.signature .signature-sub {
   letter-spacing: 0.02em;
   text-transform: uppercase;
   text-shadow: var(--glow-lime);
-  white-space: nowrap;
+  text-align: center;
 }
 
 .status-item {
@@ -537,6 +516,24 @@ button.signature .signature-sub {
   }
 }
 
+/* The transport is hit with a stick in the hand. */
+.dock-play {
+  min-height: 64px;
+}
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .dock-play {
+    min-height: 56px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .dock-play {
+    min-height: 72px;
+    font-size: 1.25rem;
+  }
+}
+
 /* Short screens: one dock row gives its other row to the notation. */
 @media (max-height: 760px) and (max-width: 899px) {
   .hud-screen:is(.ex-screen, .click-screen) .dock {
@@ -566,11 +563,15 @@ button.signature .signature-sub {
   .hud-screen:is(.ex-screen, .click-screen) .dock-mute svg {
     display: none;
   }
+
+  /* No room for the crossed speaker, so the word says it. */
+  .hud-screen:is(.ex-screen, .click-screen) .dock-mute .when-roomy {
+    display: none;
+  }
 }
 
-/* Reduced motion: the frame and flash hold steady, then leave without a fade. */
+/* Reduced motion: the flash holds steady, then leaves without a fade. */
 @media (prefers-reduced-motion: reduce) {
-  .beat-frame,
   .dock-tap-flash {
     animation-timing-function: step-end;
     animation-duration: 160ms;

@@ -22,6 +22,7 @@
 /* Long names ("dotted sixteenths") take two lines instead of room from the tempo. */
 .click-screen .signature-sub {
   max-width: 12ch;
+  letter-spacing: 0;
   line-height: 1.4;
   text-align: left;
 }
@@ -31,6 +32,21 @@
   margin: 0;
   color: var(--fg-soft);
   font: 500 0.875rem/1.45 var(--font);
+}
+
+.accent-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+/* A ghost lights with its beat, still smaller and in brackets. */
+.click-staff .staff-slot-live .staff-note-normal[data-ghost] {
+  fill: var(--amber);
+}
+
+.click-staff .staff-slot-live text[data-paren] {
+  fill: var(--amber);
 }
 
 /* Up to 96 notes: glow only on the beat that is sounding. */

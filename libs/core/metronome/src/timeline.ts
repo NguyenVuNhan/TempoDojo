@@ -82,9 +82,8 @@ export class ClickTimeline {
   }
 
   private computeBarBpm(bar: number, settings: MetronomeSettings): number {
-    return bar < 0
-      ? settings.bpm
-      : barTempo(settings.bpm, settings.automator.speedUp, bar);
+    // The count-in is at the tempo of the bar it leads into.
+    return barTempo(settings.bpm, settings.automator.speedUp, Math.max(0, bar));
   }
 
   private nextPulseTime(): number {

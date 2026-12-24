@@ -28,7 +28,7 @@
 .loop-wave {
   position: absolute;
   inset: 0;
-  color: #586e00;
+  color: var(--lime-dark);
   background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat;
 }
 
@@ -62,9 +62,13 @@
   top: 50%;
   width: 1px;
   height: 12px;
-  background: #7ea300;
+  background: var(--lime-edge);
   opacity: 0.75;
   transform: translateY(-50%);
+}
+
+.loop-playhead:focus-visible {
+  outline-offset: -2px;
 }
 
 .loop-playhead {

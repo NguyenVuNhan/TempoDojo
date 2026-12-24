@@ -108,7 +108,7 @@ export function RankTestSheet({
   };
 
   const readout =
-    !position || position.countIn ? 'Count-in' : `Bar ${position.bar + 1} of ${RANK_TEST_BARS}`;
+    !position ? 'Count-in' : position.countIn ? `Count-in ${position.pulse + 1}` : `Bar ${position.bar + 1} of ${RANK_TEST_BARS}`;
 
   // The test is played from the notation, so while it runs the sheet steps aside for one strip.
   if (open && step === 'running') {

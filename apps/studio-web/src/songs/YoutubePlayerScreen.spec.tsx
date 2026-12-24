@@ -422,3 +422,78 @@ describe('YoutubePlayerScreen keys', () => {
     expect(screen.getByTestId('song-percent').textContent).toBe('50 %');
   });
 });
+
+describe('YoutubePlayerScreen: loop and trainer', () => {
+  const loop = { kind: 'time', startSec: 20, endSec: 80 } as const;
+  const trainer = { startPercent: 60, targetPercent: 100, stepPercent: 5, everyPasses: 1 };
+  const loopBox = () => screen.getByRole('checkbox', { name: 'Loop' });
+
+  it('brings back the loop of the last visit; switched on from outside, it goes to A', async () => {
+    const { video, library } = await setup({ loop });
+    expect(screen.getByText('A 0:20 · B 1:20')).toBeTruthy();
+    expect(loopBox()).toHaveProperty('checked', false);
+    video.t = 100;
+    fireEvent.click(loopBox());
+    expect(video.seek).toHaveBeenLastCalledWith(20);
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop end B' }), { key: 'ArrowRight' });
+    expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ loop: { ...loop, endSec: 80.5 } }));
+  });
+
+  it('switched on from inside, the loop leaves the video where it is', async () => {
+    const { video } = await setup({ loop });
+    video.t = 30;
+    fireEvent.click(loopBox());
+    expect(video.seek).not.toHaveBeenCalled();
+  });
+
+  it('Clear loop forgets it', async () => {
+    const { library } = await setup({ loop });
+    openSheet('Song options');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear loop' }));
+    expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ loop: null }));
+    expect(loopBox()).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('button', { name: 'Clear loop' })).toBeNull();
+  });
+
+  it('the trainer only names speeds the video has', async () => {
+    await setup({ loop, trainer });
+    openSheet('Speed');
+    expect(screen.getByText('50 → 75 → 100 %, every pass.')).toBeTruthy();
+    expect(screen.queryByRole('spinbutton', { name: 'Step %' })).toBeNull();
+    fireEvent.click(loopBox());
+    expect(screen.getByTestId('song-percent').textContent).toBe('50 %');
+  });
+
+  it('the speed keys are off while the trainer sets the speed', async () => {
+    const { library } = await setup({ loop, trainer });
+    fireEvent.click(loopBox());
+    vi.mocked(library.update).mockClear();
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+    expect(library.update).not.toHaveBeenCalled();
+  });
+
+  it('shows the count before the next pass', async () => {
+    const { video, engine } = await setup({ loop: { kind: 'time', startSec: 20, endSec: 23 }, bpm: 120 });
+    openSheet('Song options');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Count-in' }));
+    fireEvent.click(loopBox());
+    act(() => video.emitPlaying(true));
+    await looks();
+    await playTo(video, 23);
+    await looks();
+    act(() => engine.emit({ bar: 0, pulse: 2, sub: 0 }));
+    expect(document.querySelector('.stage-count')?.textContent).toBe('3');
+    act(() => engine.emit({ bar: 1, pulse: 0, sub: 0 }));
+    expect(document.querySelector('.stage-count')).toBeNull();
+  });
+
+  it('the keyboard reaches the position, and Ctrl moves the whole loop', async () => {
+    const { video } = await setup({ loop });
+    video.t = 40;
+    await looks();
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Position' }), { key: 'ArrowRight' });
+    expect(video.seek).toHaveBeenLastCalledWith(45);
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop start A' }), { key: 'ArrowRight', ctrlKey: true, shiftKey: true });
+    expect(screen.getByText('A 0:22 · B 1:22')).toBeTruthy();
+  });
+});

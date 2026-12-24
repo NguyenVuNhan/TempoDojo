@@ -6,6 +6,19 @@ const four = (patch: Partial<MetronomeSettings> = {}) =>
   normalizeSettings({ ...DEFAULT_SETTINGS, subdivision: 2, ...patch }); // 4 notes between beats, ghost
 const mixed: AccentLevel[] = ['accent', 'ghost', 'normal', 'mute'];
 
+it('puts broken stored levels right', () => {
+  const s = four({ accents: ['accent', 'loud', undefined, 'mute'], subdivisionLevel: 'accent', automator: undefined } as never);
+  expect(s.accents).toEqual(['accent', 'normal', 'normal', 'mute']);
+  expect(s.subdivisionLevel).toBe('ghost');
+  expect(s.automator).toEqual({ speedUp: null, gap: null });
+});
+
+it('counts in at the tempo of the first bar', () => {
+  const speedUp = { startBpm: 60, targetBpm: 120, stepBpm: 5, everyBars: 4, pyramid: false };
+  const events = new ClickTimeline(normalizeSettings({ ...DEFAULT_SETTINGS, bpm: 120, countInBars: 1, automator: { speedUp, gap: null } }), 0).take(5);
+  expect(events.map((e) => [e.time, e.bpm, e.countIn])).toEqual([[0, 60, true], [1, 60, true], [2, 60, true], [3, 60, true], [4, 60, false]]);
+});
+
 describe('normalizeSettings: between', () => {
   it('keeps a mixed pattern', () => expect(four({ between: mixed }).between).toEqual(mixed));
   it.each([

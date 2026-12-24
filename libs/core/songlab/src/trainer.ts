@@ -29,6 +29,16 @@ export function snapYoutubeRate(percent: number): number {
   return best;
 }
 
+/** The trainer as YouTube can play it: it only knows steps of 25 %. */
+export function youtubeTrainer(t: LoopTrainer): LoopTrainer {
+  return {
+    ...t,
+    startPercent: snapYoutubeRate(t.startPercent) * 100,
+    targetPercent: snapYoutubeRate(t.targetPercent) * 100,
+    stepPercent: 25,
+  };
+}
+
 /** Computes the target tempo percent for a 0-based loop trainer pass. */
 export function trainerPercent(t: LoopTrainer, pass: number): number {
   return barTempo(

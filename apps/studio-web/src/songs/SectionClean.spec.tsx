@@ -77,17 +77,17 @@ describe('SectionClean', () => {
     const { rerender } = render(
       <SectionClean sections={[intro, fill]} range={intro.range} percent={85} onChange={vi.fn()} />,
     );
-    expect((screen.getByRole('button', { name: 'Clean at 85 %' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Clean at 85 %' }).getAttribute('aria-disabled')).toBe('true');
 
     rerender(
       <SectionClean sections={[intro, fill]} range={intro.range} percent={90} onChange={vi.fn()} />,
     );
-    expect((screen.getByRole('button', { name: 'Clean at 90 %' }) as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('button', { name: 'Clean at 90 %' }).getAttribute('aria-disabled')).toBe('true');
 
     rerender(
       <SectionClean sections={[intro, fill]} range={intro.range} percent={95} onChange={vi.fn()} />,
     );
-    expect((screen.getByRole('button', { name: 'Clean at 95 %' }) as HTMLButtonElement).disabled).toBe(false);
+    expect(screen.getByRole('button', { name: 'Clean at 95 %' }).getAttribute('aria-disabled')).toBe('false');
   });
 
   it('matches a time range within 0.05 s', () => {

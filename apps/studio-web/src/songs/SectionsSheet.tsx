@@ -17,6 +17,8 @@ export interface SectionsSheetProps {
   open: boolean;
   song: Song;
   currentRange: LoopRange | null;
+  /** The range is playing round, not only set. */
+  looping?: boolean;
   exercises: Exercise[];
   onChange: (sections: Section[]) => void;
   onLoop: (s: Section) => void;
@@ -128,6 +130,7 @@ export function SectionsSheet({
   open,
   song,
   currentRange,
+  looping = true,
   exercises,
   onChange,
   onLoop,
@@ -209,7 +212,7 @@ export function SectionsSheet({
               ? exercises.find((ex) => ex.id === section.exerciseId) ?? null
               : null;
             const matches =
-              currentRange !== null && sameRange(section.range, currentRange);
+              looping && currentRange !== null && sameRange(section.range, currentRange);
             const editing = editingId === section.id;
 
             return (

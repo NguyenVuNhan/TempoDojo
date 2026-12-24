@@ -11,7 +11,6 @@ import { VOICES } from '@tempodojo/audio-web';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM, type MetronomeSettings } from '@tempodojo/core-metronome';
 import { Sheet } from '@tempodojo/ui-kit';
 import { useMetronome, type MetronomeDeps, type MetronomeOptions } from '../metronome/useMetronome';
-import { BeatFrame } from '../hud/BeatFrame';
 import { Dock, MuteButton } from '../hud/Dock';
 import { Nudges, tempoNudgeLabel } from '../hud/Nudges';
 import { StatusLine } from '../hud/StatusLine';
@@ -222,7 +221,6 @@ export function ExerciseScreen({
 
   return (
     <main className="hud-screen ex-screen" data-playing={playing}>
-      <BeatFrame beat={playing && position ? String(position.bar) : null} />
       <StatusLine soundId={settings.soundId} />
 
       <header className="ex-head">

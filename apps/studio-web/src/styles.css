@@ -32,12 +32,14 @@
   --amber-edge: #b37b00;
   --amber-dim: #c48d00;
   --lime: #c8ff00;
+  --lime-edge: #7ea300;
+  --lime-dark: #586e00;
+  --lime-fill: #1b2400;
   /* Selection and focus: amber, except inside song screens (see .song-screen). */
   --accent: var(--amber);
   --font: 'HUD Mono', ui-monospace, 'Roboto Mono', Menlo, monospace;
   --radius: 8px;
   --gutter: clamp(18px, 4.8vw, 32px);
-  --frame-inset: 6px;
   --frame-radius: 18px;
   --glow-amber: 0 0 12px rgba(255, 176, 0, 0.72), 0 0 28px rgba(255, 176, 0, 0.34);
   --glow-amber-soft: 0 0 8px rgba(255, 176, 0, 0.48);
@@ -45,8 +47,6 @@
   --glow-amber-box: 0 0 14px rgba(255, 176, 0, 0.65), 0 0 28px rgba(255, 176, 0, 0.28);
   --glow-control: 0 0 6px rgba(255, 176, 0, 0.16), inset 0 0 6px rgba(255, 176, 0, 0.1);
   --glow-lime: 0 0 8px rgba(200, 255, 0, 0.55);
-  --glow-lime-frame: 0 0 10px rgba(200, 255, 0, 0.42), inset 0 0 8px rgba(200, 255, 0, 0.18);
-  --glow-lime-flash: 0 0 18px rgba(200, 255, 0, 0.92), 0 0 36px rgba(200, 255, 0, 0.45), inset 0 0 16px rgba(200, 255, 0, 0.45);
   color-scheme: dark;
 }
 

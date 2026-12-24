@@ -52,8 +52,10 @@ export function SectionClean({
       <button
         type="button"
         className="text-button"
-        disabled={disabled}
+        // Not `disabled`: it goes off under the finger that pressed it, and would drop the keyboard focus.
+        aria-disabled={disabled}
         onClick={() =>
+          !disabled &&
           onChange(
             sections.map((s) =>
               s === match ? recordSectionClean(s, percent) : s,

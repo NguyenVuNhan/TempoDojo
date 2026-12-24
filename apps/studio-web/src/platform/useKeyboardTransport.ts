@@ -23,9 +23,20 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT';
 }
 
+/** The focused control was reached with the keyboard, so Space is meant for it. After a click or a tap it is not. */
+let byKeyboard = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('pointerdown', () => (byKeyboard = false), true);
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') byKeyboard = true;
+  }, true);
+}
+
+const isButton = (target: EventTarget | null) => target instanceof HTMLElement && target.closest('button, a[href], summary') !== null;
+
 /**
  * Binds global keyboard shortcuts for transport play/pause (Space), tap tempo (T) and tempo nudging,
- * ignoring key repeats and events originating from editable elements.
+ * ignoring key repeats and events originating from editable elements. Space presses a button reached by keyboard.
  */
 export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void {
   const handlersRef = useRef(handlers);
@@ -39,6 +50,7 @@ export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void 
       return;
     }
 
+    let spent = false;
     const onKeyDown = (e: KeyboardEvent) => {
       // An open sheet has the keyboard: nothing may start or change tempo behind it.
       if (e.repeat || isEditableTarget(e.target) || document.querySelector('[aria-modal="true"]')) {
@@ -47,6 +59,12 @@ export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void 
 
       switch (e.key) {
         case ' ':
+          if (byKeyboard && isButton(e.target)) return;
+          e.preventDefault();
+          spent = true;
+          handlersRef.current.toggle();
+          break;
+        // Bluetooth pedals send these, so they work from anywhere.
         case 'PageDown':
         case 'PageUp':
           e.preventDefault();
@@ -77,9 +95,18 @@ export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void 
       }
     };
 
+    // Browsers press a focused button when Space comes up; not if it has already started or stopped the music.
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (e.key !== ' ' || !spent) return;
+      spent = false;
+      e.preventDefault();
+    };
+
     window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
     };
   }, []);
 }

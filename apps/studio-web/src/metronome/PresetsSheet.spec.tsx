@@ -74,4 +74,13 @@ describe('PresetsSheet', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Load Swing' })).toBeNull());
     expect(repo.presets).toHaveLength(0);
   });
+
+  it('says so when a preset cannot be saved, and keeps the name', async () => {
+    const { repo } = await setup();
+    repo.save = vi.fn().mockRejectedValue(new Error('full'));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Preset name' }), { target: { value: 'Shuffle' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save preset' }));
+    expect((await screen.findByRole('alert')).textContent).toContain("Couldn't save the preset.");
+    expect(screen.getByRole('textbox', { name: 'Preset name' })).toHaveProperty('value', 'Shuffle');
+  });
 });

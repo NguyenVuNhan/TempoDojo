@@ -84,7 +84,7 @@ describe('SettingsSheet', () => {
 
   it('points to the staff for accents instead of repeating them', () => {
     setup();
-    expect(screen.getByText('Tap the notes on the Click screen to set how loud each one is.')).toBeTruthy();
+    expect(screen.getByText(/^Tap the notes on the Click screen to set how loud each one is\./)).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Beat \d/ })).toBeNull();
   });
 
