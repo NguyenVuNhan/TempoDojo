@@ -20,6 +20,11 @@ describe('ClickStaff', () => {
     expect(c.querySelectorAll('[data-note]')).toHaveLength(3);
   });
 
+  it('draws ghosts and rests between beats as it does on them', () => {
+    expect(view({ subdivision: 2 }).querySelectorAll('[data-paren]')).toHaveLength(8);
+    expect(view({ subdivision: 2, subdivisionLevel: 'mute' }).querySelectorAll('[data-rest]')).toHaveLength(4);
+  });
+
   it('lights only the beat being played', () => {
     const lit = view({}, 2).querySelectorAll('[data-beat]');
     expect([...lit].map((b) => b.classList.contains('staff-slot-live'))).toEqual([false, false, true, false]);

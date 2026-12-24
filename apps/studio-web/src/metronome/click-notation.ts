@@ -1,4 +1,4 @@
-import type { AccentLevel, BeatUnit, MetronomeSettings, Subdivision } from '@tempodojo/core-metronome';
+import { noteLevel, type AccentLevel, type BeatUnit, type MetronomeSettings, type Subdivision } from '@tempodojo/core-metronome';
 
 /** Written value of one note: beams (or flags) on its stem, an open head for a half note, a dot. */
 export interface NoteValue {
@@ -43,25 +43,21 @@ export function noteValue(unit: BeatUnit, sub: Subdivision): NoteValue {
   });
 }
 
-/** With the clicks between beats off, each beat is one undivided note. */
-export const soundingSubdivision = (s: Pick<MetronomeSettings, 'subdivision' | 'subdivisionLevel'>): Subdivision =>
-  s.subdivisionLevel === 'mute' ? 1 : s.subdivision;
-
 /** The bar as it sounds. */
-export function clickBar(s: Pick<MetronomeSettings, 'meter' | 'subdivision' | 'subdivisionLevel' | 'accents'>): ClickBeat[] {
-  const between = s.subdivisionLevel;
-  const sub = soundingSubdivision(s);
-  const value = noteValue(s.meter.beatUnit, sub);
-  return s.accents.map((level) => ({
+export function clickBar(
+  s: Pick<MetronomeSettings, 'meter' | 'subdivision' | 'subdivisionLevel' | 'between' | 'accents'>,
+): ClickBeat[] {
+  const value = noteValue(s.meter.beatUnit, s.subdivision);
+  return s.accents.map((_, beat) => ({
     value,
-    notes: [level, ...Array.from({ length: sub - 1 }, (): AccentLevel => between)],
+    notes: Array.from({ length: s.subdivision }, (__, sub) => noteLevel(s, beat, sub)),
   }));
 }
 
 const DIVISION = ['', '', ', in twos', ', in threes', ', in fours', ', in fives', ', in sixes'];
 
 export function describeClickBar(bar: ClickBeat[]): string {
-  const levels = bar.map((b) => (b.notes[0] === 'mute' ? 'rest' : b.notes[0])).join(', ');
+  const levels = bar.map((b) => b.notes.map((level) => (level === 'mute' ? 'rest' : level)).join(' ')).join(', ');
   return `Bar of ${bar.length}${DIVISION[bar[0]?.notes.length ?? 1]}: ${levels}`;
 }
 

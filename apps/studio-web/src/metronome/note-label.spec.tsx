@@ -18,7 +18,7 @@ describe('note name under the meter', () => {
     expect(screen.queryByRole('radio', { name: 'Quarters' })).toBeNull();
   });
 
-  it('names the plain beat when the clicks between beats are off', async () => {
-    expect(await label({ subdivision: 5, subdivisionLevel: 'mute' }, /4\/4\s*quarters$/)).toBeTruthy();
+  it('names the chosen subdivision when those clicks are off', async () => {
+    expect(await label({ subdivision: 5, subdivisionLevel: 'mute' }, /4\/4\s*quintuplets$/)).toBeTruthy();
   });
 });

@@ -48,11 +48,16 @@ describe('clickBar', () => {
       ['mute', 'ghost', 'ghost'],
       ['ghost', 'ghost', 'ghost'],
     ]);
-    expect(describeClickBar(bar)).toBe('Bar of 4, in threes: accent, normal, rest, ghost');
+    expect(describeClickBar(bar)).toBe('Bar of 4, in threes: accent ghost ghost, normal ghost ghost, rest ghost ghost, ghost ghost ghost');
   });
 
-  it('writes plain beats when the clicks between them are off', () => {
+  it('keeps muted notes in the bar so they can be brought back', () => {
     const bar = clickBar({ ...DEFAULT_SETTINGS, subdivision: 5, subdivisionLevel: 'mute' });
-    expect(bar[0]).toEqual({ value: noteValue('quarter', 1), notes: ['accent'] });
+    expect(bar[0]).toEqual({ value: noteValue('quarter', 5), notes: ['accent', 'mute', 'mute', 'mute', 'mute'] });
+  });
+
+  it('describes every note', () => {
+    const bar = clickBar({ ...DEFAULT_SETTINGS, subdivision: 2, between: ['accent', 'ghost', 'normal', 'mute'] });
+    expect(describeClickBar(bar)).toBe('Bar of 4, in twos: accent accent, normal ghost, normal normal, normal rest');
   });
 });

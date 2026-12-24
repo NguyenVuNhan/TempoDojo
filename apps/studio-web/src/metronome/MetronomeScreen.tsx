@@ -9,7 +9,7 @@ import { StatusLine } from '../hud/StatusLine';
 import { useClickMute } from '../hud/useClickMute';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
-import { noteName, soundingSubdivision } from './click-notation';
+import { noteName } from './click-notation';
 import { ClickStaff } from './ClickStaff';
 import { PresetsSheet } from './PresetsSheet';
 import { SettingsSheet } from './SettingsSheet';
@@ -130,7 +130,7 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
               <span className="signature-meter">
                 {settings.meter.beatsPerBar}/{settings.meter.denominator}
               </span>
-              <span className="signature-sub">{noteName(settings.meter.beatUnit, soundingSubdivision(settings))}</span>
+              <span className="signature-sub">{noteName(settings.meter.beatUnit, settings.subdivision)}</span>
             </button>
           </div>
         </div>

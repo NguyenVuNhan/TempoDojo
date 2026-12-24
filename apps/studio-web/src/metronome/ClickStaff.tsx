@@ -40,10 +40,10 @@ export function ClickStaff({
     return () => observer.disconnect();
   }, []);
 
-  const { meter, subdivision, subdivisionLevel, accents } = settings;
+  const { meter, subdivision, subdivisionLevel, between, accents } = settings;
   const bar = useMemo(
-    () => clickBar({ meter, subdivision, subdivisionLevel, accents }),
-    [meter, subdivision, subdivisionLevel, accents],
+    () => clickBar({ meter, subdivision, subdivisionLevel, between, accents }),
+    [meter, subdivision, subdivisionLevel, between, accents],
   );
 
   const { value, notes } = bar[0];
@@ -157,7 +157,7 @@ const Beat = memo(function Beat({
                   d={`M ${cx(i) + STEM_X} ${y} q 1 6 6 9 q 4 4 1 9 q 0 -6 -7 -9 Z`}
                 />
               ))}
-            <Head level={level} open={value.open} small={i > 0} x={cx(i)} y={noteY} />
+            <Head level={level} open={value.open} x={cx(i)} y={noteY} />
             {value.dotted && <circle className="click-dot" cx={cx(i) + 11.5} cy={noteY - 4} r={1.9} />}
           </g>
         ),
@@ -166,10 +166,10 @@ const Beat = memo(function Beat({
   );
 });
 
-function Head({ level, open, small, x, y }: { level: AccentLevel; open: boolean; small: boolean; x: number; y: number }) {
+function Head({ level, open, x, y }: { level: AccentLevel; open: boolean; x: number; y: number }) {
   const ghost = level === 'ghost';
-  // A quiet click between beats is a smaller head; brackets on every one would bury the beats.
-  const shrink = ghost && small ? 0.76 : 1;
+  const shrink = ghost ? 0.8 : 1;
+  const cx = x + STEM_X * (1 - shrink);
   return (
     <>
       <ellipse
@@ -177,18 +177,18 @@ function Head({ level, open, small, x, y }: { level: AccentLevel; open: boolean;
         data-note
         data-ghost={ghost || undefined}
         data-open={open || undefined}
-        cx={x + STEM_X * (1 - shrink)}
+        cx={cx}
         cy={y}
         rx={7.2 * shrink}
         ry={5.2 * shrink}
-        transform={`rotate(-20 ${x} ${y})`}
+        transform={`rotate(-20 ${cx} ${y})`}
       />
-      {ghost && !small && (
+      {ghost && (
         <>
-          <text data-paren x={x - 11} y={y + 5}>
+          <text data-paren x={cx - 9.5} y={y + 5} style={{ fontSize: 13 }}>
             (
           </text>
-          <text data-paren x={x + 12} y={y + 5}>
+          <text data-paren x={cx + 10} y={y + 5} style={{ fontSize: 13 }}>
             )
           </text>
         </>
