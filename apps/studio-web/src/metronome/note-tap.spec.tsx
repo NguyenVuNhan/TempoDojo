@@ -88,13 +88,27 @@ describe('MetronomeScreen: tap a note', () => {
     expect(screen.queryByText(/\(edited\)/)).toBeNull();
   });
 
-  it('is one tab stop: arrows move, Space is left to Play', async () => {
+  it('is one tab stop: arrows move, and Space then presses the note', async () => {
     await setup({ subdivision: 2 });
     const first = note('Beat 1, note 1: accent');
     first.focus();
     fireEvent.keyDown(first, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(note('Beat 1, note 2: ghost'));
     expect(staffButtons().filter((b) => b.tabIndex === 0)).toHaveLength(1);
-    expect(fireEvent.keyUp(first, { key: ' ' })).toBe(false);
+    // The browser presses the button itself, as long as neither key event is prevented.
+    const second = document.activeElement!;
+    expect(fireEvent.keyDown(second, { key: ' ' })).toBe(true);
+    expect(fireEvent.keyUp(second, { key: ' ' })).toBe(true);
+    expect(note('Play')).toBeTruthy();
+  });
+
+  it('leaves Space to Play after a tap', async () => {
+    const { engine } = await setup({ subdivision: 2 });
+    fireEvent.pointerDown(note('Beat 2, note 1: normal'));
+    await act(async () => {
+      expect(fireEvent.keyDown(note('Beat 2, note 1: normal'), { key: ' ' })).toBe(false);
+    });
+    expect(engine.start).toHaveBeenCalledTimes(1);
+    expect(fireEvent.keyUp(note('Beat 2, note 1: normal'), { key: ' ' })).toBe(false);
   });
 });

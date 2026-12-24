@@ -70,7 +70,7 @@ spacing:
 
 **North Star: "Stage HUD"**
 
-A phosphor display on a stand in a dim room, read from the drum throne with sticks in hand. Amber digits and controls glow on true black inside a lime frame. The visual target is a mockup the user chose; Gemini designed and built the screens from it.
+A phosphor display on a stand in a dim room, read from the drum throne with sticks in hand. Amber digits and controls glow on true black. The visual target is a mockup the user chose; Gemini designed and built the screens from it.
 
 Tokens live in `src/styles.css`. The playing screens share `src/hud/`.
 
@@ -78,7 +78,7 @@ Tokens live in `src/styles.css`. The playing screens share `src/hud/`.
 
 - **Black** (`--bg`): every ground. No grey panels; hairlines (`--line`) divide.
 - **Amber** (`--amber`): tempo, notes, live state, control labels. **Amber fill / edge / dim**: the ground, border and resting text of every control.
-- **Lime** (`--lime`): the frame, the status line, song tracks, loop brackets and song controls.
+- **Lime** (`--lime`): the status line, song tracks, loop brackets and song controls.
 - **Grey** (`--fg-soft`): small labels and prose only.
 - `--accent` resolves to amber, or to lime inside `.song-screen` and `.songs`. Use it for selection and focus.
 
@@ -86,12 +86,12 @@ Tokens live in `src/styles.css`. The playing screens share `src/hud/`.
 
 - **The Two Phosphors Rule.** Amber is the metronome, lime is the song and the status. Nothing else is coloured.
 - **The Solid Means On Rule.** Resting controls are outlined on a dark tint; anything on, selected or sounding is solid with black text.
-- **The One Job Rule.** In one view a fact is shown once and a value has one control. A second control stays only when it does what the first cannot: a bracket for the hand and a number for the exact bar, a tap for a tempo you hear and a pad for one you know. When something else owns a value, its control is disabled.
+- **The One Job Rule.** In one view a fact is shown once and a value has one control. A second control stays only when it does what the first cannot: a bracket for the hand and a number for the exact bar, a tap for a tempo you hear and a pad for one you know. When something else owns a value, its control is disabled: the speed-up trainer owns the Click tempo, the loop trainer the song speed.
 - **The Second Signal Rule.** State never rests on colour alone: accents are counted ticks, Stop changes shape and word, mute gets a cross.
 
 ## Typography
 
-One face: Martian Mono, variable, self-hosted, locked to its 75 % width in `@font-face` because the `font:` shorthand resets `font-stretch`. Tabular figures are set on `body`. Labels, headings and controls are spaced capitals; paragraphs stay sentence case at 14 px or more.
+One face: Martian Mono, variable, self-hosted, locked to its 75 % width in `@font-face` because the `font:` shorthand resets `font-stretch`. Tabular figures are set on `body`. Labels, headings and controls are spaced capitals; paragraphs stay sentence case at 14 px or more. No label is under 12 px.
 
 ## Layout
 
@@ -100,7 +100,7 @@ One face: Martian Mono, variable, self-hosted, locked to its 75 % width in `@fon
 - **Click**: tempo, the bar as notation, session, dock. The bar takes the room that is left; sideways it runs the full width on top.
 - **Drill**: the notation is the screen. Title, tempo between its pads, two options and the dock are strips around it; everything read before playing (targets, tip, log, rank test, counts, click sound) is in the Targets & tip sheet. Short phones get a one-row dock; a landscape iPad runs the staff full width over the tempo and controls.
 - **Song**: the score or video is the screen. Under it, only the loop track and one row: Play, Loop, speed, options. Speed pads, tap tempo and the loop trainer are in the Speed sheet; exact bars, count-in, click, tracks and sections in Song options. From 640 px the track and the row share one line. A phone on its side hides the mode bar and status line.
-- **Score size**: a floor, never a fit (`score-layout.ts`). A small screen shows fewer bars and rows, not smaller notes, and the current row stays centred when the phone turns.
+- **Score size**: a floor, never a fit (`score-layout.ts`). A small screen shows fewer bars and rows, not smaller notes, and a tablet, which stands further away, gets larger notes. The row being played sits at the top, so the room goes to what comes next.
 - **PDF**: the page is the screen. Upright, Previous and Next are a bar under it; sideways they stand on either side of it. Wide screens show two pages and turn two at a time. A phone on its side fits the page's width and scrolls.
 - Landscape from 640 px: hero left, deck over dock right.
 
@@ -110,13 +110,13 @@ Depth is light, not shadow: `--glow-*` tokens on text, live notes and controls. 
 
 ## Shapes
 
-8 px corners on controls, 18 px on the frame.
+8 px corners on controls, 18 px on sheets. No border around the screen: on a phone it takes room and flashes at the edge of the eye.
 
 ## Components
 
-- **Beat frame** (signature): a dim lime frame is always on; a bright one over it flashes on beat 1 by opacity only.
+- **Count-in**: the beat number, as large as the score or video allows. Click lights the beat on its staff and counts in the status text.
 - **Status line**: battery (only where the browser reports it) and click sound. It is read, never pressed. When the device pauses the sound, a banner in the dock says so.
-- **Loop track**: glowing lime inside `[A — B]`, olive outside, 48 px to grab. Guitar Pro draws the drum part's notes per quarter-bar; YouTube gives no audio, so it gets a plain ruler; there a tap on A or B puts it at the current time, and B completes the loop. A tap elsewhere jumps, a drag scrubs, and a press held still inside the loop lights it up to be moved whole. A dragged bracket keeps its distance from the finger.
+- **Loop track**: glowing lime inside `[A — B]`, olive outside, 48 px to grab. Arrow keys move a bracket, with Ctrl the whole loop, and the playhead takes them too. The loop is kept with the song. On the score it is tinted lime, and a tap on the score moves the playhead without dropping it. Guitar Pro draws the drum part's notes per quarter-bar; YouTube gives no audio, so it gets a plain ruler; there a tap on A or B puts it at the current time, and B completes the loop. A tap elsewhere jumps, a drag scrubs, and a press held still inside the loop lights it up to be moved whole. A dragged bracket keeps its distance from the finger.
 - **Sections**: one row each; tapping it loops it, Edit unfolds name, linked exercise and delete. While a saved section loops, the song deck shows its best and the clean-pass button.
 - **Staff**: amber notes over dim lines with large sticking letters below. A wedge plus a capital marks an accent. The live beat is brighter over a tinted column. The bar breaks between beats into whichever number of lines draws the notes largest; it never scrolls sideways. A silent beat shows a rest.
 - **Click staff**: the bar as it sounds, on one line because the click has one voice. Values follow the beat unit, tuplets are numbered, a muted note is a rest, and every ghost is a smaller head in brackets. The beat being played is lit; a bar the gap trainer silences is dimmed. Tapping a note steps it through accent, normal, ghost and mute; this is where loudness is set. Notes spread out to fill the line (up to 1.8 times their own width), and the bar takes another line if that makes them wide enough to tap. When they are still narrower than 32 px, tapping a beat opens it large with its notes to tap, and the choice never changes while a beat is open (`click-layout.ts`). The open beat is marked along its bottom edge, the live beat along its top.
@@ -126,7 +126,8 @@ Depth is light, not shadow: `--glow-*` tokens on text, live notes and controls. 
 
 ### Do:
 
-- Keep every target at 48 px or more. One exception: notes on the Click staff may be 32 px wide, because the whole height of the line belongs to them and a wrong tap is undone by tapping on. Beats in the bar above an open beat may shrink to 24 px.
+- Keep every target at 48 px or more, and Play at 64 px (56 px on a phone on its side). One exception: notes on the Click staff may be 32 px wide, because the whole height of the line belongs to them and a wrong tap is undone by tapping on. Beats in the bar above an open beat may shrink to 24 px.
+- Give the keyboard what it points at: Space presses a button reached by Tab or arrows, and is Play everywhere else.
 - Turn lights on with no transition.
 - Give every live number tabular figures.
 

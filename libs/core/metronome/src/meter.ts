@@ -195,12 +195,15 @@ export function normalizeSettings(s: MetronomeSettings): MetronomeSettings {
   }
 
   const meter: Meter = { beatsPerBar, denominator, beatUnit };
-  const accents = resizeAccents(Array.isArray(s.accents) ? s.accents : [], pulsesPerBar(meter));
+  const accents = resizeAccents(
+    Array.isArray(s.accents) ? s.accents.map((level) => (isAccentLevel(level) ? level : 'normal')) : [],
+    pulsesPerBar(meter),
+  );
   const subdivision = Math.round(clamp(s.subdivision, 1, 6, DEFAULT_SETTINGS.subdivision)) as Subdivision;
   const countInBars = Math.round(clamp(s.countInBars, 0, 2, DEFAULT_SETTINGS.countInBars)) as 0 | 1 | 2;
 
   const expectedBetween = pulsesPerBar(meter) * (subdivision - 1);
-  let subdivisionLevel: SubdivisionLevel = s.subdivisionLevel;
+  let subdivisionLevel: SubdivisionLevel = isAccentLevel(s.subdivisionLevel) && isSubdivisionLevel(s.subdivisionLevel) ? s.subdivisionLevel : DEFAULT_SETTINGS.subdivisionLevel;
   let between: AccentLevel[] | null = null;
   if (
     expectedBetween > 0 &&
@@ -225,8 +228,8 @@ export function normalizeSettings(s: MetronomeSettings): MetronomeSettings {
     between,
     countInBars,
     automator: {
-      speedUp: normalizeSpeedUp(s.automator.speedUp),
-      gap: normalizeGap(s.automator.gap),
+      speedUp: normalizeSpeedUp(s.automator?.speedUp ?? null),
+      gap: normalizeGap(s.automator?.gap ?? null),
     },
     soundId: s.soundId,
   };

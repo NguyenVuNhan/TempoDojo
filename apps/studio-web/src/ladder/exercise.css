@@ -89,7 +89,7 @@
 .ex-sub {
   margin: 2px 0 0;
   color: var(--fg-soft);
-  font: 600 0.6875rem/1.2 var(--font);
+  font: 600 0.75rem/1.2 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
@@ -249,7 +249,7 @@
 }
 
 .target-rank {
-  font: 600 0.6875rem/1 var(--font);
+  font: 600 0.75rem/1 var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
 }
@@ -273,7 +273,7 @@
 .ex-tip .field-label {
   margin: 0;
   color: var(--fg-soft);
-  font: 600 0.6875rem/1.2 var(--font);
+  font: 600 0.75rem/1.2 var(--font);
   letter-spacing: 0.1em;
   text-transform: uppercase;
 }

@@ -7,8 +7,8 @@ type SpeedUpNumericField = 'startBpm' | 'targetBpm' | 'stepBpm' | 'everyBars';
 const SPEED_UP_FIELDS: ReadonlyArray<{ key: SpeedUpNumericField; label: string; min: number; max: number }> = [
   { key: 'startBpm', label: 'Start BPM', min: MIN_BPM, max: MAX_BPM },
   { key: 'targetBpm', label: 'Target BPM', min: MIN_BPM, max: MAX_BPM },
-  { key: 'stepBpm', label: 'Step BPM', min: 1, max: 100 },
-  { key: 'everyBars', label: 'Every bars', min: 1, max: 64 },
+  { key: 'stepBpm', label: 'Add BPM', min: 1, max: 100 },
+  { key: 'everyBars', label: 'Every N bars', min: 1, max: 64 },
 ];
 
 const GAP_FIELDS: ReadonlyArray<{ key: keyof Gap; label: string }> = [

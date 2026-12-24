@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type FormEvent } from 'react';
 import { Sheet } from '@tempodojo/ui-kit';
 import { IMPORT_MESSAGES, SongImportError } from './types';
 
@@ -14,6 +14,8 @@ export function AddYoutubeSheet({ open, onClose, onAdd }: AddYoutubeSheetProps) 
   const [title, setTitle] = useState('');
   const [bpmInput, setBpmInput] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const errorId = useId();
+  const linkRef = useRef<HTMLInputElement>(null);
 
   const reset = () => {
     setUrl('');
@@ -43,6 +45,7 @@ export function AddYoutubeSheet({ open, onClose, onAdd }: AddYoutubeSheetProps) 
     } catch (err) {
       if (err instanceof SongImportError) {
         setError(IMPORT_MESSAGES[err.code]);
+        linkRef.current?.focus();
       } else {
         throw err;
       }
@@ -58,6 +61,9 @@ export function AddYoutubeSheet({ open, onClose, onAdd }: AddYoutubeSheetProps) 
             <input
               type="text"
               inputMode="url"
+              ref={linkRef}
+              aria-invalid={error !== null}
+              aria-describedby={error ? errorId : undefined}
               value={url}
               onChange={(e) => setUrl(e.target.value)}
             />
@@ -90,7 +96,7 @@ export function AddYoutubeSheet({ open, onClose, onAdd }: AddYoutubeSheetProps) 
         </div>
 
         {error && (
-          <p role="alert" className="songs-error">
+          <p role="alert" id={errorId} className="songs-error">
             {error}
           </p>
         )}

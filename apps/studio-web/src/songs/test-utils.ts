@@ -119,6 +119,25 @@ export class FakeNotationPlayer implements NotationPlayer {
     this.pass.add(cb);
     return () => this.pass.delete(cb);
   }
+  /** Set before mounting: the drum sounds are still on their way. */
+  silent = false;
+  private ready = new Set<() => void>();
+  onReady(cb: () => void) {
+    if (!this.silent) cb();
+    this.ready.add(cb);
+    return () => this.ready.delete(cb);
+  }
+  emitReady() {
+    this.ready.forEach((cb) => cb());
+  }
+  private count = new Set<(beat: number | null) => void>();
+  onCount(cb: (beat: number | null) => void) {
+    this.count.add(cb);
+    return () => this.count.delete(cb);
+  }
+  emitCount(beat: number | null) {
+    this.count.forEach((cb) => cb(beat));
+  }
   emitBar(b: number) {
     this.bar.forEach((cb) => cb(b));
   }

@@ -11,9 +11,8 @@ import {
   type Song,
 } from '@tempodojo/core-songlab';
 import { type NotationPlayer, type TrackInfo } from '@tempodojo/notation';
-import { BeatFrame } from '../hud/BeatFrame';
 import { Sheet } from '@tempodojo/ui-kit';
-import { MuteButton, TapButton } from '../hud/Dock';
+import { TapButton } from '../hud/Dock';
 import { LoopTrack } from '../hud/LoopTrack';
 import { Nudges, percentNudgeLabel } from '../hud/Nudges';
 import { StatusLine } from '../hud/StatusLine';
@@ -41,10 +40,16 @@ export interface GpPlayerScreenProps {
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
 }
 
+/** The first loop, before one was chosen. */
+const PHRASE_BARS = 4;
+
 /** Track detail: a value for each quarter of a bar. */
 const SLICES_PER_BAR = 4;
 
-const LOAD_ERROR_MESSAGE = 'This file could not be opened as a Guitar Pro or MusicXML score.';
+const LOAD_ERROR_MESSAGE =
+  'This file could not be opened as a Guitar Pro or MusicXML score. Go back and add it again, or try another export of the song.';
+/** The drum sounds are a large file; past this they are likely not coming. */
+const SOUNDS_LATE_MS = 20_000;
 
 /** Guitar Pro / MusicXML player screen with score cursor, bar loop, loop trainer, tracks, and sections. */
 export function GpPlayerScreen({
@@ -68,8 +73,14 @@ export function GpPlayerScreen({
   const [click, setClick] = useState(false);
 
   const [basePercent, setBasePercent] = useState(() => clampGpPercent(song.lastPercent));
-  const [fromInput, setFromInput] = useState('1');
-  const [toInput, setToInput] = useState('4');
+  const saved = song.loop?.kind === 'bars' ? song.loop : null;
+  const [fromInput, setFromInput] = useState(String(saved?.startBar ?? 1));
+  const [toInput, setToInput] = useState(String(saved?.endBar ?? 4));
+  /** The loop was chosen, now or on an earlier visit. Until then Loop takes the phrase being played. */
+  const loopChosen = useRef(saved !== null);
+  const [draft, setDraft] = useState<{ a: number; b: number } | null>(null);
+  const [count, setCount] = useState<number | null>(null);
+  const [sounds, setSounds] = useState<'loading' | 'late' | 'ready'>('loading');
   const [loopEnabled, setLoopEnabled] = useState(false);
 
   const [speedOpen, setSpeedOpen] = useState(false);
@@ -118,6 +129,15 @@ export function GpPlayerScreen({
     void libraryRef.current.update(next);
   };
 
+  const showLoop = (startBar: number, endBar: number) => {
+    loopChosen.current = true;
+    setFromInput(String(startBar));
+    setToInput(String(endBar));
+    persist({ loop: { kind: 'bars', startBar, endBar } });
+  };
+  const showLoopRef = useRef(showLoop);
+  showLoopRef.current = showLoop;
+
   useEffect(() => {
     let cancelled = false;
     let player: NotationPlayer | null = null;
@@ -125,6 +145,9 @@ export function GpPlayerScreen({
     let unsubPlaying: (() => void) | undefined;
     let unsubPass: (() => void) | undefined;
     let unsubRange: (() => void) | undefined;
+    let unsubCount: (() => void) | undefined;
+    let unsubReady: (() => void) | undefined;
+    let soundsTimer: number | undefined;
     let resize: ResizeObserver | undefined;
 
     void libraryRef.current.touch(song.id);
@@ -167,18 +190,24 @@ export function GpPlayerScreen({
         setInfo(loaded);
         setTracks(player.tracks());
         setEnvelope(player.envelope?.(SLICES_PER_BAR) ?? []);
-        setFromInput('1');
-        setToInput(String(Math.min(4, loaded.barCount)));
+        if (!loopChosen.current) setToInput(String(Math.min(4, loaded.barCount)));
         player.setCountIn(countInRef.current);
         player.setMetronome(clickRef.current);
         player.setPercent(effectiveRef.current);
         unsubBar = player.onBar((b) => setBar(b));
         unsubPlaying = player.onPlaying((p) => setPlaying(p));
         unsubPass = player.onLoopPass(() => onPassRef.current());
+        unsubCount = player.onCount?.(setCount);
+        if (player.onReady) {
+          soundsTimer = window.setTimeout(() => setSounds('late'), SOUNDS_LATE_MS);
+          unsubReady = player.onReady(() => {
+            window.clearTimeout(soundsTimer);
+            setSounds('ready');
+          });
+        } else setSounds('ready');
         unsubRange = player.onRangeChange?.((r) => {
           if (r) {
-            setFromInput(String(r.startBar));
-            setToInput(String(r.endBar));
+            showLoopRef.current(r.startBar, r.endBar);
             setLoopEnabled(true);
             resetTrainerRef.current();
           } else {
@@ -196,6 +225,7 @@ export function GpPlayerScreen({
     return () => {
       cancelled = true;
       resize?.disconnect();
+      window.clearTimeout(soundsTimer);
       const source: PracticeSource = { kind: 'song', songId: song.id };
       if (player) {
         if (playingRef.current) {
@@ -206,6 +236,8 @@ export function GpPlayerScreen({
         unsubPlaying?.();
         unsubPass?.();
         unsubRange?.();
+        unsubCount?.();
+        unsubReady?.();
         player.destroy();
         playerRef.current = null;
       }
@@ -247,15 +279,21 @@ export function GpPlayerScreen({
       to = bar;
       if (from > to) from = clamp(to - span);
     }
-    setFromInput(String(from));
-    setToInput(String(to));
+    showLoop(from, to);
     if (loopEnabled) applyLoop(String(from), String(to));
   };
 
   const handleLoopToggle = (checked: boolean) => {
     setLoopEnabled(checked);
     if (checked) {
-      applyLoop(fromInput, toInput);
+      let from = Number(fromInput) || 1;
+      let to = Number(toInput) || 1;
+      if (!loopChosen.current && info) {
+        from = Math.floor((bar - 1) / PHRASE_BARS) * PHRASE_BARS + 1;
+        to = Math.min(info.barCount, from + PHRASE_BARS - 1);
+        showLoop(from, to);
+      }
+      applyLoop(String(from), String(to));
     } else {
       playerRef.current?.setLoop(null);
       trainer.reset();
@@ -287,7 +325,7 @@ export function GpPlayerScreen({
 
   const togglePlay = () => {
     const p = playerRef.current;
-    if (!p || !info || loadError) return;
+    if (!p || !info || loadError || (sounds !== 'ready' && !playing)) return;
     const source: PracticeSource = { kind: 'song', songId: current.id };
     if (playing) {
       p.stop();
@@ -306,20 +344,14 @@ export function GpPlayerScreen({
   });
 
   const handleBracketChange = (a: number, b: number) => {
-    const from = String(a + 1);
-    const to = String(b);
-    setFromInput(from);
-    setToInput(to);
+    showLoop(a + 1, b);
     setLoopEnabled(true);
-    applyLoop(from, to);
+    applyLoop(String(a + 1), String(b));
   };
 
   const handleLoopSection = (section: Section) => {
     if (section.range.kind !== 'bars') return;
-    const fromStr = String(section.range.startBar);
-    const toStr = String(section.range.endBar);
-    setFromInput(fromStr);
-    setToInput(toStr);
+    showLoop(section.range.startBar, section.range.endBar);
     setLoopEnabled(true);
     if (playerRef.current && info) {
       const norm = normalizeRange(section.range, { barCount: info.barCount });
@@ -345,7 +377,6 @@ export function GpPlayerScreen({
 
   return (
     <main className="hud-screen song-screen" data-playing={playing}>
-      <BeatFrame beat={playing ? `${bar}-${trainer.pass}` : null} />
       <StatusLine />
 
       <header className="song-head">
@@ -355,7 +386,13 @@ export function GpPlayerScreen({
         <div className="song-id">
           <h1 className="song-name" title={current.title}>{current.title}</h1>
           <p className="song-sub">
-            {info && !loadError && <span>{`Bar ${bar} of ${info.barCount}`}</span>}
+            {draft ? (
+              <span>{`Bars ${draft.a + 1}\u2013${draft.b}`}</span>
+            ) : (
+              info &&
+              !loadError &&
+              (sounds === 'loading' ? <span role="status">Loading sounds…</span> : <span>{`Bar ${bar} of ${info.barCount}`}</span>)
+            )}
             {activeTrainer && <span>{`Pass ${trainer.pass + 1}`}</span>}
           </p>
         </div>
@@ -372,9 +409,25 @@ export function GpPlayerScreen({
           </p>
         )}
 
-        <div className="gp-score" ref={scrollRef} hidden={loadError}>
+        <div
+          className="gp-score"
+          ref={scrollRef}
+          hidden={loadError}
+          role="region"
+          aria-label="Score"
+          tabIndex={0}
+          onKeyDown={(e) => {
+            // Here Up and Down scroll; everywhere else they are the speed.
+            if (e.key === 'ArrowUp' || e.key === 'ArrowDown') e.stopPropagation();
+          }}
+        >
           <div className="gp-score-surface" ref={scoreRef} />
         </div>
+        {count !== null && (
+          <p className="stage-count" aria-hidden="true">
+            {count}
+          </p>
+        )}
       </div>
 
       <section className="deck" aria-label="Loop">
@@ -390,6 +443,7 @@ export function GpPlayerScreen({
           marks={sectionMarks}
           describe={(edge, v) => `Bar ${edge === 'a' ? v + 1 : v}`}
           onChange={handleBracketChange}
+          onDraft={setDraft}
         />
 
         <SectionClean sections={current.sections} range={currentRange} percent={effective} onChange={(sections) => persist({ sections })} />
@@ -399,13 +453,20 @@ export function GpPlayerScreen({
       <SongBar
         playing={playing}
         onToggle={togglePlay}
-        playDisabled={!info || loadError}
+        playDisabled={!info || loadError || (sounds !== 'ready' && !playing)}
         loopOn={loopEnabled}
         loopDisabled={!info || loadError}
         onLoop={handleLoopToggle}
         percent={effective}
         onSpeed={() => setSpeedOpen(true)}
         onOptions={() => setOptionsOpen(true)}
+        notice={
+          info && !loadError && sounds === 'late' ? (
+            <p role="alert" className="deck-hint">
+              The drum sounds are taking long. Check your connection, then open the song again.
+            </p>
+          ) : null
+        }
       />
 
       <Sheet open={speedOpen} title="Speed" onClose={() => setSpeedOpen(false)}>
@@ -437,7 +498,10 @@ export function GpPlayerScreen({
             <input type="checkbox" checked={countIn} onChange={(e) => toggleCountIn(e.target.checked)} />
             <span>Count-in</span>
           </label>
-          <MuteButton muted={!click} onToggle={() => toggleClick(!click)} />
+          <label className="check">
+            <input type="checkbox" checked={click} onChange={(e) => toggleClick(e.target.checked)} />
+            <span>Click</span>
+          </label>
         </section>
         <section className="field song-options-links">
           <button

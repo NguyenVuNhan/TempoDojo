@@ -25,6 +25,8 @@ export interface LoopTrackProps {
   onSeek?: (time: number) => void;
   /** The moment under a drag, then null when it ends. */
   onPreview?: (time: number | null) => void;
+  /** The loop as it stands under the finger, then null once it is let go. */
+  onDraft?: (loop: { a: number; b: number } | null) => void;
   /** A tap (or Enter) on a bracket, without a drag: put that edge where the song is now. */
   onMark?: (edge: 'a' | 'b') => void;
 }
@@ -47,6 +49,13 @@ const TAP_SLOP = 6;
 /** Held still this long inside the loop, a press picks the whole loop up. */
 const HOLD_MS = 300;
 
+/** An arrow key moves the playhead this far, in the track's units. */
+const SEEK_STEP = 5;
+
+/** Slider keys as steps; Home and End go all the way. */
+const keyStep = (key: string): number =>
+  ({ ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, Home: -1e6, End: 1e6 })[key] ?? 0;
+
 /** A press on the rail: a tap until it moves (then it scrubs) or is held still inside the loop (then it carries it). */
 interface Press {
   id: number;
@@ -57,7 +66,7 @@ interface Press {
 }
 
 /** The song from end to end with a playhead and draggable [A — B] brackets. */
-export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview }: LoopTrackProps) {
+export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
   const rail = useRef<HTMLDivElement>(null);
   const press = useRef<Press | null>(null);
   const [offset, setOffset] = useState(0);
@@ -75,6 +84,10 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
   const usable = length > 0;
   const start = draft?.edge === 'a' ? draft.value : (a ?? 0) + offset;
   const end = draft?.edge === 'b' ? draft.value : (b ?? length) + offset;
+  const drafting = draft?.moved === true || offset !== 0;
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
+  useEffect(() => onDraftRef.current?.(drafting ? { a: start, b: end } : null), [drafting, start, end]);
   const pct = (v: number) => (usable ? Math.min(100, Math.max(0, (v / length) * 100)) : 0);
 
   const clampEdge = (edge: Edge, raw: number) => {
@@ -117,10 +130,10 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
       role: 'slider',
       tabIndex: usable ? 0 : -1,
       'aria-label': edge === 'a' ? 'Loop start A' : 'Loop end B',
-      'aria-valuemin': 0,
-      'aria-valuemax': length,
+      'aria-valuemin': edge === 'a' ? 0 : Math.min(length, start + minGap),
+      'aria-valuemax': edge === 'a' ? Math.max(0, end - minGap) : length,
       'aria-valuenow': value,
-      'aria-valuetext': describe(edge, value),
+      'aria-valuetext': (edge === 'a' ? a : b) === null ? 'Not set' : describe(edge, value),
       'aria-disabled': !usable,
       onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
         e.stopPropagation();
@@ -152,10 +165,16 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
           onMark(edge);
           return;
         }
-        const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-        if (!dir || !usable) return;
+        const by = keyStep(e.key);
+        if (!by || !usable) return;
         e.preventDefault();
-        commit(edge, clampEdge(edge, value + dir * step * (e.shiftKey ? 4 : 1)));
+        // Up and Down are the speed everywhere else on the screen.
+        e.stopPropagation();
+        const move = by * step * (e.shiftKey ? 4 : 1);
+        if (e.ctrlKey && a !== null && b !== null) {
+          const shift = Math.max(-a, Math.min(length - b, move));
+          if (shift) onChange(a + shift, b + shift);
+        } else commit(edge, clampEdge(edge, value + move));
       },
     } as const;
   };
@@ -234,7 +253,29 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         {marks.map((m) => (
           <span key={m} className="loop-mark" style={{ left: `${pct(m)}%` }} aria-hidden="true" />
         ))}
-        <div className="loop-playhead" style={{ transform: `translateX(${pct(scrub ?? (onPreview && draft?.moved ? draft.value : position))}%)` }} aria-hidden="true" />
+        <div
+          className="loop-playhead"
+          style={{ transform: `translateX(${pct(scrub ?? (onPreview && draft?.moved ? draft.value : position))}%)` }}
+          {...(onSeek
+            ? {
+                role: 'slider',
+                tabIndex: usable ? 0 : -1,
+                'aria-label': 'Position',
+                'aria-valuemin': 0,
+                'aria-valuemax': length,
+                'aria-valuenow': Math.round(position),
+                'aria-valuetext': describe('a', position),
+                'aria-disabled': !usable,
+                onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
+                  const by = keyStep(e.key);
+                  if (!by || !usable) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  onSeek(Math.max(0, Math.min(length, position + by * SEEK_STEP * (e.shiftKey ? 4 : 1))));
+                },
+              }
+            : { 'aria-hidden': true })}
+        />
         <div className="loop-bracket" data-edge="a" style={{ left: `${pct(start)}%` }} {...handle('a')}>
           <span aria-hidden="true">A</span>
         </div>

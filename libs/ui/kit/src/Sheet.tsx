@@ -24,6 +24,11 @@ export function Sheet({ open, title, onClose, children, doneLabel = 'Done' }: Sh
     };
   }, [open]);
 
+  // A control that vanishes or switches off drops the focus on the page behind; bring it back.
+  useEffect(() => {
+    if (open && document.activeElement === document.body) panel.current?.focus({ preventScroll: true });
+  });
+
   const keepFocusInside = (e: KeyboardEvent<HTMLDivElement>) => {
     const items = [
       ...e.currentTarget.querySelectorAll<HTMLElement>(

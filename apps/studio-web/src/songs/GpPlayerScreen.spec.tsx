@@ -17,10 +17,11 @@ const fakeLibrary = (song: Song): SongLibrary => ({
   file: vi.fn(async () => storedFile('f-a', 'bib.gp', [4, 5, 6])),
 });
 
-const setup = async (patch: Partial<Song> = {}) => {
+const setup = async (patch: Partial<Song> = {}, { silent = false } = {}) => {
   const song = songRow('a', { title: 'Back in Black', ...patch });
   const library = fakeLibrary(song);
   const f = fakeFactories();
+  f.notation.silent = silent;
   const onBack = vi.fn();
   const onTransport = vi.fn();
   const onOpenExercise = vi.fn();
@@ -36,7 +37,7 @@ const setup = async (patch: Partial<Song> = {}) => {
     />,
   );
   await waitFor(() => expect(f.notation.load).toHaveBeenCalled());
-  await screen.findByText('Bar 1 of 40');
+  await screen.findByText(silent ? 'Loading sounds…' : 'Bar 1 of 40');
   return { ...f, song, library, onBack, onTransport, onOpenExercise, unmount: r.unmount };
 };
 
@@ -165,11 +166,11 @@ describe('GpPlayerScreen', () => {
     openSheet('Song options');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Count-in' }));
     expect(notation.setCountIn).toHaveBeenLastCalledWith(false);
-    const mute = screen.getByRole('button', { name: 'Mute click' });
-    expect(mute.getAttribute('aria-pressed')).toBe('true');
-    fireEvent.click(mute);
+    const click = screen.getByRole('checkbox', { name: 'Click' });
+    expect(click).toHaveProperty('checked', false);
+    fireEvent.click(click);
     expect(notation.setMetronome).toHaveBeenLastCalledWith(true);
-    expect(mute.getAttribute('aria-pressed')).toBe('false');
+    expect(click).toHaveProperty('checked', true);
   });
 
   it('play and stop drive the player and the practice log', async () => {
@@ -194,7 +195,7 @@ describe('GpPlayerScreen', () => {
     expect(library.update).toHaveBeenLastCalledWith(
       expect.objectContaining({ sections: [expect.objectContaining({ id: 's', bestCleanPercent: 100 })] }),
     );
-    expect(screen.getByRole('button', { name: 'Clean at 100 %' })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('button', { name: 'Clean at 100 %' }).getAttribute('aria-disabled')).toBe('true');
   });
 
   it('leaving stops, saves the tempo and releases the player', async () => {
@@ -215,7 +216,44 @@ describe('GpPlayerScreen', () => {
     const f = fakeFactories();
     f.notation.load.mockRejectedValueOnce(new NotationError('unreadable'));
     render(<GpPlayerScreen song={song} library={fakeLibrary(song)} players={f.factories} exercises={[]} onBack={vi.fn()} onOpenExercise={vi.fn()} />);
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'This file could not be opened as a Guitar Pro or MusicXML score.');
+    expect(await screen.findByRole('alert')).toHaveProperty(
+      'textContent',
+      'This file could not be opened as a Guitar Pro or MusicXML score. Go back and add it again, or try another export of the song.',
+    );
+  });
+
+  it('brings back the loop of the last visit, switched off, and saves a new one', async () => {
+    const { notation, library } = await setup({ loop: { kind: 'bars', startBar: 9, endBar: 12 } });
+    expect(notation.setLoop).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop' }));
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 9, endBar: 12 });
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop end B' }), { key: 'ArrowRight' });
+    expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ loop: { kind: 'bars', startBar: 9, endBar: 13 } }));
+  });
+
+  it('the first loop is the phrase being played', async () => {
+    const { notation } = await setup();
+    act(() => notation.emitBar(18));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop' }));
+    expect(notation.setLoop).toHaveBeenLastCalledWith({ startBar: 17, endBar: 20 });
+  });
+
+  it('shows the count before the music', async () => {
+    const { notation } = await setup();
+    act(() => notation.emitCount(3));
+    expect(document.querySelector('.stage-count')?.textContent).toBe('3');
+    act(() => notation.emitCount(null));
+    expect(document.querySelector('.stage-count')).toBeNull();
+  });
+
+  it('Play waits for the drum sounds', async () => {
+    const { notation } = await setup({}, { silent: true });
+    expect(screen.getByText('Loading sounds…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Play' })).toHaveProperty('disabled', true);
+    act(() => notation.emitReady());
+    expect(screen.queryByText('Loading sounds…')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    expect(notation.play).toHaveBeenCalled();
   });
 });
 

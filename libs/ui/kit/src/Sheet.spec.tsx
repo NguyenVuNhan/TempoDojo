@@ -59,4 +59,16 @@ describe('Sheet', () => {
     rerender(page(false));
     expect(document.activeElement).toBe(opener);
   });
+
+  it('keeps the focus when the focused control goes away', () => {
+    const sheet = (withButton: boolean) => (
+      <Sheet open title="Presets" onClose={vi.fn()}>
+        {withButton && <button type="button">Delete</button>}
+      </Sheet>
+    );
+    const { rerender } = render(sheet(true));
+    screen.getByRole('button', { name: 'Delete' }).focus();
+    rerender(sheet(false));
+    expect(document.activeElement).toBe(screen.getByRole('dialog', { name: 'Presets' }));
+  });
 });

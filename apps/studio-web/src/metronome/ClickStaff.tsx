@@ -18,6 +18,9 @@ interface View {
   bar: string;
 }
 
+const noteLabel = (beat: number, sub: number, count: number, level: string) =>
+  count === 1 ? `Beat ${beat + 1}: ${level}` : `Beat ${beat + 1}, note ${sub + 1}: ${level}`;
+
 /** One target per note; the first and last of a beat also take its padding, so there are no dead gaps. */
 function noteHits(beat: ClickBeat, index: number, left: number, top: number, g: ClickGeometry, onPress: (sub: number) => void): ClickHit[] {
   const count = beat.notes.length;
@@ -26,7 +29,7 @@ function noteHits(beat: ClickBeat, index: number, left: number, top: number, g: 
     const to = sub === count - 1 ? g.beatWidth : g.beatPad + (sub + 1) * g.slot;
     return {
       key: `${index}-${sub}`,
-      label: count === 1 ? `Beat ${index + 1}: ${level}` : `Beat ${index + 1}, note ${sub + 1}: ${level}`,
+      label: noteLabel(index, sub, count, level),
       left: (left + from) * g.scale,
       top: top * g.scale,
       width: (to - from) * g.scale,
@@ -93,6 +96,15 @@ export function ClickStaff({
   const geometry = layoutBar(shape, split?.bar ?? view.box);
   const openGeometry = split && layoutOpenBeat(shape, split.beat);
 
+  // The name of a pressed button changes, which not every screen reader speaks.
+  const [pressed, setPressed] = useState<{ beat: number; sub: number } | null>(null);
+  const cycle = (beat: number, sub: number) => {
+    setPressed({ beat, sub });
+    onCycle(beat, sub);
+  };
+  const pressedLevel = pressed && bar[pressed.beat]?.notes[pressed.sub];
+  const said = pressed && pressedLevel ? noteLabel(pressed.beat, pressed.sub, bar[pressed.beat].notes.length, pressedLevel) : '';
+
   const lines: { first: number; beats: ClickBeat[]; hits: ClickHit[] }[] = [];
   for (let first = 0; first < bar.length; first += geometry.beatsPerLine) {
     const beats = bar.slice(first, first + geometry.beatsPerLine);
@@ -100,7 +112,7 @@ export function ClickStaff({
       const index = first + i;
       const left = geometry.margin + i * geometry.beatWidth;
       const top = lines.length * (geometry.height + LINE_SPACING);
-      if (mode === 'notes') return noteHits(beat, index, left, top, geometry, (sub) => onCycle(index, sub));
+      if (mode === 'notes') return noteHits(beat, index, left, top, geometry, (sub) => cycle(index, sub));
       return [
         {
           key: `${index}`,
@@ -123,7 +135,12 @@ export function ClickStaff({
       className="staff click-staff"
       ref={rootRef}
       role="group"
-      aria-label={describeClickBar(bar)}
+      aria-label={describeClickBar(bar).split(':')[0]}
+      onKeyDown={(e) => {
+        if (e.key !== 'Escape' || open === null) return;
+        toggle(open);
+        rootRef.current?.querySelector<HTMLElement>(`[data-hit="${open}"]`)?.focus();
+      }}
       data-silent={silent}
       data-open={open !== null}
       data-side={split?.side ?? false}
@@ -153,7 +170,7 @@ export function ClickStaff({
         <ClickHits items={hits} tabStop={hits.some((hit) => hit.key === tabStop) ? tabStop : hits[0].key} onTabStop={setTabStop} />
       </div>
       {open !== null && openGeometry && (
-        <div className="staff-lines click-open" data-hits="">
+        <div className="staff-lines click-open" data-hits="" role="group" aria-label={`Beat ${open + 1} notes`}>
           <ClickLine
             beats={[bar[open]]}
             geometry={openGeometry}
@@ -162,12 +179,15 @@ export function ClickStaff({
             end={false}
           />
           <ClickHits
-            items={noteHits(bar[open], open, openGeometry.margin, 0, openGeometry, (sub) => onCycle(open, sub))}
+            items={noteHits(bar[open], open, openGeometry.margin, 0, openGeometry, (sub) => cycle(open, sub))}
             tabStop={openTabStop.startsWith(`${open}-`) ? openTabStop : `${open}-0`}
             onTabStop={setOpenTabStop}
           />
         </div>
       )}
+      <p className="visually-hidden" role="status">
+        {said}
+      </p>
     </div>
   );
 }

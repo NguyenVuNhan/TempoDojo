@@ -11,6 +11,9 @@ import { barRangeToTicks, giveDrumsNoteHeads, noteEnvelope, pickDrumTrack, score
 
 const STYLE_ELEMENT_ID = 'tempodojo-alphatab-styles';
 
+/** Left above the current row, px. */
+const ROW_MARGIN = 12;
+
 function ensureStyles(): void {
   if (typeof document === 'undefined' || document.getElementById(STYLE_ELEMENT_ID)) {
     return;
@@ -40,7 +43,8 @@ function applyThemeColors(settings: alphaTab.Settings): void {
     return;
   }
   settings.display.resources.mainGlyphColor = inkColor;
-  settings.display.resources.staffLineColor = inkColor;
+  // Dimmer than the notes, which then stand out from further away.
+  settings.display.resources.staffLineColor = alphaTab.model.Color.fromJson(styles.getPropertyValue('--fg-dim').trim()) ?? inkColor;
   settings.display.resources.barSeparatorColor = inkColor;
   settings.display.resources.barNumberColor = inkColor;
   settings.display.resources.scoreInfoColor = inkColor;
@@ -77,7 +81,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   settings.player.scrollMode = alphaTab.ScrollMode.Continuous;
   settings.player.scrollOffsetY = -8;
   settings.player.nativeBrowserSmoothScroll = false;
-  settings.player.scrollSpeed = 150;
+  settings.player.scrollSpeed = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 0 : 150;
   if (opts.scrollElement) {
     settings.player.scrollElement = opts.scrollElement;
   }
@@ -99,6 +103,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
     alphaTab.NotationElement.ScoreCopyright,
     alphaTab.NotationElement.GuitarTuning,
     alphaTab.NotationElement.ChordDiagrams,
+    alphaTab.NotationElement.TrackNames,
   ]) {
     settings.notation.elements.set(el, false);
   }
@@ -107,7 +112,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   applyThemeColors(settings);
 
   const api = new alphaTab.AlphaTabApi(el, settings);
-  const scrollContainer = opts.scrollElement ?? el;
+  api.midiEventsPlayedFilter = [alphaTab.midi.MidiEventType.AlphaTabMetronome];
   let lastSystemY = -1;
   const centerOnBeat = (beatBounds: alphaTab.rendering.BeatBounds, force: boolean) =>
     centerOnBar(beatBounds.barBounds.masterBarBounds, force);
@@ -117,8 +122,8 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
       return;
     }
     lastSystemY = barBounds.y;
-    const viewportHeight = scrollContainer.clientHeight;
-    const targetY = Math.max(0, Math.round(barBounds.y + barBounds.h / 2 - viewportHeight / 2));
+    // The row being played goes to the top: the room is for the ones to come.
+    const targetY = Math.max(0, Math.round(barBounds.y - ROW_MARGIN));
     api.uiFacade.scrollToY(
       api.uiFacade.getScrollContainer(),
       targetY,
@@ -145,6 +150,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   const offRendered = api.postRenderFinished.on(() => {
     lastSystemY = -1;
     api.scrollToCursor();
+    markLoop();
   });
   const offPlayingAttr = api.playerStateChanged.on((e) => {
     el.toggleAttribute('data-at-playing', e.state === alphaTab.synth.PlayerState.Playing);
@@ -163,8 +169,16 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   const themeObserver = new MutationObserver(rethemeScore);
   themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 
-  let activeRange: { startBar: number; startTick: number; endTick: number; startBarDuration: number } | null = null;
+  let activeRange: { startBar: number; endBar: number; startTick: number; endTick: number; startBarDuration: number } | null = null;
   let suppressRangeEvent = false;
+
+  /** alphaTab would mark the loop up to the first beat after it. */
+  const markLoop = () => {
+    const bars = api.tracks[0]?.staves[0]?.bars;
+    const first = activeRange && bars?.[activeRange.startBar - 1]?.voices[0]?.beats[0];
+    const last = activeRange && bars?.[activeRange.endBar - 1]?.voices[0]?.beats.at(-1);
+    if (first && last) api.highlightPlaybackRange(first, last);
+  };
 
   return {
     load(bytes: Uint8Array): Promise<ScoreInfo> {
@@ -281,6 +295,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
 
         activeRange = {
           startBar: clampedStart,
+          endBar: Math.max(clampedStart, Math.min(score.masterBars.length, range.endBar)),
           startTick: ticks.startTick,
           endTick: ticks.endTick,
           startBarDuration,
@@ -288,6 +303,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         api.playbackRange = pbRange;
         api.isLooping = true;
         api.tickPosition = ticks.startTick;
+        markLoop();
         showBar(clampedStart);
       } finally {
         suppressRangeEvent = false;
@@ -336,6 +352,8 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         if (!masterBars || masterBars.length === 0) {
           return;
         }
+        // At the end of a loop the position touches the next bar just before it jumps back.
+        if (activeRange && e.currentTick === activeRange.endTick) return;
         const bar = findBarAtTick(masterBars, e.currentTick);
         if (bar !== null && bar !== lastBar) {
           lastBar = bar;
@@ -348,6 +366,41 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
       return api.playerStateChanged.on((e) => {
         cb(e.state === alphaTab.synth.PlayerState.Playing);
       });
+    },
+
+    onCount(cb: (beat: number | null) => void): () => void {
+      let counting = false;
+      const offState = api.playerStateChanged.on((e) => {
+        const playing = e.state === alphaTab.synth.PlayerState.Playing;
+        if (counting && !playing) cb(null);
+        counting = playing && api.countInVolume > 0;
+      });
+      // The position stands still until the count is over.
+      const offPosition = api.playerPositionChanged.on((e) => {
+        if (!counting || e.isSeek) return;
+        counting = false;
+        cb(null);
+      });
+      const offEvents = api.midiEventsPlayed.on((e) => {
+        for (const event of e.events) {
+          if (!counting || event.type !== alphaTab.midi.MidiEventType.AlphaTabMetronome) continue;
+          // Despite its name this is the beat within the bar, from 0.
+          cb((event as alphaTab.midi.AlphaTabMetronomeEvent).metronomeNumerator + 1);
+        }
+      });
+      return () => {
+        offState();
+        offPosition();
+        offEvents();
+      };
+    },
+
+    onReady(cb: () => void): () => void {
+      if (api.isReadyForPlayback) {
+        cb();
+        return () => undefined;
+      }
+      return api.playerReady.on(cb);
     },
 
     onLoopPass(cb: () => void): () => void {
@@ -372,6 +425,19 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         }
         const pb = e.playbackRange;
         const masterBars = api.score?.masterBars;
+        if (!pb && activeRange) {
+          // A tap on the score drops the range and seeks. The drummer only asked for the second.
+          const kept = activeRange;
+          const tick = api.tickPosition;
+          const range = new alphaTab.synth.PlaybackRange();
+          range.startTick = kept.startTick;
+          range.endTick = kept.endTick;
+          api.playbackRange = range;
+          api.isLooping = true;
+          api.tickPosition = tick >= kept.startTick && tick < kept.endTick ? tick : kept.startTick;
+          markLoop();
+          return;
+        }
         if (!pb || (pb.startTick === 0 && pb.endTick === 0) || !masterBars || masterBars.length === 0) {
           activeRange = null;
           api.isLooping = false;
@@ -390,6 +456,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
         const startBarDuration = masterBars[startBar - 1].calculateDuration();
         activeRange = {
           startBar,
+          endBar,
           startTick: pb.startTick,
           endTick: pb.endTick,
           startBarDuration,

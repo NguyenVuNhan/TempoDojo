@@ -160,27 +160,6 @@ describe('MetronomeScreen', () => {
     await waitFor(() => expect(repo.last?.accents[0]).toBe('accent'), { timeout: 1500 });
   });
 
-  it('flashes the edge frame once per bar, and only while playing', async () => {
-    const { engine } = await renderScreen();
-    expect(screen.queryByTestId('beat-frame')).toBeNull();
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Play' }));
-    });
-    const beat = (bar: number, pulse: number) =>
-      act(async () => {
-        engine.emit({ bar, pulse, sub: 0 });
-        await new Promise((r) => setTimeout(r, 0));
-      });
-    await beat(0, 0);
-    const first = screen.getByTestId('beat-frame');
-    await beat(0, 1);
-    expect(screen.getByTestId('beat-frame')).toBe(first);
-    await beat(1, 0);
-    expect(screen.getByTestId('beat-frame')).not.toBe(first);
-    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
-    expect(screen.queryByTestId('beat-frame')).toBeNull();
-  });
-
   it('counts a touch on the tap bar once, on the way down', async () => {
     const now = vi.spyOn(performance, 'now');
     await renderScreen();
@@ -196,5 +175,63 @@ describe('MetronomeScreen', () => {
     fireEvent.keyDown(window, { key: 't' });
     expect(bpm()).toBe('96');
     now.mockRestore();
+  });
+});
+
+describe('MetronomeScreen: nothing lost, nothing dead', () => {
+  const press = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+
+  it('another subdivision and back keeps the notes that were set', async () => {
+    await renderScreen({ ...DEFAULT_SETTINGS, subdivision: 2 });
+    press('Beat 1, note 2: ghost');
+    expect(screen.getByRole('button', { name: 'Beat 1, note 2: mute' })).toBeTruthy();
+    press(/^Edit meter/);
+    fireEvent.click(screen.getByRole('radio', { name: /16th|Sixteenth/i }));
+    expect(screen.queryByRole('button', { name: 'Beat 1, note 2: mute' })).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /8th|Eighth/i }));
+    expect(screen.getByRole('button', { name: 'Beat 1, note 2: mute' })).toBeTruthy();
+  });
+
+  it('Plain bar can be undone', async () => {
+    await renderScreen();
+    press('Beat 2: normal');
+    press(/^Edit meter/);
+    press('Plain bar');
+    expect(screen.getByRole('button', { name: 'Beat 2: normal' })).toBeTruthy();
+    press('Undo');
+    expect(screen.getByRole('button', { name: 'Beat 2: ghost' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
+  });
+
+  it('the speed-up trainer owns the tempo: its start is shown and the pads are off', async () => {
+    await renderScreen({
+      ...DEFAULT_SETTINGS,
+      automator: { speedUp: { startBpm: 70, targetBpm: 100, stepBpm: 5, everyBars: 4, pyramid: false }, gap: null },
+    });
+    await waitFor(() => expect(bpm()).toBe('70'));
+    expect(screen.getByRole('button', { name: 'Increase tempo by 5' })).toHaveProperty('disabled', true);
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+    expect(bpm()).toBe('70');
+  });
+
+  it('shows which beat of the count-in it is', async () => {
+    const { engine } = await renderScreen({ ...DEFAULT_SETTINGS, countInBars: 1 });
+    await act(async () => press('Play'));
+    act(() => engine.emit({ bar: -1, pulse: 2, sub: 0, countIn: true }));
+    expect(await screen.findByText('Count-in 3')).toBeTruthy();
+  });
+
+  it('updates the loaded preset with the changes made since', async () => {
+    const { repo } = await renderScreen();
+    repo.presets = [{ id: 'x', name: 'Swing', updatedAt: 1, settings: DEFAULT_SETTINGS }];
+    press('Presets');
+    fireEvent.click(await screen.findByRole('button', { name: 'Load Swing' }));
+    press('Increase tempo by 5');
+    expect(screen.getByText('Swing (edited)')).toBeTruthy();
+    press('Presets');
+    fireEvent.click(await screen.findByRole('button', { name: 'Update Swing' }));
+    await waitFor(() => expect(screen.queryByText('Swing (edited)')).toBeNull());
+    expect(repo.presets).toHaveLength(1);
+    expect(repo.presets[0].settings.bpm).toBe(125);
   });
 });

@@ -65,12 +65,15 @@ export function PlayButton({ playing, onToggle, disabled }: { playing: boolean; 
 
 export function MuteButton({ muted, onToggle }: { muted: boolean; onToggle: () => void }) {
   return (
-    <button type="button" className="dock-mute" aria-pressed={muted} onClick={onToggle}>
+    <button type="button" className="dock-mute" aria-label="Mute click" aria-pressed={muted} onClick={onToggle}>
       <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
         <path d="M2 7H6L11 3V17L6 13H2Z" />
         {muted ? <path className="stroke" d="M13.5 7L18.5 13M18.5 7L13.5 13" /> : <path className="stroke" d="M14 6.5C16 8.5 16 11.5 14 13.5" />}
       </svg>
-      Mute click
+      <span aria-hidden="true">
+        {muted ? 'Muted' : 'Mute'}
+        <span className="when-roomy">{muted ? '' : ' click'}</span>
+      </span>
     </button>
   );
 }

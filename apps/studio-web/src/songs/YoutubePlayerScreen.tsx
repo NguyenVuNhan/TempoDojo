@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { YOUTUBE_RATES, normalizeRange, snapYoutubeRate, type LoopRange, type LoopTrainer, type Section, type Song } from '@tempodojo/core-songlab';
+import { YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song } from '@tempodojo/core-songlab';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
 import { Sheet } from '@tempodojo/ui-kit';
@@ -87,8 +87,11 @@ export function YoutubePlayerScreen({
 
   const [allowedRates, setAllowedRates] = useState<number[] | null>(null);
   const [playing, setPlaying] = useState(false);
-  const [pointA, setPointA] = useState<number | null>(null);
-  const [pointB, setPointB] = useState<number | null>(null);
+  const saved = song.loop?.kind === 'time' ? song.loop : null;
+  const [pointA, setPointA] = useState<number | null>(saved?.startSec ?? null);
+  const [pointB, setPointB] = useState<number | null>(saved?.endSec ?? null);
+  const [draft, setDraft] = useState<{ a: number; b: number } | null>(null);
+  const [count, setCount] = useState<number | null>(null);
   const [loopOn, setLoopOn] = useState(false);
   const [countInOn, setCountInOn] = useState(false);
   const [bpmInput, setBpmInput] = useState(() => (song.bpm !== null ? String(song.bpm) : ''));
@@ -136,7 +139,8 @@ export function YoutubePlayerScreen({
   playersRef.current = players;
 
   // The trainer counts passes, so it only owns the speed while something is looping.
-  const activeTrainer = loopOn ? current.trainer : null;
+  const shownTrainer = current.trainer && youtubeTrainer(current.trainer);
+  const activeTrainer = loopOn ? shownTrainer : null;
   const trainer = useLoopTrainer(activeTrainer, current.lastPercent);
   const effectiveRate = allowedRates ? pickAllowedRate(trainer.percent, allowedRates) : snapYoutubeRate(trainer.percent);
   const effectiveRateRef = useRef(effectiveRate);
@@ -152,8 +156,15 @@ export function YoutubePlayerScreen({
     void libraryRef.current.update(next);
   };
 
+  const setLoopPoints = (a: number, b: number) => {
+    setPointA(a);
+    setPointB(b);
+    persist({ loop: { kind: 'time', startSec: a, endSec: b } });
+  };
+
   const stopCountIn = () => {
     if (!countInRunningRef.current) return;
+    setCount(null);
     countInRunningRef.current = false;
     countInUnsubRef.current?.();
     countInUnsubRef.current = null;
@@ -278,7 +289,9 @@ export function YoutubePlayerScreen({
       video.seek(a);
       video.pause();
       const unsub = engineRef.current.onEvent((e) => {
-        if (e.bar >= 1) {
+        if (e.bar < 1) setCount(e.pulse + 1);
+        else {
+          setCount(null);
           countInRunningRef.current = false;
           countInUnsubRef.current = null;
           unsub();
@@ -342,8 +355,7 @@ export function YoutubePlayerScreen({
   const handleBracketChange = (a: number, b: number) => {
     const range = normalizeRange({ kind: 'time', startSec: a, endSec: b }, { durationSec: clock.duration });
     if (range.kind !== 'time') return;
-    setPointA(roundTenth(range.startSec));
-    setPointB(roundTenth(range.endSec));
+    setLoopPoints(roundTenth(range.startSec), roundTenth(range.endSec));
     setLoopOn(true);
   };
 
@@ -356,8 +368,7 @@ export function YoutubePlayerScreen({
       return;
     }
     if (Math.abs(t - other) < MIN_LOOP_SEC) return;
-    setPointA(Math.min(t, other));
-    setPointB(Math.max(t, other));
+    setLoopPoints(Math.min(t, other), Math.max(t, other));
     if (edge === 'b') setLoopOn(true);
   };
 
@@ -397,7 +408,8 @@ export function YoutubePlayerScreen({
   };
 
   const nudgeRate = (delta: number) => {
-    if (!allowedRates || allowedRates.length === 0) return;
+    // The loop trainer sets the speed itself while it is on.
+    if (!allowedRates || allowedRates.length === 0 || activeTrainer) return;
     const idx = allowedRates.indexOf(effectiveRate);
     const currentIdx = idx === -1 ? 0 : idx;
     const nextIdx = Math.min(allowedRates.length - 1, Math.max(0, currentIdx + (delta > 0 ? 1 : -1)));
@@ -420,14 +432,27 @@ export function YoutubePlayerScreen({
     tap,
   });
 
+  const handleLoop = (on: boolean) => {
+    setLoopOn(on);
+    const time = videoRef.current?.time() ?? 0;
+    // From outside, the loop would only start once the song happens to reach it.
+    if (on && pointA !== null && pointB !== null && (time < pointA || time >= pointB)) videoRef.current?.seek(pointA);
+  };
+
+  const clearLoop = () => {
+    setLoopOn(false);
+    setPointA(null);
+    setPointB(null);
+    persist({ loop: null });
+  };
+
   const handleLoopSection = (section: Section) => {
     if (section.range.kind !== 'time') return;
     const a = roundTenth(section.range.startSec);
     const b = roundTenth(section.range.endSec);
     const start = Math.min(a, b);
     const end = Math.max(a, b);
-    setPointA(start);
-    setPointB(end);
+    setLoopPoints(start, end);
     setLoopOn(true);
     videoRef.current?.seek(start);
     setSectionsOpen(false);
@@ -439,7 +464,10 @@ export function YoutubePlayerScreen({
   };
 
   const abReady = pointA !== null && pointB !== null;
-  const currentRange: LoopRange | null = loopOn && abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
+  const setRange: LoopRange | null = abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
+  const currentRange = loopOn ? setRange : null;
+  const shownA = draft?.a ?? pointA;
+  const shownB = draft?.b ?? pointB;
 
   const minuteMarks = Array.from({ length: Math.max(0, Math.ceil(clock.duration / 60) - 1) }, (_, i) => (i + 1) * 60);
 
@@ -456,9 +484,11 @@ export function YoutubePlayerScreen({
           <p className="song-sub">
             {/* The hint stands where the loop's times will. */}
             {!allowedRates && !unavailable && <span role="status">Loading video…</span>}
-            {allowedRates && !abReady && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
-            {pointA !== null && <span>{`A ${formatTime(pointA)} · B ${pointB !== null ? formatTime(pointB) : '–'}`}</span>}
-            {loopOn && <span>{`Pass ${trainer.pass + 1}`}</span>}
+            {allowedRates && !abReady && !draft && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
+            {shownA !== null && (
+              <span className="in-readout">{`A ${formatTime(shownA)} · B ${shownB !== null ? formatTime(shownB) : '–'}`}</span>
+            )}
+            {loopOn && <span className="in-readout">{`Pass ${trainer.pass + 1}`}</span>}
           </p>
         </div>
         {current.bpm !== null && (
@@ -469,7 +499,7 @@ export function YoutubePlayerScreen({
         )}
       </header>
 
-      <div className="stage">
+      <div className="stage yt-stage">
         {unavailable && (
           <div className="stage-error">
             <p role="alert">This video can&apos;t play here. Check your connection, or that its owner allows it outside YouTube.</p>
@@ -489,6 +519,29 @@ export function YoutubePlayerScreen({
         <div className="yt-video-box" hidden={unavailable}>
           <div ref={videoSlotRef} className="yt-video-slot" />
         </div>
+        {shownA !== null && !unavailable && (
+          <p className="yt-readout">
+            <span>
+              <small>A</small>
+              {formatTime(shownA)}
+            </span>
+            <span>
+              <small>B</small>
+              {shownB !== null ? formatTime(shownB) : '–'}
+            </span>
+            {loopOn && (
+              <span>
+                <small>Pass</small>
+                {trainer.pass + 1}
+              </span>
+            )}
+          </p>
+        )}
+        {count !== null && (
+          <p className="stage-count" aria-hidden="true">
+            {count}
+          </p>
+        )}
       </div>
 
       <section className="deck" aria-label="Loop">
@@ -503,6 +556,7 @@ export function YoutubePlayerScreen({
           marks={minuteMarks}
           describe={(_, v) => formatTime(v)}
           onChange={handleBracketChange}
+          onDraft={setDraft}
           onSeek={(time) => {
             if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
             videoRef.current?.seek(time);
@@ -533,7 +587,7 @@ export function YoutubePlayerScreen({
         playDisabled={unavailable || !allowedRates}
         loopOn={loopOn}
         loopDisabled={!abReady}
-        onLoop={setLoopOn}
+        onLoop={handleLoop}
         percent={Math.round(effectiveRate * 100)}
         onSpeed={() => setSpeedOpen(true)}
         onOptions={() => setOptionsOpen(true)}
@@ -574,7 +628,11 @@ export function YoutubePlayerScreen({
           </section>
         )}
         <section className="field">
-          <TrainerControls trainer={current.trainer} onChange={handleTrainerChange} />
+          <TrainerControls
+            rates={(allowedRates ?? YOUTUBE_RATES).map((rate) => rate * 100)}
+            trainer={shownTrainer}
+            onChange={handleTrainerChange}
+          />
           {current.trainer && !loopOn && (
             <p className="deck-hint">
               {abReady ? 'Turn on Loop to start the trainer.' : 'Set A and B on the timeline to start the trainer.'}
@@ -623,13 +681,19 @@ export function YoutubePlayerScreen({
           >
             Sections
           </button>
+          {pointA !== null && (
+            <button type="button" className="text-button" onClick={clearLoop}>
+              Clear loop
+            </button>
+          )}
         </section>
       </Sheet>
 
       <SectionsSheet
         open={sectionsOpen}
         song={current}
-        currentRange={currentRange}
+        currentRange={setRange}
+        looping={loopOn}
         exercises={exercises}
         onChange={(sections: Section[]) => persist({ sections })}
         onLoop={handleLoopSection}

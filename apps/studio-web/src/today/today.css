@@ -175,7 +175,7 @@
 
 .week-caption {
   min-height: 0.75rem;
-  font: 600 0.6875rem/1 var(--font);
+  font: 600 0.75rem/1 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--fg-dim);
@@ -227,7 +227,7 @@
 .cal-captions {
   display: flex;
   justify-content: space-between;
-  font: 600 0.6875rem/1 var(--font);
+  font: 600 0.75rem/1 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--fg-dim);
@@ -279,7 +279,7 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  font: 600 0.6875rem/1 var(--font);
+  font: 600 0.75rem/1 var(--font);
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--fg-dim);

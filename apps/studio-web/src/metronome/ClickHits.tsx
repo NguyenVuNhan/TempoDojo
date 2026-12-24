@@ -35,9 +35,6 @@ export function ClickHits({
             onTabStop(item.key);
             item.onPress();
           }}
-          onKeyUp={(e) => {
-            if (e.key === ' ') e.preventDefault();
-          }}
           onKeyDown={(e) => {
             if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
             e.preventDefault();

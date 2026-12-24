@@ -40,6 +40,8 @@ export interface Song {
   /** Last tempo used, percent of the original (100 = as written / recorded). */
   lastPercent: number;
   trainer: LoopTrainer | null;
+  /** The last loop set, kept for the next visit. Songs stored before this have none. */
+  loop?: LoopRange | null;
   createdAt: number;
   lastOpenedAt: number | null;
 }

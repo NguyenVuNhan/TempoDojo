@@ -1,8 +1,5 @@
 /* Song mode: the score or video takes the hero zone; tempo sits in the head strip. */
 .hud-screen.song-screen {
-  --lime-fill: #1b2400;
-  --lime-edge: #7ea300;
-  --lime-dim: #9ec900;
   --glow-lime-soft: 0 0 6px rgba(200, 255, 0, 0.45);
   --glow-lime-control: 0 0 8px rgba(200, 255, 0, 0.2), inset 0 0 8px rgba(200, 255, 0, 0.12);
   --glow-lime-box: 0 0 14px rgba(200, 255, 0, 0.65), 0 0 26px rgba(200, 255, 0, 0.28);
@@ -30,6 +27,7 @@
 .song-id {
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .song-name {
@@ -44,15 +42,14 @@
 }
 
 .song-sub {
-  margin: 2px 0 0;
+  margin: 3px 0 0;
   display: flex;
+  flex-wrap: wrap;
   gap: 0 12px;
-  overflow: hidden;
-  white-space: nowrap;
   font-variant-numeric: tabular-nums;
-  color: var(--fg-soft);
-  font: 500 0.6875rem/1.2 var(--font);
-  letter-spacing: 0.06em;
+  color: var(--fg);
+  font: 700 min(0.9375rem, 5.5vw)/1.2 var(--font);
+  letter-spacing: 0.02em;
   text-transform: uppercase;
 }
 
@@ -66,7 +63,7 @@
 }
 
 .song-bpm-value {
-  font: 800 clamp(2.125rem, 8.8vw, 2.75rem)/0.88 var(--font);
+  font: 800 min(clamp(2.125rem, 8.8vw, 2.75rem), 14vw)/0.88 var(--font);
   letter-spacing: -0.04em;
   text-shadow: var(--glow-amber);
   font-variant-numeric: tabular-nums;
@@ -83,6 +80,7 @@
   min-width: 0;
   min-height: 0;
   display: grid;
+  position: relative;
   container-type: size;
   border-top: 1px solid var(--line);
 }
@@ -100,6 +98,58 @@
   margin: 0;
 }
 
+/* Upright there is room under the video for what is read from the stool; elsewhere the head line says it. */
+.yt-readout {
+  display: none;
+}
+
+@media (orientation: portrait) and (min-height: 600px) {
+  .yt-stage {
+    align-content: center;
+    gap: clamp(12px, 5cqh, 32px);
+  }
+
+  .yt-readout {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 4px 20px;
+    margin: 0;
+    color: var(--lime);
+    font: 800 clamp(1.75rem, 9vw, 3.5rem) / 1 var(--font);
+    font-variant-numeric: tabular-nums;
+    text-shadow: var(--glow-lime);
+  }
+
+  .yt-readout small {
+    margin-right: 6px;
+    color: var(--fg-soft);
+    font: 600 0.875rem/1 var(--font);
+    text-shadow: none;
+    text-transform: uppercase;
+  }
+
+  .song-sub .in-readout {
+    display: none;
+  }
+}
+
+/* The count before the music, read from the stool. It never takes the touch from what is under it. */
+.stage-count {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: rgba(0, 0, 0, 0.55);
+  color: var(--amber);
+  font: 800 min(60cqh, 50cqw) / 1 var(--font);
+  text-shadow: var(--glow-amber);
+  pointer-events: none;
+}
+
 /* alphaTab draws absolutely positioned layers inside .gp-score-surface while .gp-score scrolls. */
 /* isolation keeps alphaTab's z-index 1000 cursors under the frames and sheets. */
 .gp-score {
@@ -109,6 +159,10 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+.gp-score:focus-visible {
+  outline-offset: -3px;
 }
 
 .gp-score-surface {
@@ -280,15 +334,45 @@
 }
 
 .song-dock-row {
-  display: grid;
-  grid-template-columns: minmax(96px, 1fr) auto auto 52px;
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
-.song-dock .dock-play,
+.song-dock-row .dock-play {
+  flex: 1 1 96px;
+}
+
 .song-dock .check span,
 .song-dock-button {
-  min-height: 52px;
+  min-height: 64px;
+}
+
+@media (min-width: 1024px) {
+  .song-dock .check span,
+  .song-dock-button {
+    min-height: 72px;
+  }
+}
+
+@media (max-width: 359px) {
+  .song-dock-row {
+    gap: 6px;
+  }
+
+  .song-dock-row .dock-play {
+    flex-basis: 84px;
+    padding: 0 6px;
+  }
+
+  .song-dock .song-dock-button:not(.song-dock-options) {
+    min-width: 62px;
+    padding: 0 6px;
+  }
+
+  .song-dock .check span {
+    padding: 0 6px;
+  }
 }
 
 .song-dock-button {
@@ -316,7 +400,7 @@
 }
 
 .song-dock-options {
-  min-width: 0;
+  min-width: 52px;
   padding: 0;
 }
 
@@ -387,6 +471,14 @@
     border-left: 0;
   }
 
+  .song-dock-row {
+    flex-wrap: nowrap;
+  }
+
+  .song-dock-row .dock-play {
+    min-width: 132px;
+  }
+
   .song-dock {
     align-content: start;
     border-top: 1px solid var(--line);
@@ -403,6 +495,10 @@
 
   .shell:has(.song-screen:not(.pdf-screen)) > :is(.mode-bar, .status-slot) {
     display: none;
+  }
+
+  .song-screen:not(.pdf-screen) :is(.song-dock .check span, .song-dock-button) {
+    min-height: 56px;
   }
 
   .song-screen:not(.pdf-screen) .song-head {

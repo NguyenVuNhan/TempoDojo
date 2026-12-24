@@ -49,7 +49,7 @@ describe('RankTestSheet', () => {
     const { props, rerender } = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Start test' }));
     rerender({ position: pos(-1, true) });
-    expect(screen.getByText('Count-in')).toBeTruthy();
+    expect(screen.getByText('Count-in 1')).toBeTruthy();
     rerender({ position: pos(2) });
     expect(screen.getByText('Bar 3 of 8')).toBeTruthy();
     expect(props.onStop).not.toHaveBeenCalled();

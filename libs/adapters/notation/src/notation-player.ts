@@ -29,6 +29,10 @@ export interface NotationPlayer {
   /** The bar under the playback cursor. */
   onBar(cb: (bar: number) => void): () => void;
   onPlaying(cb: (playing: boolean) => void): () => void;
+  /** Each beat of the count before the music, from 1, then null when the music starts. */
+  onCount?(cb: (beat: number | null) => void): () => void;
+  /** Fires once the drum sounds are loaded and Play can be heard; at once if they already are. */
+  onReady?(cb: () => void): () => void;
   /** Fires each time looped playback wraps back to the range start. */
   onLoopPass(cb: () => void): () => void;
   /** Fires when the user selects or clears a playback range directly on the score. */
