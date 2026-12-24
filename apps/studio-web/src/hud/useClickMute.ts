@@ -6,6 +6,7 @@ const silence = (s: MetronomeSettings): MetronomeSettings => ({
   ...s,
   accents: s.accents.map(() => 'mute' as const),
   subdivisionLevel: 'mute',
+  between: null,
 });
 
 /**

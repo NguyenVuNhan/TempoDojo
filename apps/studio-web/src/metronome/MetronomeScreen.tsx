@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { WebAudioMetronome } from '@tempodojo/audio-web';
-import { isBarMuted, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
+import { DEFAULT_SETTINGS, isBarMuted, normalizeSettings, type MetronomeSettings } from '@tempodojo/core-metronome';
 import { createDexiePresetRepository } from '@tempodojo/storage';
 import { BeatFrame } from '../hud/BeatFrame';
 import { Dock, MuteButton } from '../hud/Dock';
@@ -188,9 +188,10 @@ export function MetronomeScreen({ deps, onTransport, tip }: MetronomeScreenProps
         repo={resolved.repo}
         current={settings}
         onLoad={(preset) => {
-          m.setSettings(preset.settings);
+          const loaded = normalizeSettings({ ...DEFAULT_SETTINGS, ...preset.settings });
+          m.setSettings(loaded);
           setPresetName(preset.name);
-          setLoadedAs(JSON.stringify(normalizeSettings({ ...settings, ...preset.settings })));
+          setLoadedAs(JSON.stringify(loaded));
           setSheet(null);
         }}
         onClose={() => setSheet(null)}
