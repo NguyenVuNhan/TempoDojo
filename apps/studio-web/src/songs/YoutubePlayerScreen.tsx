@@ -96,6 +96,17 @@ export function YoutubePlayerScreen({
   const videoRef = useRef<VideoPlayer | null>(null);
   const playingRef = useRef(false);
   const previewing = useRef(false);
+  const pendingSeek = useRef<number | null>(null);
+  const lastSeek = useRef(-Infinity);
+  const seekTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(seekTimer.current), []);
+  const flushSeek = () => {
+    window.clearTimeout(seekTimer.current);
+    if (pendingSeek.current === null) return;
+    videoRef.current?.seek(pendingSeek.current);
+    pendingSeek.current = null;
+    lastSeek.current = performance.now();
+  };
   const pausedPreview = useRef(false);
   const countInRunningRef = useRef(false);
   const countInUnsubRef = useRef<(() => void) | null>(null);
@@ -412,7 +423,16 @@ export function YoutubePlayerScreen({
           onPreview={(time) => {
             previewing.current = time !== null;
             pausedPreview.current = !playingRef.current;
-            if (time !== null) videoRef.current?.seek(time);
+            // Avoid restarting YouTube buffering on every pointer event. Flush on release.
+            if (time !== null) pendingSeek.current = time;
+            const delay = 120 - (performance.now() - lastSeek.current);
+            if (time === null || delay <= 0) {
+              flushSeek();
+              if (time === null) lastSeek.current = -Infinity;
+            } else {
+              window.clearTimeout(seekTimer.current);
+              seekTimer.current = window.setTimeout(flushSeek, delay);
+            }
           }}
           onMark={handleMark}
         />
