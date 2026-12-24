@@ -11,6 +11,8 @@ const BOTTOM_PAD = 14;
 const TUPLET_BAND = 13;
 const LINE_SPACING = 8;
 const MAX_SCALE = 2.2;
+/** Notes spread out to fill a line, up to this much past their own width; wider and a beat falls apart. */
+const MAX_SPREAD = 1.8;
 
 const OPEN_MARGIN = 4;
 const OPEN_MAX_SCALE = 1.9;
@@ -49,6 +51,8 @@ export interface BarShape {
   tuplet: boolean;
 }
 
+const tappable = (notePx: number) => Math.round(notePx) >= MIN_NOTE_PX;
+
 const slotWidth = (notes: number): number => (notes === 1 ? 38 : notes === 2 ? 28 : 22);
 
 function vertical(tuplet: boolean): { beamY: number; noteY: number; height: number } {
@@ -58,27 +62,51 @@ function vertical(tuplet: boolean): { beamY: number; noteY: number; height: numb
   return { beamY, noteY, height };
 }
 
-/** Computes line breaking and scaling for the full bar. */
+/** Notes may be drawn this much smaller if another line then makes them wide enough to tap. */
+const WORTH_TAPPING = 0.8;
+
+/**
+ * Breaks the bar into the lines that draw it largest, then spreads the notes over the width that is left.
+ * If that leaves them too narrow to tap, more lines are tried.
+ */
 export function layoutBar(shape: BarShape, box: Box): ClickGeometry {
-  const slot = slotWidth(shape.notes);
+  const tight = slotWidth(shape.notes);
   const beatPad = BEAT_PAD;
   const margin = MARGIN;
-  const beatWidth = shape.notes * slot + 2 * beatPad;
+  const tightBeat = shape.notes * tight + 2 * beatPad;
   const { beamY, noteY, height } = vertical(shape.tuplet);
 
   const fit = fitStaff({
     beats: shape.beats,
     width: box.width,
     height: box.height,
-    lineWidth: (beats) => beats * beatWidth + 2 * margin,
+    lineWidth: (beats) => beats * tightBeat + 2 * margin,
     lineHeight: height,
     gap: LINE_SPACING,
     maxScale: MAX_SCALE,
   });
 
+  const measured = box.width > 0 && box.height > 0;
+  const split = (beatsPerLine: number, scale: number) => {
+    const room = ((box.width / scale - 2 * margin) / beatsPerLine - 2 * beatPad) / shape.notes;
+    const slot = Math.max(tight, Math.min(tight * MAX_SPREAD, room));
+    return { beatsPerLine, scale, slot, notePx: slot * scale };
+  };
+  let best = split(fit.beatsPerLine, fit.scale);
+  for (let beats = fit.beatsPerLine - 1; measured && beats >= 1 && !tappable(best.notePx); beats--) {
+    const lines = Math.ceil(shape.beats / beats);
+    // The same lines, less evenly filled.
+    if (Math.ceil(shape.beats / lines) !== beats) continue;
+    const scale = Math.min(MAX_SCALE, box.width / (beats * tightBeat + 2 * margin), box.height / (lines * (height + LINE_SPACING) - LINE_SPACING));
+    const other = split(beats, scale);
+    if (tappable(other.notePx) && scale >= fit.scale * WORTH_TAPPING) best = other;
+  }
+  const { beatsPerLine, scale, slot, notePx } = best;
+  const beatWidth = shape.notes * slot + 2 * beatPad;
+
   return {
-    beatsPerLine: fit.beatsPerLine,
-    scale: fit.scale,
+    beatsPerLine,
+    scale,
     slot,
     beatPad,
     beatWidth,
@@ -86,14 +114,14 @@ export function layoutBar(shape: BarShape, box: Box): ClickGeometry {
     beamY,
     noteY,
     height,
-    notePx: slot * fit.scale,
+    notePx,
   };
 }
 
 /** Chooses direct note tapping (`'notes'`) or beat-first tapping (`'beats'`). */
 export function clickMode(shape: BarShape, box: Box): 'notes' | 'beats' {
   if (box.width <= 0 || box.height <= 0) return 'notes';
-  return Math.round(layoutBar(shape, box).notePx) >= MIN_NOTE_PX ? 'notes' : 'beats';
+  return tappable(layoutBar(shape, box).notePx) ? 'notes' : 'beats';
 }
 
 /** Splits the staff box between the overview bar and the open beat. */

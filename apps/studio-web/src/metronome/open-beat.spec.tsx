@@ -69,18 +69,19 @@ describe('ClickStaff: opening a beat', () => {
   });
 
   it('stays open when the staff grows taller, and is still opened by beat after closing', () => {
-    setup(quarters(4, 4));
-    resize(324, 135);
+    setup(quarters(4, 5));
+    // At this height the notes are too narrow; at the next one, on its own, they would not be.
+    resize(372, 110);
     press('Beat 1');
-    resize(324, 264);
+    resize(372, 204);
     expect(openBeats()).toEqual(['Beat 1']);
     press('Beat 1');
-    resize(324, 135);
+    resize(372, 110);
     expect(noteButtons()).toHaveLength(0);
   });
 
   it('closes on rotation', () => {
-    setup(quarters(4, 4));
+    setup(quarters(4, 6));
     resize(324, 135);
     press('Beat 1');
     resize(780, 84);
@@ -92,9 +93,23 @@ describe('ClickStaff: opening a beat', () => {
     const { show } = setup();
     resize(372, 204);
     press('Beat 8');
-    show(quarters(4, 5));
+    show(quarters(4, 6));
     expect(openBeats()).toEqual([]);
     expect(noteButtons()).toHaveLength(0);
+  });
+
+  it('a beat keeps the keyboard focus when opening it breaks the bar anew', () => {
+    const { container } = setup(quarters(4, 6));
+    resize(353, 228);
+    const lines = () => container.querySelectorAll('.staff-lines:first-child svg').length;
+    const before = lines();
+    const beat = screen.getByRole('button', { name: 'Beat 4' });
+    beat.focus();
+    press('Beat 4');
+    expect(lines()).not.toBe(before);
+    expect(document.activeElement).toBe(beat);
+    press('Beat 4');
+    expect(document.activeElement).toBe(beat);
   });
 
   it('stays open while its own notes change', () => {

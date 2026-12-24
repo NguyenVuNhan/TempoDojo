@@ -2,12 +2,14 @@ export interface ClickHit {
   key: string;
   label: string;
   left: number;
+  top: number;
   width: number;
+  height: number;
   expanded?: boolean;
   onPress: () => void;
 }
 
-/** Row of transparent hit buttons laid over a staff line, with roving tabindex and arrow-key movement. */
+/** Transparent buttons laid over the whole staff, not inside its lines, so one keeps its focus when the bar breaks anew; with roving tabindex and arrow-key movement. */
 export function ClickHits({
   items,
   tabStop,
@@ -28,7 +30,7 @@ export function ClickHits({
           aria-label={item.label}
           aria-expanded={item.expanded}
           tabIndex={item.key === tabStop ? 0 : -1}
-          style={{ left: item.left, width: item.width }}
+          style={{ left: item.left, top: item.top, width: item.width, height: item.height }}
           onClick={() => {
             onTabStop(item.key);
             item.onPress();

@@ -1,4 +1,4 @@
-import { clickMode, layoutOpenBeat, splitOpen } from './click-layout';
+import { clickMode, layoutBar, layoutOpenBeat, splitOpen } from './click-layout';
 
 const boxes = {
   '390x844': [353, 228],
@@ -10,6 +10,7 @@ const boxes = {
 
 const bars = {
   eighths: [4, 2, false],
+  triplets: [4, 3, true],
   sixteenths: [4, 4, false],
   quintuplets: [4, 5, true],
   'eight in fives': [8, 5, true],
@@ -18,8 +19,9 @@ const bars = {
 describe('click-layout', () => {
   it.each([
     ['eighths', 'AAAAA'],
-    ['sixteenths', 'AABBA'],
-    ['quintuplets', 'BBBBA'],
+    ['triplets', 'AAAAA'],
+    ['sixteenths', 'AAAAA'],
+    ['quintuplets', 'BABAA'],
     ['eight in fives', 'BBBBA'],
   ] as const)('%s: A or B on each screen', (name, expected) => {
     const [beats, notes, tuplet] = bars[name];
@@ -27,6 +29,17 @@ describe('click-layout', () => {
       clickMode({ beats, notes, tuplet }, { width, height }) === 'notes' ? 'A' : 'B',
     );
     expect(got.join('')).toBe(expected);
+  });
+
+  it('spreads the notes over the width without leaving the box', () => {
+    for (const [width, height] of Object.values(boxes)) {
+      for (const [beats, notes, tuplet] of Object.values(bars)) {
+        const g = layoutBar({ beats, notes, tuplet }, { width, height });
+        const lines = Math.ceil(beats / g.beatsPerLine);
+        expect((g.beatsPerLine * g.beatWidth + 2 * g.margin) * g.scale).toBeLessThanOrEqual(width + 0.01);
+        expect((lines * (g.height + 8) - 8) * g.scale).toBeLessThanOrEqual(height + 0.01);
+      }
+    }
   });
 
   it('is direct until measured', () => {
