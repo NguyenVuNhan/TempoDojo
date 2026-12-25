@@ -134,6 +134,11 @@ def test_switch_and_drain(tmp_path, monkeypatch, image):
         compose("restart", "stem-proxy")
         proxy.switch("blue", 12)
         proxy.close()
-        assert fetch("/")[0] == 503
+        # For about 0.1 s after a reload, Nginx's old worker still takes requests too. `drained` waits for it to end.
+        for _ in range(50):
+            if fetch("/")[0] == 503:
+                break
+            time.sleep(.1)
+        assert [fetch("/")[0] for _ in range(5)] == [503] * 5
     finally:
         compose("down")

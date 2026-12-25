@@ -1,10 +1,12 @@
 """The service on its two ports, started the way it runs."""
 
+import asyncio
 import socket
 import urllib.error
 import urllib.request
 
 import pytest
+import uvicorn
 
 from stemapp.nas.__main__ import app_listener, new_app_keys
 from stemapp.nas.app import build
@@ -29,6 +31,36 @@ def test_the_app_port_opens_and_closes(tmp_path):
         assert b"no longer active" in answer.value.read()
     with pytest.raises(urllib.error.URLError):
         urllib.request.urlopen(request, timeout=5)
+    parts.database.close()
+
+
+def test_the_service_waits_until_the_app_port_answers(tmp_path, monkeypatch):
+    real = uvicorn.Server.startup
+
+    async def slow(self, *args, **kwargs):
+        await asyncio.sleep(1)
+        await real(self, *args, **kwargs)
+
+    monkeypatch.setattr(uvicorn.Server, "startup", slow)
+    config = Config(tmp_path, "http://localhost", app_port=free_port())
+    parts = build(config)
+    with app_listener(config, parts.app_api):
+        with socket.create_connection(("127.0.0.1", config.app_port), timeout=0.5):
+            pass
+    parts.database.close()
+
+
+def test_an_app_port_that_fails_to_start_stops_the_service(tmp_path, monkeypatch):
+    async def broken(self, *args, **kwargs):
+        raise RuntimeError("no luck")
+
+    monkeypatch.setattr(uvicorn.Server, "startup", broken)
+    monkeypatch.setattr("threading.excepthook", lambda _: None)
+    config = Config(tmp_path, "http://localhost", app_port=free_port())
+    parts = build(config)
+    with pytest.raises(SystemExit):
+        with app_listener(config, parts.app_api):
+            pytest.fail("the service went on without its app port")
     parts.database.close()
 
 

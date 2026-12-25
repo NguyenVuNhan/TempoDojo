@@ -41,12 +41,16 @@ def new_app_keys(database: Database) -> tuple[str, str]:
 
 @contextmanager
 def app_listener(config: Config, app: FastAPI) -> Iterator[None]:
-    """Serves TempoDojo's port beside the main one. If the port is taken, the whole service stops right here."""
+    """Serves TempoDojo's port beside the main one. If it can't, the whole service stops right here."""
     settings = uvicorn.Config(app, host=config.host, port=config.app_port, **_SERVING)
     server, listening = uvicorn.Server(settings), settings.bind_socket()
     thread = threading.Thread(target=server.run, args=([listening],), name="app-api")
     thread.start()
     try:
+        while not server.started:
+            if not thread.is_alive():
+                raise SystemExit("The port for TempoDojo could not be opened.")
+            time.sleep(0.02)
         yield
     finally:
         server.should_exit = True
