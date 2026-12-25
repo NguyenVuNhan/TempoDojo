@@ -1,5 +1,6 @@
 """Private song lists, known YouTube videos, plays and usage numbers."""
 
+import contextlib
 import secrets
 import time
 from collections.abc import Callable
@@ -27,70 +28,80 @@ class Entries:
         self._now = now
 
     def add(self, person_id: int, video: str, name: tuple[str, str] | None) -> dict:
-        title, artist = name if name is not None else (UNNAMED, "")
         with self._queue.adding:
-            with self._database.read() as db:
-                own = db.execute(
-                    f"SELECT {_ENTRY_COLS} FROM entries WHERE person_id = ? AND video = ?",
-                    (person_id, video),
-                ).fetchone()
-            if own is not None:
-                song = self._song_or_none(own["song_id"])
-                if song is not None:
-                    if song["status"] == "failed":
-                        self._queue.retry(song["id"])
-                    return dict(own)
+            try:
+                return self._add(person_id, video, name)
+            except KeyError:  # the owner deleted the song just now, so this time it gets a new one
+                return self._add(person_id, video, name)
 
-            song: dict[str, Any] | None = None
-            shift = 0.0
-            stale_known = False
-            from_library = False
-            with self._database.read() as db:
-                known = db.execute("SELECT song_id, shift FROM known WHERE video = ?", (video,)).fetchone()
-            if known is not None:
-                song = self._song_or_none(known["song_id"])
-                if song is not None:
-                    shift = known["shift"]
-                else:
-                    stale_known = True
-
-            if song is None:
-                found = self._library.find_video(video)
-                if found is not None:
-                    song = found
-                    from_library = True
-
-            ready = song is not None and song["status"] == "ready" and not (from_library and song.get("sameAs"))
-            if not ready and self._waiting_count(person_id) >= MOST_WAITING:
-                raise TooMany(f"{MOST_WAITING} songs are already waiting. Add more when one is done.")
-
+    def _add(self, person_id: int, video: str, name: tuple[str, str] | None) -> dict:
+        title, artist = name if name is not None else (UNNAMED, "")
+        with self._database.read() as db:
+            own = db.execute(
+                f"SELECT {_ENTRY_COLS} FROM entries WHERE person_id = ? AND video = ?",
+                (person_id, video),
+            ).fetchone()
+        if own is not None:
+            song = self._song_or_none(own["song_id"])
             if song is not None:
-                if song["status"] == "failed" or (from_library and song.get("sameAs")):
-                    song = self._queue.retry(song["id"])
-            else:
-                song = self._library.add_video(video, title, artist, sound_only=True)
+                if song["status"] == "failed":
+                    self._queue.retry(song["id"])
+                if own["title"] != UNNAMED or name is None:
+                    return dict(own)
+                with self._database.use() as db:
+                    db.execute("UPDATE entries SET title = ?, artist = ? WHERE id = ?", (title, artist, own["id"]))
+                return {**dict(own), "title": title, "artist": artist}
 
-            entry = {
-                "id": secrets.token_hex(8),
-                "person_id": person_id,
-                "video": video,
-                "title": title,
-                "artist": artist,
-                "song_id": song["id"],
-                "shift": shift,
-                "added": self._now(),
-            }
-            with self._database.use() as db:
-                if stale_known:
-                    db.execute("DELETE FROM known WHERE video = ?", (video,))
-                if own is not None:
-                    db.execute("DELETE FROM entries WHERE id = ?", (own["id"],))
-                db.execute(
-                    f"INSERT INTO entries ({_ENTRY_COLS})"
-                    " VALUES (:id, :person_id, :video, :title, :artist, :song_id, :shift, :added)",
-                    entry,
-                )
-            return entry
+        song: dict[str, Any] | None = None
+        shift = 0.0
+        stale_known = False
+        from_library = False
+        with self._database.read() as db:
+            known = db.execute("SELECT song_id, shift FROM known WHERE video = ?", (video,)).fetchone()
+        if known is not None:
+            song = self._song_or_none(known["song_id"])
+            if song is not None:
+                shift = known["shift"]
+            else:
+                stale_known = True
+
+        if song is None:
+            found = self._library.find_video(video)
+            if found is not None:
+                song = found
+                from_library = True
+
+        ready = song is not None and song["status"] == "ready" and not (from_library and song.get("sameAs"))
+        if not ready and self._waiting_count(person_id) >= MOST_WAITING:
+            raise TooMany(f"{MOST_WAITING} songs are already waiting. Add more when one is done.")
+
+        if song is not None:
+            if song["status"] == "failed" or (from_library and song.get("sameAs")):
+                song = self._queue.retry(song["id"])
+        else:
+            song = self._library.add_video(video, title, artist, sound_only=True)
+
+        entry = {
+            "id": secrets.token_hex(8),
+            "person_id": person_id,
+            "video": video,
+            "title": title,
+            "artist": artist,
+            "song_id": song["id"],
+            "shift": shift,
+            "added": self._now(),
+        }
+        with self._database.use() as db:
+            if stale_known:
+                db.execute("DELETE FROM known WHERE video = ?", (video,))
+            if own is not None:
+                db.execute("DELETE FROM entries WHERE id = ?", (own["id"],))
+            db.execute(
+                f"INSERT INTO entries ({_ENTRY_COLS})"
+                " VALUES (:id, :person_id, :video, :title, :artist, :song_id, :shift, :added)",
+                entry,
+            )
+        return entry
 
     def get(self, person_id: int, entry_id: str) -> tuple[dict, dict]:
         with self._database.read() as db:
@@ -107,9 +118,17 @@ class Entries:
         return dict(row), song
 
     def remove(self, person_id: int, entry_id: str) -> None:
-        with self._database.use() as db:
-            if not db.execute("DELETE FROM entries WHERE id = ? AND person_id = ?", (entry_id, person_id)).rowcount:
-                raise KeyError(entry_id)
+        with self._queue.adding:
+            with self._database.use() as db:
+                row = db.execute(
+                    "DELETE FROM entries WHERE id = ? AND person_id = ? RETURNING song_id", (entry_id, person_id)
+                ).fetchone()
+                if row is None:
+                    raise KeyError(entry_id)
+                wanted = db.execute("SELECT 1 FROM entries WHERE song_id = ?", (row["song_id"],)).fetchone()
+            if wanted is None:
+                with contextlib.suppress(KeyError):  # deleted already
+                    self._queue.unwanted(row["song_id"])
 
     def played(self, person_id: int, entry_id: str) -> None:
         entry, _ = self.get(person_id, entry_id)

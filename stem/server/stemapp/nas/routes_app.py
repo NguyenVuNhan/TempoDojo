@@ -4,6 +4,7 @@ People only ever see their own list. Nothing here may tell them whether a split 
 """
 
 import hmac
+import ipaddress
 import re
 from typing import Any
 
@@ -16,7 +17,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from stemapp.nas.db import Database
 from stemapp.nas.entries import Entries, TooMany
 from stemapp.nas.errors import answer, refusal, tell_errors
-from stemapp.nas.guard import APP_KEY
+from stemapp.nas.guard import APP_KEY, Busy
 from stemapp.nas.library import Library, has_room
 from stemapp.nas.passes import DevicesFull, Passes
 from stemapp.nas.people import Refused, fingerprint
@@ -41,8 +42,9 @@ class Link(BaseModel):
 class AppGuard:
     """Lets nothing through without Cloudflare's key and, except for activating, a pass that still counts."""
 
-    def __init__(self, app, database: Database, passes: Passes) -> None:
+    def __init__(self, app, database: Database, passes: Passes, busy: Busy) -> None:
         self._app = app
+        self._busy = busy
         self._database = database
         self._passes = passes
 
@@ -50,6 +52,10 @@ class AppGuard:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
+        with self._busy:
+            await self._http(scope, receive, send)
+
+    async def _http(self, scope, receive, send) -> None:
         headers = Headers(scope=scope)
 
         async def send_safely(message) -> None:
@@ -98,7 +104,9 @@ class AppGuard:
         return wanted is not None and hmac.compare_digest(fingerprint(key), wanted)
 
 
-def create_app_api(database: Database, library: Library, queue: Queue, passes: Passes, entries: Entries) -> FastAPI:
+def create_app_api(
+    database: Database, library: Library, queue: Queue, passes: Passes, entries: Entries, busy: Busy,
+) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     tell_errors(app)
 
@@ -142,6 +150,10 @@ def create_app_api(database: Database, library: Library, queue: Queue, passes: P
 
     @app.post(ACTIVATE)
     def activate(form: Activation, request: Request) -> dict[str, str]:
+        try:
+            ipaddress.ip_address(request.state.address)
+        except ValueError:  # wrong guesses would count for everybody at once
+            raise HTTPException(400, "The caller's address is missing.") from None
         person, device_pass = passes.activate(form.code, form.label, request.state.address)
         return {"name": person.name, "pass": device_pass}
 
@@ -189,5 +201,5 @@ def create_app_api(database: Database, library: Library, queue: Queue, passes: P
             raise HTTPException(404, "Part not found.")
         return FileResponse(path, media_type="audio/mp4")
 
-    app.add_middleware(AppGuard, database=database, passes=passes)
+    app.add_middleware(AppGuard, database=database, passes=passes, busy=busy)
     return app

@@ -4,7 +4,9 @@ import hmac
 import ipaddress
 import re
 import socket
+import threading
 import time
+from contextlib import nullcontext
 from urllib.parse import urlsplit
 
 from starlette.concurrency import run_in_threadpool
@@ -42,6 +44,22 @@ _POLICY = (
 )
 
 
+class Busy:
+    """Counts the requests that are running on both ports, each of which has a thread of its own."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self.count = 0
+
+    def __enter__(self) -> None:
+        with self._lock:
+            self.count += 1
+
+    def __exit__(self, *_error) -> None:
+        with self._lock:
+            self.count -= 1
+
+
 class _TooBig(Exception):
     pass
 
@@ -64,8 +82,9 @@ def _is_private(address: str) -> bool:
 
 
 class Guard:
-    def __init__(self, app, config: Config, database: Database, people: People) -> None:
+    def __init__(self, app, config: Config, database: Database, people: People, busy: Busy) -> None:
         self._app = app
+        self._busy = busy
         self._config = config
         self._database = database
         self._people = people
@@ -78,14 +97,8 @@ class Guard:
         if scope["type"] != "http":
             await self._app(scope, receive, send)
             return
-        # A single Uvicorn event loop owns the count for this slot.
-        state = scope["app"].state
-        counted = not scope["path"].startswith("/internal/")
-        state.requests += int(counted)
-        try:
+        with nullcontext() if scope["path"].startswith("/internal/") else self._busy:
             await self._http(scope, receive, send)
-        finally:
-            state.requests -= int(counted)
 
     async def _http(self, scope, receive, send) -> None:
         headers = Headers(scope=scope)

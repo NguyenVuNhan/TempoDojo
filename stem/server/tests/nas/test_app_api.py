@@ -1,3 +1,5 @@
+import asyncio
+import contextlib
 import io
 import json
 from types import SimpleNamespace
@@ -24,7 +26,7 @@ def api(nas, clock, monkeypatch):
     passes, entries = Passes(nas.database, clock), Entries(nas.database, nas.library, nas.queue, clock)
     nas.queue.on_same, nas.queue.on_named = entries.moved, entries.named
     nas.database.set(APP_KEY, fingerprint(SECRET))
-    app = create_app_api(nas.database, nas.library, nas.queue, passes, entries)
+    app = create_app_api(nas.database, nas.library, nas.queue, passes, entries, nas.busy)
 
     def client(device_pass=None, key=SECRET, caller="203.0.113.9"):
         headers = {"X-Stem-Client": caller}
@@ -239,3 +241,49 @@ def test_a_split_that_failed_for_being_the_same_says_nothing_about_the_other(api
     assert (answer.json()["status"], answer.json()["error"]) == ("failed", "This didn't work. Try again.")
     assert "rivate" not in answer.text and "same" not in answer.text
     assert person.post("/app/v1/songs", json={"link": LINK}).json()["status"] == "waiting"
+
+
+@pytest.mark.parametrize("leaves", [False, True])
+def test_an_update_can_see_that_a_piece_is_still_on_its_way(api, nas, leaves):
+    person = api.join("Max")
+    song = person.http.post("/app/v1/songs", json={"link": LINK}).json()["id"]
+    api.finish()
+    updater = TestClient(nas.app, base_url="http://localhost", client=("127.0.0.1", 5000))
+    running, asked = [], []
+
+    async def receive():
+        if asked:
+            await asyncio.sleep(60)  # nothing more to say
+        asked.append(True)
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        running.append(updater.get("/internal/requests").json())
+        if leaves and message["type"] == "http.response.body":
+            raise OSError("the phone is gone")
+
+    path = f"/app/v1/songs/{song}/drums/0000.m4a"
+    headers = [(b"x-stem-key", SECRET.encode()), (b"authorization", f"Bearer {person.device_pass}".encode())]
+    scope = {"type": "http", "method": "GET", "path": path, "raw_path": path.encode(), "query_string": b"",
+             "root_path": "", "scheme": "http", "http_version": "1.1", "headers": headers}
+    with contextlib.suppress(Exception):
+        asyncio.run(api.app(scope, receive, send))
+    assert len(running) >= 2 and set(running) == {1}
+    assert updater.get("/internal/requests").json() == 0
+
+
+@pytest.mark.parametrize("caller", ["", "unknown", "203.0.113.9, 198.51.100.7"])
+def test_a_code_is_not_looked_at_without_a_real_address(api, caller):
+    code = api.join("Max").code
+    for _ in range(12):
+        answer = api.client(caller=caller).post("/app/v1/activate", json={"code": "AAAA-AAAA-AAAA-AAAA"})
+        assert (answer.status_code, answer.json()) == (400, {"detail": "The caller's address is missing."})
+    assert api.client().post("/app/v1/activate", json={"code": code}).status_code == 200
+
+
+def test_adding_and_removing_leaves_no_work_behind(api, nas):
+    person = api.join("Max").http
+    for number in range(10):
+        song = person.post("/app/v1/songs", json={"link": f"https://youtu.be/aqz-KE-bp{number:02}"}).json()["id"]
+        assert person.delete(f"/app/v1/songs/{song}").status_code == 204
+    assert nas.library.list() == []
