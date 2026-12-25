@@ -9,7 +9,7 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 
-REPOSITORY = "NguyenVuNhan/practice-player"
+REPOSITORY = "NguyenVuNhan/TempoDojo"
 IMAGE = "ghcr.io/nguyenvunhan/practice-player-nas"
 BUNDLE = "worker.zip"
 MANIFEST = "release.json"
@@ -58,12 +58,12 @@ class Release:
 
 
 def select(releases: list[dict], installed: int) -> Release | None:
-    """Pass all GitHub pages flattened. Enrich each release with repository and
-    private from the repository API and manifest from the release.json asset.
+    """Pass all GitHub pages flattened. Enrich each release with repository from
+    the repository API and manifest from the release.json asset.
     """
     candidates = {}
     for row in releases:
-        if (row.get("repository") != REPOSITORY or row.get("private") is not True
+        if (row.get("repository") != REPOSITORY
                 or row.get("draft") is not False or row.get("prerelease") is not False):
             continue
         assets = row.get("assets")

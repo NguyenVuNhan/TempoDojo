@@ -52,7 +52,7 @@ class GitHub:
     def seen(self, installed=0):
         """What the machines would pick."""
         return select([dict(
-            repository=REPOSITORY, private=True, tag_name=tag, target_commitish=row["commit"], draft=row["draft"],
+            repository=REPOSITORY, tag_name=tag, target_commitish=row["commit"], draft=row["draft"],
             prerelease=False, assets=[dict(name=name, state="uploaded") for name in row["files"]],
             manifest=json.loads(row["files"]["release.json"]),
         ) for tag, row in self.releases.items()], installed)

@@ -15,8 +15,7 @@ MANIFEST = json.loads((Path(__file__).parent / "fixtures/release.json").read_tex
 
 def published(build=12, **changes):
     return dict(
-        repository="NguyenVuNhan/practice-player",
-        private=True,
+        repository="NguyenVuNhan/TempoDojo",
         tag_name=f"main-{build}",
         target_commitish=MANIFEST["commit"],
         draft=False,
@@ -35,7 +34,7 @@ def test_highest_published_build_on_any_page():
 
 
 @pytest.mark.parametrize("changes", [
-    dict(repository="someone/practice-player"), dict(private=False), dict(prerelease=True),
+    dict(repository="NguyenVuNhan/practice-player"), dict(repository="someone/TempoDojo"), dict(prerelease=True),
     dict(tag_name="main-13"), dict(target_commitish="d" * 40),
     dict(assets=[dict(name="release.json", state="uploaded")]),
     dict(assets=[dict(name="release.json", state="uploaded"), dict(name="worker.zip", state="starter")]),

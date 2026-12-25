@@ -1,4 +1,4 @@
-"""Private release discovery for both hosts. Credentials stay on the API origin."""
+"""Release discovery for both hosts. Credentials stay on the API origin."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,7 @@ def _get(path: str, asset: bool = False) -> bytes:
                 raise ValueError
             return data
     except (OSError, HTTPException, ValueError, KeyError):
-        raise Unavailable("Private release download failed") from None
+        raise Unavailable("Release download failed") from None
 
 
 def _json(path, **kwargs):
@@ -59,8 +59,8 @@ def _asset(row, name):
 
 def latest(installed: int) -> Release | None:
     repo = _json("")
-    if repo.get("full_name") != REPOSITORY or repo.get("private") is not True:
-        raise RuntimeError("Expected private release repository")
+    if repo.get("full_name") != REPOSITORY:
+        raise RuntimeError("Unexpected release repository")
     page = 1
     builds = {}
     while True:
@@ -79,7 +79,7 @@ def latest(installed: int) -> Release | None:
         candidates = []
         for row in builds[build]:
             manifest = _json(_asset(row, MANIFEST), asset=True)
-            candidates.append(dict(row, repository=REPOSITORY, private=True, manifest=manifest))
+            candidates.append(dict(row, repository=REPOSITORY, manifest=manifest))
         release = select(candidates, installed)
         if release:
             return release

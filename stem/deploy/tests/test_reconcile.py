@@ -15,7 +15,7 @@ FIRST = Release.from_dict(json.loads((Path(__file__).parent / "fixtures/release.
 NEXT = replace(FIRST, build=13, image=FIRST.image.replace("b" * 64, "d" * 64))
 
 
-def test_private_pages_and_asset_redirect(monkeypatch):
+def test_pages_and_asset_redirect(monkeypatch):
     from deploy import download
 
     def row(item):
@@ -25,7 +25,7 @@ def test_private_pages_and_asset_redirect(monkeypatch):
 
     def api(path, **kwargs):
         if not path:
-            return dict(private=True, full_name=REPOSITORY)
+            return dict(private=False, full_name=REPOSITORY)
         if "page=1&" in path:
             return [row(FIRST)] + [dict(row(NEXT), draft=True)] * 99
         if "page=2&" in path:
@@ -38,6 +38,15 @@ def test_private_pages_and_asset_redirect(monkeypatch):
     request = Request("https://api.github.com/test", headers={"Authorization": "Bearer secret"})
     redirected = download.Redirect().redirect_request(request, None, 302, "", {}, "https://cdn.test/signed")
     assert not redirected.has_header("Authorization")
+
+
+@pytest.mark.parametrize("name", ["NguyenVuNhan/practice-player", "someone/TempoDojo", None])
+def test_another_repository_is_refused(monkeypatch, name):
+    from deploy import download
+
+    monkeypatch.setattr(download, "_json", lambda path, **kwargs: {"full_name": name, "private": True})
+    with pytest.raises(RuntimeError, match="Unexpected release repository"):
+        download.latest(0)
 
 
 @pytest.fixture
