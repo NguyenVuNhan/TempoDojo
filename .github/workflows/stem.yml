@@ -1,0 +1,282 @@
+# Tests every change to stem/. On master, also publishes one release for both machines, which they fetch by themselves
+# (stem/docs/deployment.md), and the images for the set-up by hand (stem/docs/setup-nas.md).
+# The build number is the run number plus 100, so this file must keep its name. Builds up to 100 are kept for the
+# repository this came from, which got to 8.
+name: STEM
+
+on:
+  push:
+    branches: [master]
+    # Changing only the guides needs no new images.
+    paths: ["stem/**", "!stem/**.md", ".github/workflows/stem.yml"]
+  pull_request:
+    paths: ["stem/**", ".github/workflows/stem.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# For the commands. Paths given to actions start at the root of the repository.
+defaults:
+  run:
+    working-directory: stem
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  server:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.13
+      # Without the AI packages, which also proves the NAS service doesn't need them.
+      - run: uv sync --locked
+      - run: uv run --no-sync pytest -q
+      # Those with Docker run below, against the image that is published.
+      - run: >-
+          uv run --no-sync pytest -q deploy/tests --ignore deploy/tests/test_image.py
+          --ignore deploy/tests/test_proxy.py --ignore deploy/tests/test_pair_e2e.py
+      # The update task runs with the Python that comes with DSM.
+      - run: >-
+          uv run --no-project --python 3.8 --with pytest python -m pytest -q -c /dev/null --rootdir .
+          -p no:cacheprovider deploy/tests/test_reconcile.py
+
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: stem/web
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: stem/web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: npm test
+
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.13
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: stem/web/package-lock.json
+      - run: uv sync --locked
+      - run: npm ci --no-audit --no-fund
+        working-directory: stem/web
+      - run: npm run build
+        working-directory: stem/web
+      - run: npx playwright install --with-deps chrome
+        working-directory: stem/web
+      - run: npm run e2e
+        working-directory: stem/web
+        env:
+          STEMAPP_PYTHON: ${{ github.workspace }}/stem/.venv/bin/python
+      - if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: browser-test-results
+          path: stem/web/test-results
+          retention-days: 7
+
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: python3 -m deploy.package worker.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: bundle
+          path: stem/worker.zip
+          retention-days: 7
+          if-no-files-found: error
+
+  windows:
+    needs: [bundle]
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      UV_CACHE_DIR: ${{ github.workspace }}\.uv-cache
+      STEMAPP_TEST_BUNDLE: ${{ github.workspace }}\bundle\worker.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.13
+          enable-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: bundle
+      - run: uv sync --locked --extra worker
+      - run: >-
+          uv run --no-sync pytest -q server/tests/worker deploy/tests/test_launcher.py deploy/tests/test_release.py
+          deploy/tests/test_incidents.py deploy/tests/test_bundle_windows.py
+
+  pair:
+    needs: [bundle]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      STEMAPP_TEST_IMAGE: practice-player-nas:check
+      STEMAPP_TEST_BUNDLE: ${{ github.workspace }}/bundle/worker.zip
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.13
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundle
+          path: bundle
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: stem
+          file: stem/deploy/Dockerfile
+          target: nas
+          platforms: linux/amd64
+          load: true
+          provenance: false
+          tags: ${{ env.STEMAPP_TEST_IMAGE }}
+          cache-from: type=gha
+      - run: uv sync --locked
+      - run: uv run --no-sync pytest -q deploy/tests/test_image.py deploy/tests/test_proxy.py deploy/tests/test_pair_e2e.py
+      - run: docker save "$STEMAPP_TEST_IMAGE" | gzip > nas.tar.gz
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: image
+          path: stem/nas.tar.gz
+          retention-days: 7
+          if-no-files-found: error
+
+  # The only job that may publish. Both machines install what it publishes.
+  publish:
+    needs: [server, web, browser, bundle, windows, pair]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.13.13
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ready
+      - run: uv sync --locked --no-dev
+      - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - run: |
+          gunzip -c "$GITHUB_WORKSPACE/ready/image/nas.tar.gz" | docker load
+          uv run --no-sync python -m deploy.publish "$((GITHUB_RUN_NUMBER + 100))" "$GITHUB_SHA" \
+            practice-player-nas:check "$GITHUB_WORKSPACE/ready/bundle/worker.zip"
+        env:
+          GH_TOKEN: ${{ github.token }}
+
+  image:
+    needs: [server, web, browser]
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        # On master, the NAS image comes from the publish job.
+        part: ${{ fromJSON(github.ref == 'refs/heads/master' && '["worker"]' || '["nas", "worker"]') }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The AI packages need more room than GitHub's machine has free.
+      - if: matrix.part == 'worker'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+          df -h /
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - id: names
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository_owner }}/practice-player-${{ matrix.part }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=sha
+
+      - name: Build the NAS image and start it the way the NAS does
+        if: matrix.part == 'nas'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: stem
+          file: stem/deploy/Dockerfile
+          target: nas
+          load: true
+          tags: check
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - if: matrix.part == 'nas'
+        run: |
+          docker run -d --name check --read-only --cap-drop ALL --user 1026:100 -m 512m \
+            --tmpfs /tmp:size=16m --tmpfs /data:uid=1026,gid=100 -e STEMAPP_ADDRESS=https://songs.example.me check
+          for _ in $(seq 20); do
+            if docker exec check python -c "import urllib.request as r; r.urlopen('http://localhost:8420/api/health')"; then exit 0; fi
+            sleep 1
+          done
+          docker logs check
+          exit 1
+
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      # A pull request only checks that the image still builds. The worker's takes too long for that.
+      - if: matrix.part == 'nas' || github.event_name != 'pull_request'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: stem
+          file: stem/deploy/Dockerfile
+          target: ${{ matrix.part }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.names.outputs.tags }}
+          labels: ${{ steps.names.outputs.labels }}
+          cache-from: ${{ matrix.part == 'nas' && 'type=gha' || '' }}
+          provenance: false

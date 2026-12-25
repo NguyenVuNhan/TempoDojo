@@ -1,0 +1,34 @@
+# The PC worker, for Docker Desktop on Windows with an NVIDIA graphics card.
+# First copy .env.example to .env and fill it in. Then: docker compose up -d
+name: practice-player-worker
+services:
+  worker:
+    image: ghcr.io/nguyenvunhan/practice-player-worker:latest
+    build:
+      context: ../..
+      dockerfile: deploy/Dockerfile
+      target: worker
+    # Comes back after a crash, and whenever Docker Desktop starts.
+    restart: unless-stopped
+    environment:
+      STEMAPP_NAS: ${STEMAPP_NAS:?Copy .env.example to .env and fill it in}
+      STEMAPP_WORKER_KEY: ${STEMAPP_WORKER_KEY:?Copy .env.example to .env and fill it in}
+    volumes:
+      - work:/work
+      - ${MODELS:-models}:/models
+    # Finishing the upload of a piece takes a moment.
+    stop_grace_period: 15s
+    logging:
+      options: { max-size: 5m, max-file: "3" }
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+volumes:
+  work:
+  models:

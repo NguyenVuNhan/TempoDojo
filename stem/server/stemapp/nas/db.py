@@ -1,0 +1,186 @@
+"""The database for accounts, personal settings and jobs. Songs themselves are plain folders."""
+
+import sqlite3
+import threading
+from collections.abc import Iterator
+from contextlib import contextmanager
+from pathlib import Path
+
+from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
+
+# Raise this with every change to the tables, and teach `expand` the step from the version before.
+SCHEMA = 1
+# The newest tables this version can live with. While switching, the old version runs on the new version's
+# tables, so raise this one release before SCHEMA. See docs/deployment.md.
+NEWEST_SCHEMA = 2
+# What the last version without `job_protocol` spoke, for a job it left unfinished.
+LEGACY_PROTOCOL = 3
+_TABLES = """
+CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS people (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    owner INTEGER NOT NULL DEFAULT 0,
+    password TEXT
+);
+CREATE TABLE IF NOT EXISTS links (
+    secret TEXT PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    expires REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS sessions (
+    secret TEXT PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    last_used REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS devices (
+    secret TEXT PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE
+);
+CREATE TABLE IF NOT EXISTS settings (
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    song_id TEXT NOT NULL,
+    data TEXT NOT NULL,
+    PRIMARY KEY (person_id, song_id)
+);
+CREATE TABLE IF NOT EXISTS opened (
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    song_id TEXT NOT NULL,
+    at REAL NOT NULL,
+    PRIMARY KEY (person_id, song_id)
+);
+CREATE TABLE IF NOT EXISTS jobs (
+    id TEXT PRIMARY KEY,
+    song_id TEXT NOT NULL,
+    active INTEGER NOT NULL,
+    last_seen REAL NOT NULL,
+    used INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS prints (song_id TEXT PRIMARY KEY, print TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lost (song_id TEXT PRIMARY KEY, times INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS job_protocol (
+    job TEXT PRIMARY KEY REFERENCES jobs(id) ON DELETE CASCADE,
+    protocol INTEGER NOT NULL,
+    completed INTEGER NOT NULL DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS received (
+    song_id TEXT NOT NULL,
+    path TEXT NOT NULL,
+    sha256 TEXT NOT NULL,
+    PRIMARY KEY (song_id, path)
+);
+"""
+
+
+class Database:
+    """One connection shared by all threads; `use` gives it to one thread at a time."""
+
+    def __init__(self, path: Path, *, initialize: bool = True, backup_first: bool = False) -> None:
+        if not initialize and not path.is_file():
+            raise RuntimeError("Database migration required")
+        existing = path.exists()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self._path = path
+        self._lock = threading.RLock()
+        self._connection = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self._connection.row_factory = sqlite3.Row
+        self._connection.execute("PRAGMA foreign_keys = ON")
+        try:
+            if initialize:
+                if existing and backup_first and self._connection.execute("PRAGMA user_version").fetchone()[0] == 0:
+                    self.back_up("pre-migration.db")
+                self.expand()
+            self.validate()
+        except BaseException:
+            self.close()
+            raise
+
+    def validate(self) -> None:
+        with self.read() as db:
+            if db.execute("PRAGMA user_version").fetchone()[0] not in range(SCHEMA, NEWEST_SCHEMA + 1):
+                raise RuntimeError("Unsupported database schema")
+            # CREATE TABLE IF NOT EXISTS leaves incomplete legacy tables untouched.
+            # Compile the columns we need without scanning or changing any rows.
+            db.execute("SELECT key,value FROM meta LIMIT 0")
+            db.execute("SELECT id,name,name_key,owner,password FROM people LIMIT 0")
+            db.execute("SELECT secret,person_id,expires FROM links LIMIT 0")
+            db.execute("SELECT secret,person_id,last_used FROM sessions LIMIT 0")
+            db.execute("SELECT secret,person_id FROM devices LIMIT 0")
+            db.execute("SELECT person_id,song_id,data FROM settings LIMIT 0")
+            db.execute("SELECT id,song_id,active,last_seen,used FROM jobs LIMIT 0")
+            db.execute("SELECT song_id,times FROM lost LIMIT 0")
+            db.execute("SELECT song_id,path,sha256 FROM received LIMIT 0")
+            db.execute("SELECT song_id,print FROM prints LIMIT 0")
+            db.execute("SELECT person_id,song_id,at FROM opened LIMIT 0")
+            if db.execute(
+                "SELECT j.id,p.completed FROM jobs j LEFT JOIN job_protocol p ON j.id=p.job "
+                "WHERE j.active=1 AND COALESCE(p.protocol,?) NOT BETWEEN ? AND ? LIMIT 1",
+                (LEGACY_PROTOCOL, OLDEST_PROTOCOL, PROTOCOL)
+            ).fetchone():
+                raise RuntimeError("Unsupported active worker protocol")
+
+    def expand(self) -> None:
+        with self.use() as db:
+            version = db.execute("PRAGMA user_version").fetchone()[0]
+            if SCHEMA <= version <= NEWEST_SCHEMA:
+                return
+            if version != 0:
+                raise RuntimeError("Unsupported database schema")
+            # executescript would commit before executing the DDL.
+            for statement in _TABLES.split(";"):
+                if statement.strip():
+                    db.execute(statement)
+            db.execute(f"PRAGMA user_version={SCHEMA}")
+            self.validate()
+
+    @contextmanager
+    def read(self) -> Iterator[sqlite3.Connection]:
+        """For looking only, which works even when the disk is full."""
+        with self._lock:
+            yield self._connection
+
+    @contextmanager
+    def use(self) -> Iterator[sqlite3.Connection]:
+        """Everything inside happens completely or not at all."""
+        with self._lock:
+            if self._connection.in_transaction:
+                yield self._connection
+                return
+            self._connection.execute("BEGIN IMMEDIATE")
+            try:
+                yield self._connection
+                self._connection.execute("COMMIT")
+            except BaseException:
+                # Some errors, such as a full disk, have already undone everything.
+                if self._connection.in_transaction:
+                    self._connection.execute("ROLLBACK")
+                raise
+
+    def get(self, key: str) -> str | None:
+        with self.read() as db:
+            row = db.execute("SELECT value FROM meta WHERE key = ?", (key,)).fetchone()
+        return row["value"] if row else None
+
+    def set(self, key: str, value: str) -> None:
+        with self.use() as db:
+            db.execute("INSERT OR REPLACE INTO meta VALUES (?, ?)", (key, value))
+
+    def back_up(self, name: str | None = None) -> Path:
+        """Writes a copy that is safe to pick up at any moment, unlike the live file."""
+        target = self._path.parent / "backup" / (name or self._path.name)
+        target.parent.mkdir(exist_ok=True)
+        fresh = target.with_suffix(".new")
+        fresh.unlink(missing_ok=True)
+        copy = sqlite3.connect(fresh)
+        try:
+            with self._lock:
+                self._connection.backup(copy)
+        finally:
+            copy.close()
+        fresh.replace(target)
+        return target
+
+    def close(self) -> None:
+        with self._lock:
+            self._connection.close()
