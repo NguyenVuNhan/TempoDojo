@@ -56,7 +56,7 @@ def _ram():
     raise RuntimeError("Cannot measure available memory")
 
 
-def _preflight(data: Path, release: Release, active):
+def _preflight(data: Path, release: Release, active, rollback: bool = False):
     peak, image = (int(os.environ[key]) * 2**20 for key in ("STEMAPP_PEAK_MB", "STEMAPP_IMAGE_MB"))
     if min(peak, image) <= 0 or _ram() < peak:
         raise RuntimeError("Insufficient memory for overlap")
@@ -83,8 +83,10 @@ def _preflight(data: Path, release: Release, active):
     if active:
         if not active["schema"][0] <= release.target_schema <= active["schema"][1]:
             raise RuntimeError("Expansion would break rollback")
-        # Include protocols a racing claim could acquire during overlap.
-        protocols.update(active["protocol"])
+        # Include protocols a racing claim could acquire during overlap. Going back can't wait for that: a newer worker
+        # that the old version doesn't know waits until the PC goes back too.
+        if not rollback:
+            protocols.update(active["protocol"])
     if any(not release.protocol[0] <= p <= release.protocol[1] for p in protocols):
         raise RuntimeError("Incompatible worker lease")
 
@@ -296,7 +298,7 @@ def reconcile(retry: int | None = None, rollback: bool = False) -> None:
         if release is None:
             return
         try:
-            _preflight(data, release, active)
+            _preflight(data, release, active, rollback)
         except Exception as exc:
             raise DeployFailure(release.build, "preflight", exc, "unnecessary") from exc
         slot = "green" if active and active["slot"] == "blue" else "blue"

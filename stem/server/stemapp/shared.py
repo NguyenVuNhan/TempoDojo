@@ -5,7 +5,7 @@ SAMPLE_RATE = 44100
 # Frames in one stored piece of a part (5 seconds).
 PIECE_FRAMES = 220500
 # Raise this whenever the messages or files between the two change.
-PROTOCOL = 3
+PROTOCOL = 4
 # The oldest worker the NAS still understands. The two update at different moments, so when PROTOCOL goes up,
 # this stays behind for one release. See docs/deployment.md.
 OLDEST_PROTOCOL = 3

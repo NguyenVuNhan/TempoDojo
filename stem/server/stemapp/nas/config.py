@@ -14,6 +14,8 @@ class Config:
     proxy: str = ""
     host: str = "127.0.0.1"
     port: int = 8420
+    # For TempoDojo, see routes_app.py.
+    app_port: int = 8422
     web_dir: Path | None = None
     slot: str = ""
     build: int = 0
@@ -33,6 +35,7 @@ def load_config() -> Config:
         proxy=env.get("STEMAPP_PROXY", ""),
         host=env.get("STEMAPP_HOST", "127.0.0.1"),
         port=int(env.get("STEMAPP_PORT", "8420")),
+        app_port=int(env.get("STEMAPP_APP_PORT", "8422")),
         web_dir=Path(web_dir) if web_dir else None,
         slot=env.get("SLOT", ""),
         build=int(env["BUILD"]) if env.get("SLOT") else 0,

@@ -14,7 +14,7 @@ from stemapp.nas.settings import Settings
 @pytest.fixture
 def app_with_clock(nas, clock):
     settings = Settings(nas.database, clock)
-    app = create_app(nas.config, nas.database, nas.library, nas.people, settings, nas.queue)
+    app = create_app(nas.config, nas.database, nas.library, nas.people, settings, nas.queue, nas.passes, nas.entries)
 
     def browser(caller="203.0.113.9", peer=PROXY):
         headers = {"X-Real-IP": caller, "Origin": ADDRESS}
@@ -26,20 +26,13 @@ def app_with_clock(nas, clock):
         assert client.post("/api/setup", json=body).status_code == 200
         return client
 
-    def member(by, name="Max"):
-        link = by.post("/api/people", json={"name": name}).json()["link"]
-        client = browser()
-        body = {"secret": link.rsplit("/", 1)[1], "password": PASSWORD}
-        assert client.post("/api/join", json=body).status_code == 200
-        return client
-
     return SimpleNamespace(
         settings=settings,
         database=nas.database,
         library=nas.library,
         clock=clock,
         owner=owner,
-        member=member,
+        max=lambda: nas.people.add("Max")[0].id,
         song=nas.song,
     )
 
@@ -51,23 +44,22 @@ def _opened_at(client, song_id):
 
 def test_opened_at_is_per_person_and_null_until_that_person_opens(app_with_clock):
     owner = app_with_clock.owner()
-    member = app_with_clock.member(owner)
+    other = app_with_clock.max()
     song = app_with_clock.song(status="ready")["id"]
 
     assert _opened_at(owner, song) is None
-    assert _opened_at(member, song) is None
 
     first = app_with_clock.clock()
     assert owner.get(f"/api/songs/{song}").status_code == 200
     assert _opened_at(owner, song) == first
-    assert _opened_at(member, song) is None
+    assert app_with_clock.settings.opened(other) == {}
     assert "openedAt" not in app_with_clock.library.get(song)
 
     app_with_clock.clock.wait(30)
     second = app_with_clock.clock()
-    assert member.get(f"/api/songs/{song}").status_code == 200
+    app_with_clock.settings.opened_now(other, song)
     assert _opened_at(owner, song) == first
-    assert _opened_at(member, song) == second
+    assert app_with_clock.settings.opened(other) == {song: second}
 
 
 def test_newest_open_wins(app_with_clock):
@@ -97,11 +89,10 @@ def test_not_ready_or_missing_song_is_not_recorded(app_with_clock):
 
 def test_opened_rows_are_removed_with_the_song(app_with_clock):
     owner = app_with_clock.owner()
-    member = app_with_clock.member(owner)
     song = app_with_clock.song(status="ready")["id"]
 
     assert owner.get(f"/api/songs/{song}").status_code == 200
-    assert member.get(f"/api/songs/{song}").status_code == 200
+    app_with_clock.settings.opened_now(app_with_clock.max(), song)
     with app_with_clock.database.read() as db:
         assert db.execute("SELECT count(*) FROM opened WHERE song_id = ?", (song,)).fetchone()[0] == 2
 

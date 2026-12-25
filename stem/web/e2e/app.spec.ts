@@ -9,11 +9,13 @@ const repo = path.resolve(import.meta.dirname, '../..');
 const python = process.env.STEMAPP_PYTHON ?? path.join(repo, '.venv/Scripts/python.exe');
 const CODE = 'e2e-code';
 const KEY = 'e2e-worker-key';
+const APP_KEY = 'e2e-app-key';
 const PC: BrowserContextOptions = { viewport: { width: 1500, height: 930 } };
 const PHONE: BrowserContextOptions = { viewport: { width: 360, height: 800 }, hasTouch: true, isMobile: true };
 
 let folder: string;
 let port: number;
+let appPort: number;
 let nas: ChildProcess;
 let worker: ChildProcess | null = null;
 const home = () => `http://localhost:${port}`;
@@ -32,7 +34,7 @@ function run(script: string, ...args: string[]) {
 }
 
 async function startNas() {
-  nas = run('run_nas.py', path.join(folder, 'nas'), String(port), CODE, KEY);
+  nas = run('run_nas.py', path.join(folder, 'nas'), String(port), CODE, KEY, String(appPort), APP_KEY);
   await expect.poll(() => fetch(`${home()}/api/health`).then((r) => r.status, () => 0), { timeout: 20_000 }).toBe(200);
 }
 
@@ -46,7 +48,7 @@ async function end(child: ChildProcess) {
 
 test.beforeEach(async () => {
   folder = mkdtempSync(path.join(tmpdir(), 'stemapp-'));
-  port = await freePort();
+  [port, appPort] = [await freePort(), await freePort()];
   await startNas();
 });
 
@@ -124,21 +126,15 @@ async function owner(browser: Browser, options = PC) {
   return page;
 }
 
-async function friend(browser: Browser, by: Page, options = PHONE) {
-  await button(by, 'Olive').click();
-  await by.getByRole('menuitem', { name: 'People' }).click();
-  await by.getByLabel('Name').fill('Max');
-  await button(by, 'Add person').click();
-  const link = await by.getByLabel('Link').inputValue();
-  await button(by, 'Back to library').click();
+/** The owner on another device. */
+async function another(browser: Browser, options = PHONE) {
   const page = await newPage(browser, options);
-  await page.goto(link);
-  await expect(page.getByRole('heading', { name: 'Welcome, Max' })).toBeVisible();
-  expect(page.url()).not.toContain('join');
-  await page.getByLabel('Password').fill('battery staple');
-  await button(page, 'Start').click();
+  await page.goto(home());
+  await page.getByLabel('Name').fill('Olive');
+  await page.getByLabel('Password').fill('correct horse');
+  await button(page, 'Sign in').click();
   await expect(page.getByRole('heading', { name: 'Library' })).toBeVisible();
-  return { page, link };
+  return page;
 }
 
 /** Nothing scrolls sideways, and everything is big enough for a finger. */
@@ -157,13 +153,13 @@ async function choose(page: Page, from: number, to: number) {
   await page.mouse.up();
 }
 
-test('two people practise the same song their own way, and the NAS remembers both', async ({ browser }) => {
+test('a song is as you left it on your other device, also after the NAS restarts', async ({ browser }) => {
   const page = await owner(browser);
   await add(page, 'The Testers - First Song.wav');
   await expect(songRow(page, 'First Song').getByText('Waiting for the PC')).toBeVisible();
   startWorker();
   await ready(page, 'First Song');
-  const { page: phone, link } = await friend(browser, page);
+  const phone = await another(browser);
   await fitsFingers(phone);
 
   await openSong(page, 'First Song');
@@ -179,17 +175,6 @@ test('two people practise the same song their own way, and the NAS remembers bot
   // 4 s of music at 70% takes 5.7 s, so within 8 s it must have gone round.
   await expect.poll(() => clock(page), { timeout: 8000 }).toBeLessThanOrEqual(4);
 
-  // The other person hears the song as it was, on their own terms, at the same time.
-  await openSong(phone, 'First Song');
-  await expect(button(phone, 'Mute drums')).toHaveAttribute('aria-pressed', 'false');
-  await expect(phone.getByLabel('Speed')).toHaveValue('100');
-  await fitsFingers(phone);
-  await phone.getByLabel('Speed').fill('50');
-  await button(phone, 'Mute bass').tap();
-  await button(phone, 'Play or pause').tap();
-  // At half speed this takes four seconds, plus loading.
-  await expect.poll(() => clock(phone), { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
-  await expect(page.getByLabel('Speed')).toHaveValue('70');
   await button(page, 'Play or pause').click();
 
   await button(page, 'Half').click();
@@ -200,25 +185,34 @@ test('two people practise the same song their own way, and the NAS remembers bot
   await button(page, 'Undo (Ctrl+Z)').click();
   await page.waitForTimeout(800);
 
+  await openSong(phone, 'First Song');
+  await expect(button(phone, 'Mute drums')).toHaveAttribute('aria-pressed', 'true');
+  await expect(phone.getByLabel('Speed')).toHaveValue('70');
+  await fitsFingers(phone);
+  await phone.getByLabel('Speed').fill('50');
+  await button(phone, 'Mute bass').tap();
+  const start = await clock(phone);
+  await button(phone, 'Play or pause').tap();
+  // At half speed this takes four seconds, plus loading.
+  await expect.poll(() => clock(phone), { timeout: 12_000 }).not.toBe(start);
+  await phone.waitForTimeout(800);
+
   await end(worker!);
   worker = null;
   await end(nas);
   await startNas();
 
-  // Still signed in, and everything is as each of them left it, with the PC off.
-  await page.goto(home());
-  await openSong(page, 'First Song');
-  await expect(button(page, 'Mute drums')).toHaveAttribute('aria-pressed', 'true');
-  await expect(button(page, 'Mute bass')).toHaveAttribute('aria-pressed', 'false');
-  await expect(page.getByLabel('Speed')).toHaveValue('70');
-  await expect(page.getByText('42 BPM')).toBeVisible();
-  await phone.goto(home());
-  await openSong(phone, 'First Song');
-  await expect(button(phone, 'Mute bass')).toHaveAttribute('aria-pressed', 'true');
-  await expect(phone.getByLabel('Speed')).toHaveValue('50');
+  // Still signed in on both, and everything is as it was left, with the PC off.
+  for (const device of [page, phone]) {
+    await device.goto(home());
+    await openSong(device, 'First Song');
+    await expect(button(device, 'Mute drums')).toHaveAttribute('aria-pressed', 'true');
+    await expect(button(device, 'Mute bass')).toHaveAttribute('aria-pressed', 'true');
+    await expect(device.getByLabel('Speed')).toHaveValue('50');
+  }
 
   const stranger = await newPage(browser, PC);
-  await stranger.goto(link);
+  await stranger.goto(`${home()}/#/join/made-up`);
   await expect(stranger.getByText('This link has expired or was already used. Ask for a new one.')).toBeVisible();
   expect(problems.filter((p) => !p.includes('404'))).toEqual([]);
 });
@@ -271,27 +265,63 @@ test('a sign-in that ends mid-song asks again without stopping the music or losi
   expect(problems).toEqual([]);
 });
 
-test('members only see what they may do, and a deleted song says so', async ({ browser }) => {
+test('a song deleted on another device says so', async ({ browser }) => {
   startWorker();
   const page = await owner(browser);
   await add(page, 'First.wav', 30);
   await ready(page, 'First');
-  const { page: phone } = await friend(browser, page);
-  await expect(phone.getByRole('button', { name: /Rename|Delete/ })).toHaveCount(0);
-  await button(phone, 'Max').click();
-  await expect(phone.getByRole('menuitem')).toHaveText(['Sign out']);
-  await phone.keyboard.press('Escape');
-  await add(phone, 'From Phone.wav', 6);
-  await ready(phone, 'From Phone');
+  const phone = await another(browser);
   await openSong(phone, 'First');
   await button(phone, 'Play or pause').tap();
   await expect.poll(() => clock(phone)).toBeGreaterThanOrEqual(1);
 
-  await page.goto(home());
   await button(page, 'Delete First').click();
   await button(page, 'Delete').click();
   await expect(songRow(page, 'First')).toHaveCount(0);
   await expect(phone.getByRole('alert')).toHaveText('This song was deleted.', { timeout: 20_000 });
+});
+
+test('a code opens the app, and the owner sees what is done with it', async ({ browser }) => {
+  startWorker();
+  const page = await owner(browser, PHONE);
+  const app = async (method: string, path: string, pass = '', body?: unknown) => {
+    const headers: Record<string, string> = { 'X-Stem-Key': APP_KEY, 'Content-Type': 'application/json' };
+    if (pass) headers.Authorization = `Bearer ${pass}`;
+    const init = { method, headers, body: body ? JSON.stringify(body) : undefined };
+    const answer = await fetch(`http://127.0.0.1:${appPort}/app/v1${path}`, init);
+    return { status: answer.status, body: answer.status === 200 ? await answer.json() : null };
+  };
+
+  await button(page, 'Olive').click();
+  await page.getByRole('menuitem', { name: 'People' }).click();
+  await page.getByLabel('Name').fill('Max');
+  await button(page, 'Add person').click();
+  const code = await page.getByLabel('Code').inputValue();
+  await fitsFingers(page);
+
+  const { pass } = (await app('POST', '/activate', '', { code, label: "Max's iPad" })).body;
+  const { id } = (await app('POST', '/songs', pass, { link: 'https://youtu.be/aqz-KE-bpKQ' })).body;
+  await expect.poll(async () => (await app('GET', `/songs/${id}`, pass)).body.status, { timeout: 30_000 }).toBe('ready');
+  expect((await app('GET', `/songs/${id}`, pass)).body).toMatchObject({ title: 'The Song', artist: 'The Band', shift: 0 });
+  expect((await app('POST', `/songs/${id}/used`, pass)).status).toBe(204);
+
+  await page.reload();
+  await page.getByRole('button', { name: /^Max\s*1 song · 1 play in 7 days, 1 in 30 · Last used today$/ }).click();
+  await expect(page.getByRole('heading', { name: 'Max', exact: true })).toBeVisible();
+  await expect(page.getByText("Max's iPad")).toBeVisible();
+  await expect(page.getByRole('listitem').filter({ hasText: 'The Song · The Band' })).toContainText('1 play');
+  await fitsFingers(page);
+
+  await button(page, 'Switch off').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Switch off' }).click();
+  await expect(button(page, 'Switch on')).toBeVisible();
+  expect((await app('GET', '/me', pass)).status).toBe(401);
+
+  await button(page, 'Back to people').click();
+  await button(page, 'Split songs').click();
+  await expect(page.getByRole('listitem').filter({ hasText: 'The Song' })).toContainText('Max');
+  await fitsFingers(page);
+  expect(problems).toEqual([]);
 });
 
 test('a file that is not music is refused in plain words and can be retried', async ({ browser }) => {
@@ -306,7 +336,7 @@ test('a file that is not music is refused in plain words and can be retried', as
 
 test('a YouTube link becomes a song, by typing on a phone and by pasting on a PC', async ({ browser }) => {
   const page = await owner(browser);
-  const { page: phone } = await friend(browser, page);
+  const phone = await another(browser);
   await button(phone, 'Add from YouTube').click();
   await fitsFingers(phone);
   await phone.getByLabel('YouTube link').fill('https://vimeo.com/1');

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import filecmp
 import json
 import logging
@@ -189,17 +190,27 @@ class Library:
             shutil.rmtree(song_dir, ignore_errors=True)
             raise
 
-    def add_video(self, video: str, title: str, artist: str) -> dict[str, Any]:
+    def add_video(self, video: str, title: str, artist: str, *, sound_only: bool = False) -> dict[str, Any]:
         """A song that the PC fetches from YouTube, so there is no source file here."""
+        kind = {"soundOnly": True} if sound_only else {}
         song_dir = self._new_folder()
         try:
-            return self._write_new(song_dir, title, artist, hasVideo=True, sourceUrl=watch_address(video))
+            return self._write_new(song_dir, title, artist, hasVideo=not sound_only, sourceUrl=watch_address(video), **kind)
         except BaseException:
             shutil.rmtree(song_dir, ignore_errors=True)
             raise
 
     def find_video(self, video: str) -> dict[str, Any] | None:
         return next((song for song in self.list() if youtube_of(song) == video), None)
+
+    def size(self, song_id: str) -> int:
+        """Bytes on the disk."""
+        total = 0
+        for path in self.folder(song_id).rglob("*"):
+            with contextlib.suppress(FileNotFoundError):  # moved while the song is being split
+                if path.is_file():
+                    total += path.stat().st_size
+        return total
 
     def source(self, song_id: str) -> Path | None:
         """The file the song was added as. Songs from YouTube have none."""

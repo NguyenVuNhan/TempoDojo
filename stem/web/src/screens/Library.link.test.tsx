@@ -184,6 +184,21 @@ describe('Library YouTube link', () => {
     expect(screen.getByLabelText('YouTube link')).toBeTruthy();
   });
 
+  test('says why a song that came from TempoDojo has no picture', async () => {
+    const user = userEvent.setup();
+    const song = makeSong({ id: 's-1', title: 'Blue Train', status: 'ready', soundOnly: true });
+    mockApi.listSongs.mockResolvedValue({ songs: [song], worker: 'ok' });
+    mockApi.addLink.mockResolvedValueOnce(song);
+    renderLibrary();
+    await screen.findByText('Blue Train');
+    await user.click(screen.getByRole('button', { name: 'Add from YouTube' }));
+    await user.type(screen.getByLabelText('YouTube link'), 'https://youtu.be/ready1');
+    await user.click(screen.getByRole('button', { name: 'Add this song' }));
+    expect((await screen.findByRole('status')).textContent).toBe(
+      '"Blue Train" is already in your library, without the picture, because it was added in TempoDojo.',
+    );
+  });
+
   test('says when a song is already there, but not when a failed one is tried again', async () => {
     const user = userEvent.setup();
     const existingReady = makeSong({ id: 's-1', title: 'Blue Train', status: 'ready' });

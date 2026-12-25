@@ -107,14 +107,14 @@ def test_no_answer_from_youtube_is_no_problem(monkeypatch):
     assert youtube.look_up(ID) is None
 
 
-def test_anyone_signed_in_can_add_a_link(nas, asked):
-    member = nas.member(nas.owner())
-    answer = member.post("/api/songs/link", json={"link": LINK})
+def test_the_owner_can_add_a_link(nas, asked):
+    owner = nas.owner()
+    answer = owner.post("/api/songs/link", json={"link": LINK})
     assert answer.status_code == 201
     song = answer.json()
     assert (song["title"], song["artist"], song["status"]) == ("First name", "Someone", "waiting")
     assert (song["sourceUrl"], song["hasVideo"]) == (LINK, True)
-    assert member.get("/api/songs").json()["songs"] == [song]
+    assert owner.get("/api/songs").json()["songs"] == [song]
     assert asked == [ID]
 
 
@@ -151,11 +151,11 @@ def test_the_same_video_again_gives_the_song_that_is_there(nas):
 
 
 def test_the_same_video_after_a_failure_tries_again(nas):
-    member = nas.member(nas.owner())
-    song = member.post("/api/songs/link", json={"link": LINK}).json()
+    owner = nas.owner()
+    song = owner.post("/api/songs/link", json={"link": LINK}).json()
     nas.queue.fail(nas.queue.claim(PROTOCOL, None)["job"], "yt_busy")
     assert nas.library.get(song["id"])["error"] == MESSAGES["yt_busy"]
-    again = member.post("/api/songs/link", json={"link": LINK}).json()
+    again = owner.post("/api/songs/link", json={"link": LINK}).json()
     assert (again["id"], again["status"], again["error"]) == (song["id"], "waiting", None)
 
 
@@ -212,3 +212,19 @@ def test_a_finished_result_is_delivered_without_downloading_again(nas):
 
 def test_every_reason_the_worker_may_give_has_a_message():
     assert set(Fail.model_fields["reason"].annotation.__args__) == set(MESSAGES)
+
+
+def test_the_owner_still_gets_the_picture_of_a_video_that_waits_for_the_app(nas):
+    song = nas.library.add_video(ID, "Tune", "", sound_only=True)["id"]
+    answer = nas.owner().post("/api/songs/link", json={"link": LINK})
+    assert (answer.status_code, answer.json()["id"], answer.json()["hasVideo"]) == (200, song, True)
+    assert not answer.json()["soundOnly"]
+    assert nas.queue.claim(PROTOCOL, None)["video"] is True
+
+
+@pytest.mark.parametrize("status", ["ready", "downloading", "splitting"])
+def test_a_split_for_the_app_that_is_too_far_stays_without_a_picture(nas, status):
+    song = nas.library.add_video(ID, "Tune", "", sound_only=True)["id"]
+    nas.library.update(song, status=status)
+    answer = nas.owner().post("/api/songs/link", json={"link": LINK}).json()
+    assert (answer["id"], answer["status"], answer["hasVideo"], answer["soundOnly"]) == (song, status, False, True)

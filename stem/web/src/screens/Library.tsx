@@ -249,7 +249,8 @@ export function Library({
     changeSong(song.id, song, atTop && !before);
     // One that failed before is simply tried again.
     const there = before !== undefined && before.status !== 'failed';
-    if (there) setNotice(`"${song.title}" is already in your library.`);
+    const why = song.soundOnly ? ', without the picture, because it was added in TempoDojo' : '';
+    if (there) setNotice(`"${song.title}" is already in your library${why}.`);
     return !there;
   }, [changeSong, songsRef]);
 

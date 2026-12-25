@@ -19,6 +19,7 @@ from stemapp.nas.people import People, fingerprint
 SESSION_COOKIE = "__Host-session"
 DEVICE_COOKIE = "__Host-device"
 WORKER_KEY = "worker_key"
+APP_KEY = "app_key"  # Cloudflare's, see routes_app.py
 # Only good for reporting failed updates, so changing it never disturbs a song in progress.
 REPORT_KEY = "report_key"
 # Reachable without signing in.
@@ -133,6 +134,8 @@ class Guard:
                 return await refuse(403, "This request came from another site.")
             session = _cookie(headers, SESSION_COOKIE)
             person = await run_in_threadpool(self._people.who, session) if session else None
+            if person is not None and not person.owner:
+                person = None  # from before other people used codes instead, see passes.py
             if person is None and (method, path) not in OPEN:
                 return await refuse(401, "Sign in first.")
             scope["state"]["person"] = person

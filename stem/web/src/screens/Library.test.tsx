@@ -291,6 +291,25 @@ describe('Library', () => {
     expect(await screen.findByText('Add a song to get started.')).toBeTruthy();
   });
 
+  test('says who still has the song before it is deleted', async () => {
+    const user = userEvent.setup();
+    const songs = [
+      makeSong({ id: 'a', title: 'One', people: ['Max'] }),
+      makeSong({ id: 'b', title: 'Two', people: ['Ana', 'Kim', 'Max'] }),
+    ];
+    mockApi.listSongs.mockResolvedValue({ songs, worker: 'ok' });
+    renderLibrary();
+    for (const [title, words] of [
+      ['One', 'Max still has this song on their list.'],
+      ['Two', 'Ana, Kim and Max still have this song on their list.'],
+    ]) {
+      await user.click(await screen.findByRole('button', { name: `Delete ${title}` }));
+      const dialog = screen.getByRole('dialog');
+      expect(within(dialog).getByText(new RegExp(`${words}$`))).toBeTruthy();
+      await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+    }
+  });
+
   test('a delete that fails keeps the dialog open and shows why in it', async () => {
     const user = userEvent.setup();
     mockApi.listSongs.mockResolvedValue({ songs: [makeSong({ id: 's-del', title: 'Blue Train' })], worker: 'ok' });

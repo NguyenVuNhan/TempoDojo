@@ -30,34 +30,31 @@ with only `read:packages` ticked.
 3. Change the marked lines in `deploy/nas/compose.yaml`, then **Container Manager > Project > Create** with it.
 4. The container's log shows a **set-up code**. If there are several, use the last one.
 
-## 3. Letting people in
+## 3. Opening it at home
+
+This web app is only for you, on your home network. Other people use TempoDojo, which reaches the NAS another way.
 
 1. **Control Panel > Login Portal > Advanced > Reverse Proxy > Create**
-   - Source: HTTPS, `songs.yourname.synology.me`, port **8443**
+   - Source: HTTPS, `songs.yourname.synology.me`, port **443**
    - Destination: HTTP, `localhost`, port 8420
-   - Make a **second rule just like it, but with source port 443**. It serves people inside the studio (step 5) and must not be
-     reachable from outside.
-   - Custom header, on both rules: `X-Real-IP` with the value `$remote_addr`. Without it the app can't slow down password guessing per address.
-2. **Control Panel > Security > Certificate > Settings**: use the wildcard certificate for both rules.
-3. On the router, forward outside port **443** to the NAS, port **8443**. Forward nothing else. In particular, never 5000 or 5001,
-   which are the NAS's own admin pages.
-4. Close the other ways in to the NAS's own pages:
+   - Custom header: `X-Real-IP` with the value `$remote_addr`. Without it the app can't slow down password guessing per address.
+2. **Control Panel > Security > Certificate > Settings**: use the wildcard certificate for this rule.
+3. On your router or home DNS server, add a local DNS entry for `songs.yourname.synology.me` with the NAS's address at home. The PC needs
+   it too.
+4. On the router, forward **nothing** to the NAS, and remove what an earlier set-up forwarded. In particular never port 8422, which is only
+   for TempoDojo's own connection, nor 5000 or 5001, which are the NAS's own admin pages.
+5. Close the other ways in:
    - **Control Panel > External Access > QuickConnect**: off, unless you use it on purpose. It reaches the NAS without any forwarding.
    - **Control Panel > External Access > Router Configuration**: remove every rule there. On the router, turn off **UPnP**, or delete
      the entries for the NAS, because programs can open ports through it.
-   - If your internet connection has **IPv6**, forwarding rules don't protect it. In the router's IPv6 firewall, refuse incoming
-     connections to the NAS (most routers already do).
-5. From a phone on **mobile data**:
-   - `https://songs.yourname.synology.me` opens the app's set-up page.
-   - None of these may show a Synology page, with your bare public address and with `yourname.synology.me`: `https://…`, `http://…`,
-     `http://…:5000`, `https://…:5001`. If one does, remove the forwarding and fix that first.
-   - On a page such as "IPv6 port scanner", check the NAS's IPv6 address, if it has one, for ports 80, 443, 5000, 5001 and 8443.
-6. From the studio's Wi-Fi, open the same address. If it only works from outside, your router can't reach its own address: add a
-   local DNS entry for `songs.yourname.synology.me` with the NAS's address in the studio. The rule on port 443 then answers.
-7. Open the app and create your account with the set-up code. Add people under your name > **People**, and send them their link.
+   - If your internet connection has **IPv6**, refuse incoming connections to the NAS in the router's IPv6 firewall (most routers do).
+6. From a phone on **mobile data**, none of these may answer, with your bare public address and with `yourname.synology.me`:
+   `https://…`, `http://…`, `http://…:5000`, `https://…:5001`, `https://…:8443`.
+7. At home, open `https://songs.yourname.synology.me` and create your account with the set-up code.
+8. Under your name > **People**, add someone and send them their code. It is shown once. Codes do nothing until TempoDojo is connected.
 
-If nothing works from mobile data, your internet provider may share one public address between homes. Compare the address shown by
-the router with the one shown by a "what is my IP" page; if they differ, that is why, and the app needs another way in, such as Cloudflare.
+> Not checked yet: whether DSM renews the certificate with every port closed. Look at its date under **Security > Certificate** after two
+> months.
 
 ## 4. The PC
 

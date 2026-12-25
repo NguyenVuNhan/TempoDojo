@@ -24,7 +24,8 @@ UPDATE_EVERY = 24 * 3600
 # After a failed download, unless the newest version was fetched this recently.
 FRESH_ENOUGH = 3600
 
-RunFetch = Callable[[str, Path, Callable[[int], None], threading.Event], tuple[Path, dict[str, str]]]
+# The last one is whether the picture is wanted too.
+RunFetch = Callable[[str, Path, Callable[[int], None], threading.Event, bool], tuple[Path, dict[str, str]]]
 
 
 class Downloader:
@@ -36,13 +37,13 @@ class Downloader:
         self._stamp = home / "checked"
 
     def fetch(
-        self, video: str, folder: Path, on_progress: Callable[[int], None], stop: threading.Event
+        self, video: str, folder: Path, on_progress: Callable[[int], None], stop: threading.Event, picture: bool = True
     ) -> tuple[Path, dict[str, str]]:
-        """Returns the file with sound and picture, and what YouTube says about the video."""
+        """Returns the file with the sound, and the picture if wanted, and what YouTube says about the video."""
         self._update(UPDATE_EVERY, stop)
-        about = self._download(video, folder, on_progress, stop)
+        about = self._download(video, folder, on_progress, stop, picture)
         if about.get("failed") == "yt_broken" and self._update(FRESH_ENOUGH, stop):
-            about = self._download(video, folder, on_progress, stop)
+            about = self._download(video, folder, on_progress, stop, picture)
         if "failed" in about:
             raise Failed(about["failed"])
         return folder / about.pop("file"), about
@@ -90,7 +91,7 @@ class Downloader:
         _run_subprocess(command, stop)
 
     def _download(
-        self, video: str, folder: Path, on_progress: Callable[[int], None], stop: threading.Event
+        self, video: str, folder: Path, on_progress: Callable[[int], None], stop: threading.Event, picture: bool
     ) -> dict[str, str]:
         for leftover in folder.iterdir():
             leftover.unlink()
@@ -98,6 +99,8 @@ class Downloader:
         command = [sys.executable, "-m", "stemapp.worker.youtube_cli", video, str(folder), str(self._tools)]
         if self._cookies:
             command.append(str(self._cookies))
+        if not picture:
+            command.append("--sound-only")
         try:
             _run_subprocess(command, stop, on_progress, env={**os.environ, "PYTHONPATH": path})
             return json.loads((folder / "about.json").read_text(encoding="utf-8"))

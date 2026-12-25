@@ -18,7 +18,7 @@ from stemapp.nas.db import Database
 from stemapp.nas.guard import WORKER_KEY
 from stemapp.nas.library import Library
 from stemapp.nas.people import fingerprint
-from stemapp.shared import PARTS, PROTOCOL, expected_files
+from stemapp.shared import OLDEST_PROTOCOL, PARTS, PROTOCOL, expected_files
 
 
 def test_unmigrated_slot_does_not_initialize_schema(tmp_path, monkeypatch):
@@ -115,13 +115,13 @@ def test_private_readiness_and_authenticated_version(config):
         parts.database.set(WORKER_KEY, fingerprint("secret"))
         client = TestClient(parts.app, base_url=config.address, client=("127.0.0.1", 123))
         assert client.get("/internal/ready").json() == {
-            "build": 2, "schema": 1, "protocol": [PROTOCOL, PROTOCOL], "coordinator": False,
+            "build": 2, "schema": 2, "protocol": [OLDEST_PROTOCOL, PROTOCOL], "coordinator": False,
         }
         remote = TestClient(parts.app, base_url=config.address, client=("192.168.0.2", 123))
         assert remote.get("/internal/ready").status_code == 401
         assert remote.get("/worker/version").status_code == 401
         headers = {"Authorization": "Bearer secret"}
-        assert remote.get("/worker/version", headers=headers).json() == {"protocol": [PROTOCOL, PROTOCOL]}
+        assert remote.get("/worker/version", headers=headers).json() == {"protocol": [OLDEST_PROTOCOL, PROTOCOL]}
         (config.web_dir / "index.html").unlink()
         assert client.get("/internal/ready").status_code == 503
 
@@ -272,3 +272,44 @@ def test_nas_serves_the_previous_worker_while_it_updates(config, monkeypatch):
         assert parts.queue.claim(PROTOCOL, None)
         assert parts.queue.worker_state() == "ok"
         parts.database.validate()
+
+
+@pytest.fixture
+def before_codes(tmp_path):
+    """A database of schema 1 with someone in it."""
+    path = tmp_path / "app.db"
+    with closing(sqlite3.connect(path)) as db:
+        db.executescript((Path(__file__).parent / "fixtures/schema-1.sql").read_text())
+        db.execute("INSERT INTO people (name, name_key, owner, password) VALUES ('Olive', 'olive', 1, 'hash')")
+        db.execute("INSERT INTO sessions VALUES ('session', 1, 5)")
+        db.execute("INSERT INTO settings VALUES (1, 'song', '{}')")
+        db.execute("PRAGMA user_version=1")
+        db.commit()
+    return path
+
+
+def test_codes_and_lists_are_added_without_losing_anything(before_codes):
+    from stemapp.nas.deployment import migrate
+
+    migrate(before_codes.parent)
+    with closing(sqlite3.connect(before_codes)) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("SELECT name, owner, password, off FROM people").fetchall() == [("Olive", 1, "hash", 0)]
+        assert db.execute("SELECT * FROM sessions").fetchall() == [("session", 1, 5)]
+        assert db.execute("SELECT * FROM settings").fetchall() == [(1, "song", "{}")]
+        assert db.execute("SELECT * FROM entries").fetchall() == []
+    with closing(sqlite3.connect(before_codes.parent / "backup/pre-migration.db")) as saved:
+        assert saved.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert saved.execute("SELECT name FROM people").fetchall() == [("Olive",)]
+
+
+def test_a_failure_halfway_leaves_the_old_tables(before_codes):
+    from stemapp.nas.deployment import migrate
+
+    with closing(sqlite3.connect(before_codes, isolation_level=None)) as db:
+        db.execute("CREATE VIEW plays AS SELECT 1")
+        with pytest.raises(sqlite3.Error):
+            migrate(before_codes.parent)
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        assert "off" not in [row[1] for row in db.execute("PRAGMA table_info(people)")]
+        assert not db.execute("SELECT 1 FROM sqlite_master WHERE name='codes'").fetchone()

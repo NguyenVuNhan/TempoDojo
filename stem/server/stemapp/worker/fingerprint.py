@@ -67,27 +67,39 @@ def _off(gap: np.ndarray) -> float:
     return float(np.abs(gap - gap.mean()).mean())
 
 
-def difference(one: str, other: str) -> float:
-    """The share of audible spots that differ, from 0 to 1, with the two lined up as well as possible."""
+def _compare(one: str, other: str) -> tuple[float, float]:
+    """`difference` and `shift`."""
     a, b = _read(one), _read(other)
 
     def rough(shift: int) -> float:
         pair = _lined_up(a, b, shift)
         return np.inf if pair is None else _off(pair[0][::4] - pair[1][::4])
 
-    pair = _lined_up(a, b, min(range(-MOST_SHIFT, MOST_SHIFT + 1), key=rough))
+    whole = min(range(-MOST_SHIFT, MOST_SHIFT + 1), key=rough)
+    pair = _lined_up(a, b, whole)
     if pair is None:
-        return 1.0
+        return 1.0, 0.0
     # The best place is usually between two moments.
     x, y = pair
-    tries = [(x[:-1], y[:-1])]
+    tries = [(x[:-1], y[:-1], 0.0)]
     for part in np.arange(0.125, 0.75, 0.125, dtype=np.float32):
-        tries += [(_between(x, part), y[:-1]), (x[:-1], _between(y, part))]
-    x, y = min(tries, key=lambda pair: _off(pair[0] - pair[1]))
+        tries += [(_between(x, part), y[:-1], part), (x[:-1], _between(y, part), -part)]
+    x, y, rest = min(tries, key=lambda pair: _off(pair[0] - pair[1]))
     heard = np.maximum(x - a.max(), y - b.max()) > -HEARD
     gap = x - y
     gap = gap - np.median(gap, axis=0)
-    return float((np.abs(gap[heard]) > OFF_BY).mean()) if heard.any() else 1.0
+    differs = float((np.abs(gap[heard]) > OFF_BY).mean()) if heard.any() else 1.0
+    return differs, float(whole + rest) * HOP / SAMPLE_RATE
+
+
+def difference(one: str, other: str) -> float:
+    """The share of audible spots that differ, from 0 to 1, with the two lined up as well as possible."""
+    return _compare(one, other)[0]
+
+
+def shift(one: str, other: str) -> float:
+    """Seconds to add to a time in `other` to get the same moment in `one`. Only means something if they are the same."""
+    return _compare(one, other)[1]
 
 
 def same(one: str, other: str) -> bool:

@@ -37,11 +37,12 @@ class Failed(Exception):
 
 
 class Same(Failed):
-    """This recording is already in the library, as `song`."""
+    """This recording is already in the library, as `song`. The same moment comes `shift` seconds later in this one."""
 
-    def __init__(self, song: str) -> None:
+    def __init__(self, song: str, shift: float) -> None:
         super().__init__("same")
         self.song = song
+        self.shift = shift
 
 
 class Stopped(Exception):

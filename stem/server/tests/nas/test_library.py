@@ -243,3 +243,22 @@ def test_legacy_song_json_defaults_has_video_to_false(tmp_path):
 
     assert lib.get(song["id"])["hasVideo"] is False
     assert lib.list()[0]["hasVideo"] is False
+
+
+def test_the_size_counts_what_is_there_while_files_come_and_go(tmp_path, monkeypatch):
+    lib = Library(tmp_path)
+    song = lib.add(io.BytesIO(b"x" * 1000), "a.mp3")["id"]
+    whole = lib.size(song)
+    assert whole > 1000
+    real = type(tmp_path).rglob
+    monkeypatch.setattr(type(tmp_path), "rglob", lambda self, pattern: [*real(self, pattern), self / "just-moved"])
+    monkeypatch.setattr(type(tmp_path), "is_file", lambda self: True)
+    assert lib.size(song) == whole
+
+
+def test_a_video_can_be_added_for_its_sound_only(tmp_path):
+    lib = Library(tmp_path)
+    plain, sound = lib.add_video("aaaaaaaaaaa", "A", ""), lib.add_video("bbbbbbbbbbb", "B", "", sound_only=True)
+    assert (plain["hasVideo"], "soundOnly" in plain) == (True, False)
+    assert (sound["hasVideo"], sound["soundOnly"]) == (False, True)
+    assert lib.find_video("bbbbbbbbbbb")["id"] == sound["id"]

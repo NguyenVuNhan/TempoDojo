@@ -108,6 +108,11 @@ class Queue:
         self._now = now
         # Long result verification must not block metadata reads during playback.
         self._lock = SharedLock(library.root / ".queue.lock") if library.deployed else threading.RLock()
+        # Two people may add the same thing at the same moment.
+        self.adding = threading.Lock()
+        # Told when a song (first) turns out to be another one (second), and what YouTube calls a song. See entries.py.
+        self.on_same: Callable[[str, str, float], None] = lambda *_: None
+        self.on_named: Callable[[str, str, str], None] = lambda *_: None
         self.coordinator = False
         self._heard: float | None = None
         self._outdated = False
@@ -157,6 +162,13 @@ class Queue:
                 pass
         return self.retry(song["id"]) if song["status"] == "failed" else song
 
+    def with_picture(self, song: dict[str, Any]) -> dict[str, Any]:
+        """The owner wants the picture too of a song that so far only the app needed, if it isn't too late for that."""
+        with self._lock:
+            if song.get("soundOnly") and self._library.get(song["id"])["status"] in ("waiting", "failed"):
+                return self._library.update(song["id"], soundOnly=False, hasVideo=True)
+            return song
+
     def delete(self, song_id: str) -> None:
         """Holds the lock throughout, so a piece arriving now can't bring the folder back."""
         with self._lock:
@@ -199,7 +211,8 @@ class Queue:
                 db.execute("INSERT INTO job_protocol(job,protocol) VALUES (?, ?)", (job, protocol))
             video = youtube_of(song)
             status = "downloading" if video and song_id != have else "splitting"
-            has_video = song["hasVideo"] or status == "downloading"  # false in a song added before there were pictures
+            # False in a song added before there were pictures.
+            has_video = not song.get("soundOnly") and (song["hasVideo"] or status == "downloading")
             self._library.update(song_id, status=status, progress=0, error=None, hasVideo=has_video)
             where = {"youtube": video} if video else {"source": self._source_file(song_id).name}
             return {"job": job, "song": song_id, "anyway": bool(song.get("anyway")), "video": has_video, **where}
@@ -238,13 +251,25 @@ class Queue:
             with self._database.use() as db:
                 db.execute("INSERT OR REPLACE INTO prints VALUES (?, ?)", (song_id, text))
 
-    def same(self, job: str, other: str) -> None:
-        """The worker found this to be a recording that is already here."""
+    def same(self, job: str, other: str, shift: float | None = None) -> None:
+        """The worker found this to be a recording that is already here, where everything comes `shift` seconds earlier."""
         with self._lock:
             song_id = self._touch(job)
             self._clear_incoming(song_id)
             try:
                 title = self._library.get(other)["title"]
+                app_only = self._library.get(song_id).get("soundOnly")
+                if shift is None and app_only:
+                    # Without the shift the picture wouldn't fit, so it gets a split of its own.
+                    self._library.update(song_id, status="waiting", progress=0, anyway=True)
+                    self._end(job)
+                    return
+                if shift is not None:
+                    self.on_same(song_id, other, shift)
+                if app_only:  # nobody looks at this one any more
+                    self._end(job)
+                    self.delete(song_id)
+                    return
                 self._library.update(
                     song_id, status="failed", sameAs=other, error=f"This is the same recording as “{title}”."
                 )
@@ -257,9 +282,11 @@ class Queue:
         with self._lock:
             song_id = self._touch(job)
             fields: dict[str, Any] = {"status": "splitting", "progress": 0}
+            title, artist = song_name(**about)
             if not self._library.get(song_id).get("renamed"):
-                fields["title"], fields["artist"] = song_name(**about)
+                fields |= {"title": title, "artist": artist}
             self._library.update(song_id, **fields)
+            self.on_named(song_id, title, artist)
 
     def progress(self, job: str, value: int, status: str = "splitting") -> None:
         """`status` is what the worker was doing, as a report may arrive after the next step began."""

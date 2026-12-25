@@ -1,6 +1,6 @@
 """Downloads one YouTube video.
 
-Usage: python -m stemapp.worker.youtube_cli <video_id> <folder> <tools> [cookies.txt]
+Usage: python -m stemapp.worker.youtube_cli <video_id> <folder> <tools> [cookies.txt] [--sound-only]
 
 Runs as its own process because the downloader is replaced by newer versions while the worker keeps running.
 Writes about.json: either what was downloaded, or why it couldn't be.
@@ -26,6 +26,7 @@ _FORMATS = "/".join(
         "best",
     )
 )
+_SOUND = "bestaudio[acodec=opus]/bestaudio[acodec^=mp4a.40]/bestaudio/best"
 # In this order: the first that matches YouTube's message decides.
 _REASONS = (
     ("yt_private", r"private video"),
@@ -47,27 +48,32 @@ def reason_for(message: str) -> str:
     return "yt_broken"
 
 
-def _show_progress(status: dict) -> None:
+def _show_progress(status: dict, picture: bool) -> None:
     """The picture is by far the larger of the two files."""
     total = status.get("total_bytes") or status.get("total_bytes_estimate")
     if status.get("status") != "downloading" or not total:
         return
     done = (status.get("downloaded_bytes") or 0) / total
+    if not picture:
+        print(f"{int(98 * done)}%|", file=sys.stderr, flush=True)
+        return
     sound = (status.get("info_dict") or {}).get("vcodec") == "none"
     print(f"{int(90 + 8 * done if sound else 90 * done)}%|", file=sys.stderr, flush=True)
 
 
-def download(video: str, folder: Path, tools: Path, cookies: Path | None = None) -> dict[str, str]:
+def download(
+    video: str, folder: Path, tools: Path, cookies: Path | None = None, picture: bool = True
+) -> dict[str, str]:
     import imageio_ffmpeg
     from yt_dlp import YoutubeDL
     from yt_dlp.utils import DownloadError
 
     deno = tools / "bin" / ("deno.exe" if os.name == "nt" else "deno")
     options = {
-        "format": _FORMATS,
+        "format": _FORMATS if picture else _SOUND,
         "merge_output_format": "mp4",
         "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
-        "progress_hooks": [_show_progress],
+        "progress_hooks": [lambda status: _show_progress(status, picture)],
         "outtmpl": str(folder / "source.%(ext)s"),
         "noplaylist": True,
         "noprogress": True,
@@ -97,8 +103,11 @@ def download(video: str, folder: Path, tools: Path, cookies: Path | None = None)
 
 
 def main() -> None:
-    video, folder, tools = sys.argv[1], Path(sys.argv[2]), Path(sys.argv[3])
-    about = download(video, folder, tools, Path(sys.argv[4]) if len(sys.argv) > 4 else None)
+    # Ids of videos can start with a dash, so only the end is looked at.
+    picture = sys.argv[-1] != "--sound-only"
+    video, folder, tools, *cookies = sys.argv[1:] if picture else sys.argv[1:-1]
+    folder = Path(folder)
+    about = download(video, folder, Path(tools), Path(cookies[0]) if cookies else None, picture)
     (folder / "about.json").write_text(json.dumps(about), encoding="utf-8")
 
 

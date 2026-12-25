@@ -124,6 +124,9 @@ On the NAS, as root in `/volume1/docker/practice-player`. On the PC, in `%LOCALA
 
 After going back, the version you left is skipped and the next newer one is installed as usual. To stay where you are, pause as well.
 
+If going back says "Incompatible worker lease", the PC is in the middle of a song that the older version can't take over. Pause the PC and
+try again when the song is done. A PC with a newer version than the NAS understands does nothing until it goes back too.
+
 Going back on the PC, from build 12 to build 11, whose folder must still be in `versions`:
 
 ```powershell

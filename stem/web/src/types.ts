@@ -24,9 +24,13 @@ export type Song = {
   addedAt: string;
   openedAt?: number | null;
   hasVideo?: boolean;
+  /** Split for TempoDojo, which gets the picture from YouTube. */
+  soundOnly?: boolean;
   sourceUrl?: string;
   /** The song that is the same recording, when this one wasn't split for that reason. */
   sameAs?: string | null;
+  /** Who has it on their list in TempoDojo. */
+  people?: string[];
 };
 
 export type SongState = {

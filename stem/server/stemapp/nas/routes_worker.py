@@ -41,6 +41,8 @@ class Print(BaseModel):
 
 class Same(BaseModel):
     song: str = Field(max_length=12)
+    # Missing from workers of protocol 3.
+    shift: float | None = Field(None, ge=-20, le=20, allow_inf_nan=False)
 
 
 class Downloaded(BaseModel):
@@ -92,7 +94,7 @@ def worker_routes(queue: Queue) -> APIRouter:
 
     @router.post("/jobs/{job}/same", status_code=204)
     def same(job: str, form: Same) -> None:
-        queue.same(job, form.song)
+        queue.same(job, form.song, form.shift)
 
     @router.post("/jobs/{job}/downloaded", status_code=204)
     def downloaded(job: str, form: Downloaded) -> None:

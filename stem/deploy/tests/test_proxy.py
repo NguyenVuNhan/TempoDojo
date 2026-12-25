@@ -19,7 +19,7 @@ from stemapp.nas.app import build
 from stemapp.nas.config import load_config
 
 config = load_config()
-app, _, people, _, _ = build(config)
+app, _, people, *_ = build(config)
 if config.slot == "blue":
     person = people.create_owner(people.setup_code(), "Ada", "a-long-password", "127.0.0.1")
     open("/data/session", "w").write(people.open_session(person))
@@ -134,6 +134,11 @@ def test_switch_and_drain(tmp_path, monkeypatch, image):
         compose("restart", "stem-proxy")
         proxy.switch("blue", 12)
         proxy.close()
-        assert fetch("/")[0] == 503
+        # For about 0.1 s after a reload, Nginx's old worker still takes requests too. `drained` waits for it to end.
+        for _ in range(50):
+            if fetch("/")[0] == 503:
+                break
+            time.sleep(.1)
+        assert [fetch("/")[0] for _ in range(5)] == [503] * 5
     finally:
         compose("down")

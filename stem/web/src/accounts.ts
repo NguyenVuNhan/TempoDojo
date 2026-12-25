@@ -1,6 +1,32 @@
 import type { Me } from './session';
+import type { SongStatus } from './types';
 
-export type PersonRow = { id: number; name: string; owner: boolean; joined: boolean };
+/** Times are in seconds since 1970. */
+export type PersonRow = {
+  id: number;
+  name: string;
+  owner: boolean;
+  off: boolean;
+  hasCode: boolean;
+  devices: number;
+  songs: number;
+  plays7: number;
+  plays30: number;
+  lastUsed: number | null;
+};
+export type Device = { id: number; label: string; made: number; lastUsed: number };
+export type PersonSong = {
+  /** The split, which other people may have too. */
+  id: string;
+  title: string;
+  artist: string;
+  added: number;
+  status: SongStatus | 'gone';
+  plays: number;
+  lastPlayed: number | null;
+};
+export type PersonDetail = { person: PersonRow; devices: Device[]; songs: PersonSong[] };
+export type Split = { id: string; title: string; artist: string; status: SongStatus; people: string[]; bytes: number };
 
 function messageFromJson(text: string): string | null {
   try {
@@ -82,15 +108,29 @@ export const accounts = {
     return requestJson<PersonRow[]>('/api/people');
   },
 
-  addPerson(name: string): Promise<{ person: PersonRow; link: string }> {
-    return requestJson<{ person: PersonRow; link: string }>(
-      '/api/people',
-      jsonInit('POST', { name }),
-    );
+  person(id: number): Promise<PersonDetail> {
+    return requestJson<PersonDetail>(`/api/people/${id}`);
   },
 
-  newLink(id: number): Promise<{ link: string }> {
-    return requestJson<{ link: string }>(`/api/people/${id}/link`, { method: 'POST' });
+  splits(): Promise<Split[]> {
+    return requestJson<Split[]>('/api/usage/songs');
+  },
+
+  addPerson(name: string): Promise<{ person: PersonRow; code: string }> {
+    return requestJson<{ person: PersonRow; code: string }>('/api/people', jsonInit('POST', { name }));
+  },
+
+  /** Ends the old code and signs out every device that used it. */
+  newCode(id: number): Promise<{ code: string }> {
+    return requestJson<{ code: string }>(`/api/people/${id}/code`, { method: 'POST' });
+  },
+
+  switchOff(id: number, off: boolean): Promise<PersonRow> {
+    return requestJson<PersonRow>(`/api/people/${id}`, jsonInit('PATCH', { off }));
+  },
+
+  removeDevice(id: number, device: number): Promise<void> {
+    return requestVoid(`/api/people/${id}/devices/${device}`, { method: 'DELETE' });
   },
 
   removePerson(id: number): Promise<void> {

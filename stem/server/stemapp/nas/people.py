@@ -230,7 +230,7 @@ class People:
         with self._database.use() as db:
             rows = db.execute("SELECT * FROM people ORDER BY owner DESC, name_key").fetchall()
         return [
-            {"id": r["id"], "name": r["name"], "owner": bool(r["owner"]), "joined": r["password"] is not None}
+            {"id": r["id"], "name": r["name"], "owner": bool(r["owner"]), "off": bool(r["off"])}
             for r in rows
         ]
 

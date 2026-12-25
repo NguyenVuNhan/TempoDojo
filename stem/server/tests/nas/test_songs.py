@@ -18,9 +18,9 @@ def put_piece(nas, song, kind="parts", name="0007.flac", content=b"seven"):
 
 
 @pytest.mark.parametrize("ext", [".mp3", ".wav", ".flac", ".m4a", ".ogg", ".MP3", ".mp4", ".MP4"])
-def test_anyone_signed_in_can_add_a_song(nas, ext):
-    member = nas.member(nas.owner())
-    answer = member.post("/api/songs", files={"file": (f"Band - Track{ext}", b"data")})
+def test_the_owner_can_add_a_song(nas, ext):
+    owner = nas.owner()
+    answer = owner.post("/api/songs", files={"file": (f"Band - Track{ext}", b"data")})
     assert answer.status_code == 201
     song = answer.json()
     assert (song["title"], song["artist"], song["status"], song["hasVideo"]) == (
@@ -29,7 +29,7 @@ def test_anyone_signed_in_can_add_a_song(nas, ext):
         "waiting",
         ext.lower() == ".mp4",
     )
-    assert member.get("/api/songs").json() == {"songs": [song], "worker": "away"}
+    assert owner.get("/api/songs").json() == {"songs": [song], "worker": "away"}
 
 
 @pytest.mark.parametrize("name", ["notes.txt", "script.exe", "noext"])
@@ -73,7 +73,7 @@ def test_a_full_disk_says_so(nas, monkeypatch):
 
 def test_each_person_has_their_own_settings(nas):
     owner = nas.owner()
-    member = nas.member(owner)
+    other = nas.person(owner)[0]
     song = nas.song(status="ready")["id"]
     url = f"/api/songs/{song}"
     detail = owner.get(url).json()
@@ -81,10 +81,10 @@ def test_each_person_has_their_own_settings(nas):
     assert detail["state"] == default_state()
     beats = [{"t": 0.5, "down": True}]
     assert owner.patch(f"{url}/state", json={"beats": beats, "speed": 70}).status_code == 204
-    assert member.patch(f"{url}/state", json={"clickVolume": 0.2}).status_code == 204
+    nas.settings.change(other, song, {"clickVolume": 0.2})
     assert owner.patch(f"{url}/state", json={"click": False}).status_code == 204
     assert owner.get(url).json()["state"] == {**default_state(), "beats": beats, "speed": 70, "click": False}
-    assert member.get(url).json()["state"] == {**default_state(), "clickVolume": 0.2}
+    assert nas.settings.get(other, song) == {**default_state(), "clickVolume": 0.2}
 
 
 @pytest.mark.parametrize(
@@ -139,15 +139,15 @@ def test_pieces(nas):
 
 def test_a_deleted_song_is_gone_for_everyone(nas):
     owner = nas.owner()
-    member = nas.member(owner)
     song = nas.song(status="ready")["id"]
     put_piece(nas, song)
-    member.patch(f"/api/songs/{song}/state", json={"speed": 60})
+    owner.patch(f"/api/songs/{song}/state", json={"speed": 60})
+    nas.settings.change(nas.person(owner)[0], song, {"speed": 60})
     assert owner.delete(f"/api/songs/{song}").status_code == 204
     for url in ("", "/parts/drums/7.flac"):
-        answer = member.get(f"/api/songs/{song}{url}")
+        answer = owner.get(f"/api/songs/{song}{url}")
         assert (answer.status_code, answer.json()["detail"]) == (404, "This song was deleted.")
-    assert member.patch(f"/api/songs/{song}/state", json={"speed": 60}).status_code == 404
+    assert owner.patch(f"/api/songs/{song}/state", json={"speed": 60}).status_code == 404
     with nas.database.use() as db:
         assert db.execute("SELECT count(*) FROM settings").fetchone()[0] == 0
 

@@ -179,8 +179,8 @@ class Nas:
     def save_print(self, job: str, song: str, text: str) -> None:
         self._call("PUT", f"/jobs/{job}/songs/{song}/print", {"print": text})
 
-    def same(self, job: str, song: str) -> None:
-        self._call("POST", f"/jobs/{job}/same", {"song": song})
+    def same(self, job: str, song: str, shift: float) -> None:
+        self._call("POST", f"/jobs/{job}/same", {"song": song, "shift": round(shift, 4)})
 
     def downloaded(self, job: str, about: dict[str, str]) -> None:
         self._call("POST", f"/jobs/{job}/downloaded", about)
