@@ -24,7 +24,7 @@ Used from the drum throne, sticks in hand, headphones often on, the device on a 
 
 ## Capabilities and Constraints
 
-- No mic or MIDI listening/grading, no in-app recording or recording reminders, no accounts or cloud sync, no backend.
+- No mic or MIDI listening/grading, no in-app recording or recording reminders, no accounts or cloud sync, no backend. One optional exception: STEM, which plays YouTube songs without their drums. It needs an activation code from the owner of a STEM service, and that owner sees who added which song and how often they play it.
 - No daily streaks; a weekly target and a practice-day calendar instead.
 - Data is stored on the device, with zip backup/restore.
 - Users bring their own song files; the app ships no transcriptions.

@@ -45,3 +45,5 @@ Verified 2026-11-19 against `vite preview` of the production build with the serv
 ## STEM
 
 The folder `stem/` is a separate service that runs on a NAS and a PC, not on Cloudflare. See [its deployment guide](../stem/docs/deployment.md). A change to `stem/` alone also makes Cloudflare build TempoDojo again, which changes nothing.
+
+The folder `functions/` is TempoDojo's way to it: Cloudflare Pages runs it for `/api/stem/`. Until it is connected, as [this guide](../stem/docs/cloudflare.md) describes, it only answers that STEM can't be reached, and the rest of the app doesn't notice. `apps/stem-gateway` is deployed by hand, not with the app.

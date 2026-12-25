@@ -99,6 +99,10 @@ Run `docker compose down` in `deploy\pc` first: two workers would take each othe
 The first start downloads several GB. The logs are `launcher.log` and `worker.log` in `%LOCALAPPDATA%\stemapp-worker`.
 `install-worker.ps1 -Uninstall` removes the task and leaves the files.
 
+## TempoDojo
+
+To use STEM in TempoDojo, continue with [cloudflare.md](cloudflare.md).
+
 ## Emails
 
 You get one email per problem, and another only if it comes back after being solved. It names the machine, the build, the step, the cause and
