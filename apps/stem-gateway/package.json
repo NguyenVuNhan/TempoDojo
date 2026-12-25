@@ -1,0 +1,13 @@
+{
+  "name": "@tempodojo/stem-gateway",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "nx": {
+    "name": "stem-gateway",
+    "tags": [
+      "type:app",
+      "scope:app"
+    ]
+  }
+}
