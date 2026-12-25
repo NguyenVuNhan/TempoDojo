@@ -71,16 +71,28 @@ button.primary:hover { background: #7ddcc4; }
 .people > [role='alert'] { margin-bottom: 12px; }
 .people-add { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; margin-bottom: 16px; }
 .people-add label { grid-column: 1 / -1; color: var(--dim); }
-.people-add button, .link-panel button, .person button { min-height: 44px; }
+.people-add button, .link-panel button { min-height: 44px; }
 .link-panel { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; margin-bottom: 16px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); }
 .link-panel p, .link-panel label { grid-column: 1 / -1; margin: 0; }
 .link-panel label { color: var(--dim); }
 .people-list { margin: 0; padding: 0; list-style: none; }
-.person { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 60px; padding: 8px 0; border-top: 1px solid var(--line); }
-.person > span:first-child { flex: 1 1 140px; font-weight: 600; overflow-wrap: anywhere; }
-.person > span { color: var(--dim); }
-.person > span:first-child { color: var(--text); }
-.person .icon-btn { min-width: 44px; }
+.people-header h1 { flex: 1; }
+.people-header > button:not(.icon-btn) { min-height: 44px; }
+.people-empty { color: var(--dim); }
+.people-list > li { border-top: 1px solid var(--line); }
+.person-open { display: grid; gap: 2px; width: 100%; min-height: 60px; padding: 10px 0; border: 0; border-radius: 0; background: none; text-align: left; }
+.person-open:hover { background: var(--panel); }
+.person-name { font-weight: 600; overflow-wrap: anywhere; }
+.person-about { color: var(--dim); }
+/* A line with something to do at its end: a device, or a song on someone's list. */
+.people-row { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 8px 0; }
+.people-row > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.people-row p { margin: 0; }
+.people-row p + p { color: var(--dim); }
+.people-row button { min-height: 44px; }
+.people h2 { margin: 24px 0 8px; font-size: 16px; font-weight: 600; }
+.people-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 16px; }
+.people-actions button { min-height: 44px; }
 
 .notice { position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom)); z-index: 15; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 32px); padding: 10px 10px 10px 16px; border-radius: 10px; background: #3a2417; color: #ffd2a6; transform: translateX(-50%); }
 .notice button { min-height: 44px; }

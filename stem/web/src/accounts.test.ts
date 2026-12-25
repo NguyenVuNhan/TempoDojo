@@ -78,34 +78,60 @@ describe('accounts', () => {
     });
   });
 
+  const SAM: PersonRow = {
+    id: 7, name: 'Sam', owner: false, off: false, hasCode: true, devices: 1, songs: 2, plays7: 3, plays30: 4, lastUsed: 5,
+  };
+
   test('people gets GET /api/people', async () => {
-    const rows: PersonRow[] = [
-      { id: 1, name: 'Owner', owner: true, joined: true },
-      { id: 2, name: 'Teacher', owner: false, joined: false },
-    ];
-    const fetchMock = stubFetchJson(rows);
-    await expect(accounts.people()).resolves.toEqual(rows);
+    const fetchMock = stubFetchJson([SAM]);
+    await expect(accounts.people()).resolves.toEqual([SAM]);
     expect(fetchMock).toHaveBeenCalledWith('/api/people', undefined);
   });
 
+  test('person gets GET /api/people/{id}', async () => {
+    const detail = { person: SAM, devices: [], songs: [] };
+    const fetchMock = stubFetchJson(detail);
+    await expect(accounts.person(7)).resolves.toEqual(detail);
+    expect(fetchMock).toHaveBeenCalledWith('/api/people/7', undefined);
+  });
+
+  test('splits gets GET /api/usage/songs', async () => {
+    const fetchMock = stubFetchJson([]);
+    await expect(accounts.splits()).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledWith('/api/usage/songs', undefined);
+  });
+
   test('addPerson posts name to /api/people', async () => {
-    const result = {
-      person: { id: 3, name: 'Friend', owner: false, joined: false },
-      link: 'https://nas.example/#/join/xyz',
-    };
+    const result = { person: SAM, code: '7K3M-9QXA-4TBN-R2WD' };
     const fetchMock = stubFetchJson(result);
-    await expect(accounts.addPerson('Friend')).resolves.toEqual(result);
+    await expect(accounts.addPerson('Sam')).resolves.toEqual(result);
     expect(fetchMock).toHaveBeenCalledWith('/api/people', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name: 'Friend' }),
+      body: JSON.stringify({ name: 'Sam' }),
     });
   });
 
-  test('newLink posts to /api/people/{id}/link', async () => {
-    const fetchMock = stubFetchJson({ link: 'https://nas.example/#/join/new' });
-    await expect(accounts.newLink(7)).resolves.toEqual({ link: 'https://nas.example/#/join/new' });
-    expect(fetchMock).toHaveBeenCalledWith('/api/people/7/link', { method: 'POST' });
+  test('newCode posts to /api/people/{id}/code', async () => {
+    const fetchMock = stubFetchJson({ code: '7K3M-9QXA-4TBN-R2WD' });
+    await expect(accounts.newCode(7)).resolves.toEqual({ code: '7K3M-9QXA-4TBN-R2WD' });
+    expect(fetchMock).toHaveBeenCalledWith('/api/people/7/code', { method: 'POST' });
+  });
+
+  test('switchOff patches /api/people/{id}', async () => {
+    const fetchMock = stubFetchJson({ ...SAM, off: true });
+    await expect(accounts.switchOff(7, true)).resolves.toEqual({ ...SAM, off: true });
+    expect(fetchMock).toHaveBeenCalledWith('/api/people/7', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ off: true }),
+    });
+  });
+
+  test('removeDevice sends DELETE /api/people/{id}/devices/{device}', async () => {
+    const fetchMock = stubFetchEmpty(204);
+    await expect(accounts.removeDevice(7, 3)).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledWith('/api/people/7/devices/3', { method: 'DELETE' });
   });
 
   test('removePerson sends DELETE /api/people/{id}', async () => {
