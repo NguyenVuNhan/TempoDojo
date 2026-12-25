@@ -12,6 +12,7 @@ from deploy import publish as p
 from deploy.release import IMAGE, REPOSITORY, select
 
 COMMIT = "a" * 40
+WORKFLOW = (Path(__file__).parents[3] / ".github/workflows/stem.yml").read_text(encoding="utf-8")
 
 
 class GitHub:
@@ -112,11 +113,19 @@ def test_older_build_finishing_late_is_not_picked(github):
 
 
 def test_only_the_last_job_can_publish_and_it_waits_for_all_others():
-    text = (Path(__file__).parents[2] / ".github/workflows/ci.yml").read_text()
-    jobs = dict(re.findall(r"^  (\w+):\n((?:    .*\n|\n)+)", text.split("\njobs:\n")[1], re.M))
+    jobs = dict(re.findall(r"^  (\w+):\n((?:    .*\n|\n)+)", WORKFLOW.split("\njobs:\n")[1], re.M))
     needed = set(re.search(r"needs: \[(.*)\]", jobs["publish"])[1].split(", "))
     assert needed == set(jobs) - {"publish", "image"}
     assert [name for name, body in jobs.items() if "contents: write" in body] == ["publish"]
-    assert "refs/heads/main" in re.search(r"^    if: (.*)$", jobs["publish"], re.M)[1]
-    assert re.search(r"^permissions:\n  contents: read\n", text, re.M)
-    assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40} # v\S+", use) for use in re.findall(r"uses: (.*)", text))
+    assert "refs/heads/master" in re.search(r"^    if: (.*)$", jobs["publish"], re.M)[1]
+    assert re.search(r"^permissions:\n  contents: read\n", WORKFLOW, re.M)
+    assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40} # v\S+", use) for use in re.findall(r"uses: (.*)", WORKFLOW))
+
+
+def test_only_stem_changes_run_it_and_builds_continue_above_the_old_ones():
+    triggers = WORKFLOW.split("\njobs:\n")[0]
+    assert triggers.count('"stem/**"') == 2  # push and pull_request
+    assert "branches: [master]" in triggers
+    assert "pull_request_target" not in WORKFLOW
+    assert "refs/heads/main" not in WORKFLOW
+    assert "$((GITHUB_RUN_NUMBER + 100))" in WORKFLOW

@@ -1,19 +1,25 @@
-# Tests every change. On main, also publishes one release for both machines, which they fetch by themselves
-# (docs/deployment.md), and the images for the set-up by hand (docs/setup-nas.md).
-# The run number is the build number, so this file must keep its name.
-name: Test and publish
+# Tests every change to stem/. On master, also publishes one release for both machines, which they fetch by themselves
+# (stem/docs/deployment.md), and the images for the set-up by hand (stem/docs/setup-nas.md).
+# The build number is the run number plus 100, so this file must keep its name. Builds up to 100 are kept for the
+# repository this came from, which got to 8.
+name: STEM
 
 on:
   push:
-    branches: [main]
-    tags: ["v*"]
+    branches: [master]
     # Changing only the guides needs no new images.
-    paths-ignore: ["**.md"]
+    paths: ["stem/**", "!stem/**.md", ".github/workflows/stem.yml"]
   pull_request:
+    paths: ["stem/**", ".github/workflows/stem.yml"]
   workflow_dispatch:
 
 permissions:
   contents: read
+
+# For the commands. Paths given to actions start at the root of the repository.
+defaults:
+  run:
+    working-directory: stem
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -47,7 +53,7 @@ jobs:
     timeout-minutes: 10
     defaults:
       run:
-        working-directory: web
+        working-directory: stem/web
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,7 +62,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: stem/web/package-lock.json
       - run: npm ci --no-audit --no-fund
       - run: npm run build
       - run: npm test
@@ -75,23 +81,23 @@ jobs:
         with:
           node-version: 24
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: stem/web/package-lock.json
       - run: uv sync --locked
       - run: npm ci --no-audit --no-fund
-        working-directory: web
+        working-directory: stem/web
       - run: npm run build
-        working-directory: web
+        working-directory: stem/web
       - run: npx playwright install --with-deps chrome
-        working-directory: web
+        working-directory: stem/web
       - run: npm run e2e
-        working-directory: web
+        working-directory: stem/web
         env:
-          STEMAPP_PYTHON: ${{ github.workspace }}/.venv/bin/python
+          STEMAPP_PYTHON: ${{ github.workspace }}/stem/.venv/bin/python
       - if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: browser-test-results
-          path: web/test-results
+          path: stem/web/test-results
           retention-days: 7
 
   bundle:
@@ -105,7 +111,7 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: bundle
-          path: worker.zip
+          path: stem/worker.zip
           retention-days: 7
           if-no-files-found: error
 
@@ -154,8 +160,8 @@ jobs:
       - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
-          file: deploy/Dockerfile
+          context: stem
+          file: stem/deploy/Dockerfile
           target: nas
           platforms: linux/amd64
           load: true
@@ -168,14 +174,14 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: image
-          path: nas.tar.gz
+          path: stem/nas.tar.gz
           retention-days: 7
           if-no-files-found: error
 
   # The only job that may publish. Both machines install what it publishes.
   publish:
     needs: [server, web, browser, bundle, windows, pair]
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -198,8 +204,9 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ github.token }}
       - run: |
-          gunzip -c ready/image/nas.tar.gz | docker load
-          uv run --no-sync python -m deploy.publish "$GITHUB_RUN_NUMBER" "$GITHUB_SHA" practice-player-nas:check ready/bundle/worker.zip
+          gunzip -c "$GITHUB_WORKSPACE/ready/image/nas.tar.gz" | docker load
+          uv run --no-sync python -m deploy.publish "$((GITHUB_RUN_NUMBER + 100))" "$GITHUB_SHA" \
+            practice-player-nas:check "$GITHUB_WORKSPACE/ready/bundle/worker.zip"
         env:
           GH_TOKEN: ${{ github.token }}
 
@@ -213,8 +220,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # On main, the NAS image comes from the publish job.
-        part: ${{ fromJSON(github.ref == 'refs/heads/main' && '["worker"]' || '["nas", "worker"]') }}
+        # On master, the NAS image comes from the publish job.
+        part: ${{ fromJSON(github.ref == 'refs/heads/master' && '["worker"]' || '["nas", "worker"]') }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -231,15 +238,14 @@ jobs:
           images: ghcr.io/${{ github.repository_owner }}/practice-player-${{ matrix.part }}
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
-            type=semver,pattern={{version}}
             type=sha
 
       - name: Build the NAS image and start it the way the NAS does
         if: matrix.part == 'nas'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
-          file: deploy/Dockerfile
+          context: stem
+          file: stem/deploy/Dockerfile
           target: nas
           load: true
           tags: check
@@ -266,8 +272,8 @@ jobs:
       - if: matrix.part == 'nas' || github.event_name != 'pull_request'
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
-          file: deploy/Dockerfile
+          context: stem
+          file: stem/deploy/Dockerfile
           target: ${{ matrix.part }}
           push: ${{ github.event_name != 'pull_request' }}
           tags: ${{ steps.names.outputs.tags }}
