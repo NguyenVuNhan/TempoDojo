@@ -35,23 +35,22 @@ def test_strangers_reach_only_the_listed_routes(nas):
     assert reachable == OPEN | {("GET", "/x")}  # /x is the web page
 
 
-def test_members_cannot_do_what_only_the_owner_may(nas):
-    member = nas.member(nas.owner())
-    song = nas.song(status="failed")["id"]
-    for method, path in [
-        ("PATCH", f"/api/songs/{song}"),
-        ("DELETE", f"/api/songs/{song}"),
-        ("POST", f"/api/songs/{song}/retry"),
-        ("GET", "/api/people"),
-        ("POST", "/api/people"),
-        ("POST", "/api/people/1/link"),
-        ("DELETE", "/api/people/1"),
-    ]:
-        body = {"name": "x", "title": "x"} if method in ("PATCH", "POST") else None
-        answer = member.request(method, path, json=body)
-        assert (answer.status_code, answer.json()["detail"]) == (403, "Only the owner can do that."), path
-    assert nas.library.get(song)["status"] == "failed"
-    assert len(nas.people.everyone()) == 2
+def test_people_with_a_password_from_before_codes_are_shut_out(nas):
+    owner = nas.owner()
+    max_, secret = nas.people.add("Max")
+    assert nas.browser().post("/api/join/check", json={"secret": secret}).status_code == 404
+    assert nas.browser().post("/api/join", json={"secret": secret, "password": PASSWORD}).status_code == 422
+    nas.people.join(secret, PASSWORD)
+    wrong = nas.browser().post("/api/sign-in", json={"name": "Max", "password": PASSWORD})
+    assert (wrong.status_code, wrong.json()["detail"]) == (403, "That name and password don't match.")
+    assert "set-cookie" not in wrong.headers
+    old = nas.browser()
+    old.cookies.set("__Host-session", nas.people.open_session(max_), domain="songs.example.me", path="/")
+    assert old.get("/api/me").json()["me"] is None
+    for method, path in routes(nas.app):
+        if (method, path) not in OPEN and path.startswith("/api/"):
+            assert old.request(method, path).status_code == 401, path
+    assert owner.get("/api/songs").status_code == 200
 
 
 def test_the_worker_key_opens_only_worker_routes_and_a_sign_in_never_does(nas):
@@ -81,21 +80,15 @@ def test_set_up_sign_out_and_sign_in(nas):
     assert owner.get("/api/songs").status_code == 200
 
 
-def test_the_link_opens_the_app_at_its_own_address(nas):
+def test_the_owner_can_choose_a_new_password_with_a_link(nas):
     owner = nas.owner()
-    made = owner.post("/api/people", json={"name": "Max"}).json()
-    assert made["link"].startswith(f"{ADDRESS}/#/join/")
-    secret = made["link"].rsplit("/", 1)[1]
-    assert nas.browser().post("/api/join/check", json={"secret": secret}).json() == {"name": "Max"}
-    assert nas.browser().post("/api/join/check", json={"secret": "x"}).status_code == 404
-
-
-def test_removing_someone_signs_them_out_at_once(nas):
-    owner = nas.owner()
-    member = nas.member(owner)
-    assert member.get("/api/songs").status_code == 200
-    owner.delete("/api/people/2")
-    assert member.get("/api/songs").status_code == 401
+    secret = nas.people.new_link(1)  # python -m stemapp.nas owner-link
+    assert owner.get("/api/songs").status_code == 401
+    browser = nas.browser()
+    assert browser.post("/api/join/check", json={"secret": secret}).json() == {"name": "Olive"}
+    assert browser.post("/api/join/check", json={"secret": "x"}).status_code == 404
+    assert browser.post("/api/join", json={"secret": secret, "password": "another password"}).status_code == 200
+    assert browser.get("/api/songs").status_code == 200
 
 
 def test_too_many_tries_says_how_long_to_wait(nas):

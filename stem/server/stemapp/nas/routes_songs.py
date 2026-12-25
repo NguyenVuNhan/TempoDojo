@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, Upload
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from stemapp.nas.entries import Entries
 from stemapp.nas.guard import LARGEST_SONG, TOO_BIG
 from stemapp.nas.library import Library, has_room
 from stemapp.nas.people import Person
@@ -78,7 +79,7 @@ def _allowed(filename: str) -> bool:
     return Path(filename.replace("\\", "/").rsplit("/", 1)[-1]).suffix.lower() in ALLOWED_EXTENSIONS
 
 
-def songs_routes(library: Library, settings: Settings, queue: Queue) -> APIRouter:
+def songs_routes(library: Library, settings: Settings, queue: Queue, entries: Entries) -> APIRouter:
     router = APIRouter(prefix="/api/songs")
 
     def find(song_id: str) -> dict[str, Any]:
@@ -88,9 +89,9 @@ def songs_routes(library: Library, settings: Settings, queue: Queue) -> APIRoute
             raise HTTPException(404, "This song was deleted.") from error
 
     def seen_by(person: Person, *songs: dict[str, Any]) -> list[dict[str, Any]]:
-        """The songs, each with when this person last opened it."""
-        opened = settings.opened(person.id)
-        return [{**song, "openedAt": opened.get(song["id"])} for song in songs]
+        """The songs, each with when this person last opened it, and who has it on their list in TempoDojo."""
+        opened, listeners = settings.opened(person.id), entries.listeners()
+        return [{**song, "openedAt": opened.get(song["id"]), "people": listeners.get(song["id"], [])} for song in songs]
 
     @router.get("")
     def list_songs(person: Person = Depends(signed_in)) -> dict[str, Any]:
@@ -160,6 +161,7 @@ def songs_routes(library: Library, settings: Settings, queue: Queue) -> APIRoute
         except PermissionError as error:  # only on Windows, where open files can't be moved
             raise HTTPException(409, "This song is in use. Try again in a moment.") from error
         settings.forget_song(song_id)
+        entries.forget_song(song_id)
 
     @router.post("/{song_id}/retry")
     def retry(song_id: str, person: Person = Depends(owner_only)) -> dict[str, Any]:
@@ -191,5 +193,28 @@ def songs_routes(library: Library, settings: Settings, queue: Queue) -> APIRoute
         if not path.is_file():
             raise HTTPException(404, "Part not found.")
         return FileResponse(path, media_type=media_type, headers={"Cache-Control": "no-store"})
+
+    return router
+
+
+def usage_routes(library: Library, entries: Entries) -> APIRouter:
+    router = APIRouter(prefix="/api/usage", dependencies=[Depends(owner_only)])
+    sizes: dict[str, int] = {}  # of finished songs, which have hundreds of files each and don't change
+
+    def size(song: dict[str, Any]) -> int:
+        if song["status"] != "ready":
+            return library.size(song["id"])
+        if song["id"] not in sizes:
+            sizes[song["id"]] = library.size(song["id"])
+        return sizes[song["id"]]
+
+    @router.get("/songs")
+    def splits() -> list[dict[str, Any]]:
+        listeners = entries.listeners()
+        return [
+            {"id": song["id"], "title": song["title"], "artist": song["artist"], "status": song["status"],
+             "people": listeners.get(song["id"], []), "bytes": size(song)}
+            for song in library.list()
+        ]
 
     return router

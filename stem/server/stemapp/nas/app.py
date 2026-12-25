@@ -21,14 +21,15 @@ from stemapp.nas.queue import BadFile, Gone, Missing, Queue, WrongVersion
 from stemapp.nas.routes_app import create_app_api
 from stemapp.nas.routes_deploy import deploy_routes
 from stemapp.nas.routes_people import people_routes
-from stemapp.nas.routes_songs import songs_routes
+from stemapp.nas.routes_songs import songs_routes, usage_routes
 from stemapp.nas.routes_worker import worker_routes
 from stemapp.nas.settings import Settings
 from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
 
 
 def create_app(
-    config: Config, database: Database, library: Library, people: People, settings: Settings, queue: Queue
+    config: Config, database: Database, library: Library, people: People, settings: Settings, queue: Queue,
+    passes: Passes, entries: Entries,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     app.state.requests = 0
@@ -78,8 +79,9 @@ def create_app(
         return {"build": config.build, "schema": SCHEMA, "protocol": [OLDEST_PROTOCOL, PROTOCOL],
                 "coordinator": queue.coordinator}
 
-    app.include_router(people_routes(people, config.address))
-    app.include_router(songs_routes(library, settings, queue))
+    app.include_router(people_routes(people, passes, entries))
+    app.include_router(songs_routes(library, settings, queue, entries))
+    app.include_router(usage_routes(library, entries))
     app.include_router(worker_routes(queue))
     app.include_router(deploy_routes(config.data_dir))
 
@@ -122,8 +124,8 @@ def build(config: Config) -> Parts:
     settings = Settings(database)
     entries = Entries(database, library, queue)
     queue.on_same, queue.on_named = entries.moved, entries.named
-    app = create_app(config, database, library, people, settings, queue)
     passes = Passes(database)
+    app = create_app(config, database, library, people, settings, queue, passes, entries)
     app_api = create_app_api(database, library, queue, passes, entries)
     importer = Importer(config.data_dir / "import", library, people, settings)
     return Parts(app, database, people, queue, importer, app_api, passes, entries)

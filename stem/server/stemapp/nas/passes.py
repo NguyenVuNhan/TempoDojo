@@ -76,6 +76,15 @@ class Passes:
             ).fetchall()
         return [dict(row) for row in rows]
 
+    def counts(self) -> dict[int, tuple[bool, int]]:
+        """For each person with a code: that they have one, and on how many devices."""
+        with self._database.read() as db:
+            rows = db.execute(
+                "SELECT c.person_id, COUNT(d.id) AS devices FROM codes c"
+                " LEFT JOIN passes d ON d.person_id = c.person_id GROUP BY c.person_id"
+            ).fetchall()
+        return {row["person_id"]: (True, row["devices"]) for row in rows}
+
     def remove_device(self, person_id: int, device_id: int) -> None:
         with self._database.use() as db:
             if not db.execute("DELETE FROM passes WHERE id = ? AND person_id = ?", (device_id, person_id)).rowcount:

@@ -7,8 +7,10 @@ from fastapi.testclient import TestClient
 from stemapp.nas.app import create_app
 from stemapp.nas.config import Config
 from stemapp.nas.db import Database
+from stemapp.nas.entries import Entries
 from stemapp.nas.guard import WORKER_KEY
 from stemapp.nas.library import Library
+from stemapp.nas.passes import Passes
 from stemapp.nas.people import People, fingerprint
 from stemapp.nas.queue import Queue
 from stemapp.nas.settings import Settings
@@ -57,7 +59,8 @@ def nas(tmp_path, clock):
     queue = Queue(database, library, clock)
     settings = Settings(database)
     database.set(WORKER_KEY, fingerprint(KEY))
-    app = create_app(config, database, library, people, settings, queue)
+    passes, entries = Passes(database, clock), Entries(database, library, queue, clock)
+    app = create_app(config, database, library, people, settings, queue, passes, entries)
 
     def browser(caller="203.0.113.9", peer=PROXY):
         headers = {"X-Real-IP": caller, "Origin": ADDRESS}
@@ -69,12 +72,9 @@ def nas(tmp_path, clock):
         assert client.post("/api/setup", json=body).status_code == 200
         return client
 
-    def member(by, name="Max"):
-        link = by.post("/api/people", json={"name": name}).json()["link"]
-        client = browser()
-        body = {"secret": link.rsplit("/", 1)[1], "password": PASSWORD}
-        assert client.post("/api/join", json=body).status_code == 200
-        return client
+    def person(by, name="Max"):
+        made = by.post("/api/people", json={"name": name}).json()
+        return made["person"]["id"], made["code"]
 
     def song(name="Band - Track.mp3", **fields):
         made = library.add(io.BytesIO(b"audio"), name)

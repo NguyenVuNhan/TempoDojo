@@ -134,6 +134,8 @@ class Guard:
                 return await refuse(403, "This request came from another site.")
             session = _cookie(headers, SESSION_COOKIE)
             person = await run_in_threadpool(self._people.who, session) if session else None
+            if person is not None and not person.owner:
+                person = None  # from before other people used codes instead, see passes.py
             if person is None and (method, path) not in OPEN:
                 return await refuse(401, "Sign in first.")
             scope["state"]["person"] = person

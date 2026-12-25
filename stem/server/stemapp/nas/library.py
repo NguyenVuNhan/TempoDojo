@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import filecmp
 import json
 import logging
@@ -201,6 +202,15 @@ class Library:
 
     def find_video(self, video: str) -> dict[str, Any] | None:
         return next((song for song in self.list() if youtube_of(song) == video), None)
+
+    def size(self, song_id: str) -> int:
+        """Bytes on the disk."""
+        total = 0
+        for path in self.folder(song_id).rglob("*"):
+            with contextlib.suppress(FileNotFoundError):  # moved while the song is being split
+                if path.is_file():
+                    total += path.stat().st_size
+        return total
 
     def source(self, song_id: str) -> Path | None:
         """The file the song was added as. Songs from YouTube have none."""

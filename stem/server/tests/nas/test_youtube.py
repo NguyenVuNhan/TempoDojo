@@ -107,14 +107,14 @@ def test_no_answer_from_youtube_is_no_problem(monkeypatch):
     assert youtube.look_up(ID) is None
 
 
-def test_anyone_signed_in_can_add_a_link(nas, asked):
-    member = nas.member(nas.owner())
-    answer = member.post("/api/songs/link", json={"link": LINK})
+def test_the_owner_can_add_a_link(nas, asked):
+    owner = nas.owner()
+    answer = owner.post("/api/songs/link", json={"link": LINK})
     assert answer.status_code == 201
     song = answer.json()
     assert (song["title"], song["artist"], song["status"]) == ("First name", "Someone", "waiting")
     assert (song["sourceUrl"], song["hasVideo"]) == (LINK, True)
-    assert member.get("/api/songs").json()["songs"] == [song]
+    assert owner.get("/api/songs").json()["songs"] == [song]
     assert asked == [ID]
 
 
@@ -151,11 +151,11 @@ def test_the_same_video_again_gives_the_song_that_is_there(nas):
 
 
 def test_the_same_video_after_a_failure_tries_again(nas):
-    member = nas.member(nas.owner())
-    song = member.post("/api/songs/link", json={"link": LINK}).json()
+    owner = nas.owner()
+    song = owner.post("/api/songs/link", json={"link": LINK}).json()
     nas.queue.fail(nas.queue.claim(PROTOCOL, None)["job"], "yt_busy")
     assert nas.library.get(song["id"])["error"] == MESSAGES["yt_busy"]
-    again = member.post("/api/songs/link", json={"link": LINK}).json()
+    again = owner.post("/api/songs/link", json={"link": LINK}).json()
     assert (again["id"], again["status"], again["error"]) == (song["id"], "waiting", None)
 
 

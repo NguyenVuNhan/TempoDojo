@@ -10,7 +10,7 @@ def add(client, content=b"music", name="Band - Track.mp3"):
 def test_the_same_file_again_gives_the_song_that_is_there(nas):
     owner = nas.owner()
     first = add(owner).json()
-    again = add(nas.member(owner), name="Other name.mp3")
+    again = add(owner, name="Other name.mp3")
     assert (again.status_code, again.json()) == (200, first)
     assert len(nas.library.list()) == 1
 
