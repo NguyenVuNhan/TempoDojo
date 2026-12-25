@@ -9,7 +9,7 @@ from pathlib import Path
 from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
 
 # Raise this with every change to the tables, and teach `expand` the step from the version before.
-SCHEMA = 1
+SCHEMA = 2
 # The newest tables this version can live with. While switching, the old version runs on the new version's
 # tables, so raise this one release before SCHEMA. See docs/deployment.md.
 NEWEST_SCHEMA = 2
@@ -71,6 +71,43 @@ CREATE TABLE IF NOT EXISTS received (
     PRIMARY KEY (song_id, path)
 );
 """
+# What each schema adds to the one before. Schema 1 is `_TABLES`.
+_STEPS = {
+    2: """
+ALTER TABLE people ADD COLUMN off INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE codes (
+    person_id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE,
+    secret TEXT NOT NULL UNIQUE,
+    made REAL NOT NULL
+);
+CREATE TABLE passes (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    secret TEXT NOT NULL UNIQUE,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    label TEXT NOT NULL,
+    made REAL NOT NULL,
+    last_used REAL NOT NULL
+);
+CREATE TABLE entries (
+    id TEXT PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    video TEXT NOT NULL,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    song_id TEXT NOT NULL,
+    shift REAL NOT NULL DEFAULT 0,
+    added REAL NOT NULL,
+    UNIQUE (person_id, video)
+);
+CREATE TABLE known (video TEXT PRIMARY KEY, song_id TEXT NOT NULL, shift REAL NOT NULL);
+CREATE TABLE plays (
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    song_id TEXT NOT NULL,
+    at REAL NOT NULL
+);
+CREATE INDEX plays_by_person ON plays (person_id, at);
+""",
+}
 
 
 class Database:
@@ -88,7 +125,7 @@ class Database:
         self._connection.execute("PRAGMA foreign_keys = ON")
         try:
             if initialize:
-                if existing and backup_first and self._connection.execute("PRAGMA user_version").fetchone()[0] == 0:
+                if existing and backup_first and self._connection.execute("PRAGMA user_version").fetchone()[0] < SCHEMA:
                     self.back_up("pre-migration.db")
                 self.expand()
             self.validate()
@@ -103,7 +140,7 @@ class Database:
             # CREATE TABLE IF NOT EXISTS leaves incomplete legacy tables untouched.
             # Compile the columns we need without scanning or changing any rows.
             db.execute("SELECT key,value FROM meta LIMIT 0")
-            db.execute("SELECT id,name,name_key,owner,password FROM people LIMIT 0")
+            db.execute("SELECT id,name,name_key,owner,password,off FROM people LIMIT 0")
             db.execute("SELECT secret,person_id,expires FROM links LIMIT 0")
             db.execute("SELECT secret,person_id,last_used FROM sessions LIMIT 0")
             db.execute("SELECT secret,person_id FROM devices LIMIT 0")
@@ -113,6 +150,11 @@ class Database:
             db.execute("SELECT song_id,path,sha256 FROM received LIMIT 0")
             db.execute("SELECT song_id,print FROM prints LIMIT 0")
             db.execute("SELECT person_id,song_id,at FROM opened LIMIT 0")
+            db.execute("SELECT person_id,secret,made FROM codes LIMIT 0")
+            db.execute("SELECT id,secret,person_id,label,made,last_used FROM passes LIMIT 0")
+            db.execute("SELECT id,person_id,video,title,artist,song_id,shift,added FROM entries LIMIT 0")
+            db.execute("SELECT video,song_id,shift FROM known LIMIT 0")
+            db.execute("SELECT person_id,song_id,at FROM plays LIMIT 0")
             if db.execute(
                 "SELECT j.id,p.completed FROM jobs j LEFT JOIN job_protocol p ON j.id=p.job "
                 "WHERE j.active=1 AND COALESCE(p.protocol,?) NOT BETWEEN ? AND ? LIMIT 1",
@@ -125,10 +167,11 @@ class Database:
             version = db.execute("PRAGMA user_version").fetchone()[0]
             if SCHEMA <= version <= NEWEST_SCHEMA:
                 return
-            if version != 0:
+            if version > NEWEST_SCHEMA:
                 raise RuntimeError("Unsupported database schema")
+            steps = ([] if version else [_TABLES]) + [_STEPS[n] for n in range(max(version, 1) + 1, SCHEMA + 1)]
             # executescript would commit before executing the DDL.
-            for statement in _TABLES.split(";"):
+            for statement in "".join(steps).split(";"):
                 if statement.strip():
                     db.execute(statement)
             db.execute(f"PRAGMA user_version={SCHEMA}")

@@ -4,6 +4,7 @@ import json
 import sys
 import threading
 from contextlib import closing
+from dataclasses import replace
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from io import BytesIO
 
@@ -17,6 +18,7 @@ from deploy.windows import launcher as win
 from stemapp.nas.__main__ import new_worker_key
 from stemapp.nas.app import build
 from stemapp.nas.config import Config
+from stemapp.nas.db import NEWEST_SCHEMA
 from stemapp.nas.guard import REPORT_KEY
 from stemapp.shared import PROTOCOL
 
@@ -171,6 +173,7 @@ def pc(tmp_path, monkeypatch, nas):
 
 def test_pc_failure_reaches_the_email_once(host, pc, capsys, monkeypatch):  # noqa: F811
     home, answers = pc
+    host.release = replace(host.release, schema=(0, NEWEST_SCHEMA))  # the database here is a real one
     update.run()
     address = win.os.environ["STEMAPP_NAS"]
     monkeypatch.setenv("STEMAPP_NAS", "http://127.0.0.1:9")  # nobody there
