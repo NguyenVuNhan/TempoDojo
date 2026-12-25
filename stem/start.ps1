@@ -26,6 +26,7 @@ $python = "$PSScriptRoot\.venv\Scripts\python.exe"
 $env:STEMAPP_DATA = "$Data\nas"
 $env:STEMAPP_WEB = "$PSScriptRoot\web\dist"
 $env:STEMAPP_PORT = $Port
+$env:STEMAPP_APP_PORT = $Port + 1
 $env:STEMAPP_ADDRESS = "http://localhost:$Port"
 $env:STEMAPP_NAS = $env:STEMAPP_ADDRESS
 $env:STEMAPP_WORK = "$Data\worker"

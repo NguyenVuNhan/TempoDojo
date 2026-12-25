@@ -4,7 +4,7 @@ The service behind TempoDojo's songs without drums, and its own web app. It came
 run everything on this page from this folder, `stem`.
 
 Splits songs into vocals, drums, bass, guitar, piano and other, then lets you mute the parts you play, loop and slow down the
-hard bits, and practise with a click that follows the song. For a few people who know each other, on PC, iPhone, iPad and Android.
+hard bits, and practise with a click that follows the song. The web app here is for the owner; other people use TempoDojo with a code.
 
 It has two halves:
 
@@ -55,7 +55,9 @@ Drag across the part you want to repeat. It starts playing, and goes round until
 ## Setting it up for real
 
 Both halves run in Docker: [deploy/nas](deploy/nas/compose.yaml) on the NAS and [deploy/pc](deploy/pc/compose.yaml) on the PC.
-See [docs/setup-nas.md](docs/setup-nas.md), and [docs/deployment.md](docs/deployment.md) for updates that install themselves. The app is on the internet then, so everyone signs in. Only the owner can add people.
+See [docs/setup-nas.md](docs/setup-nas.md), and [docs/deployment.md](docs/deployment.md) for updates that install themselves.
+Only the owner signs in, from the home network. Everyone else gets a code from the owner under **People**, for up to 5 devices, and only
+ever sees their own songs.
 
 ## Tests
 
