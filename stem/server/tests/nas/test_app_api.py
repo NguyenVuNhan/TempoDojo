@@ -227,3 +227,15 @@ def test_answers_never_repeat_what_was_sent(api):
 def test_a_file_the_owner_added_is_never_listed(api, nas):
     nas.library.add(io.BytesIO(b"x"), "Private.mp3")
     assert api.entries.of(api.join("Max").id) == []
+
+
+def test_a_split_that_failed_for_being_the_same_says_nothing_about_the_other(api, nas):
+    private = nas.song("Private band - Private name.mp3", status="ready", duration=100.0)["id"]
+    nas.owner().post("/api/songs/link", json={"link": LINK})
+    person = api.join("Max").http
+    song = person.post("/app/v1/songs", json={"link": LINK}).json()["id"]
+    nas.queue.same(nas.queue.claim(PROTOCOL, None)["job"], private)  # a worker that can't say how far apart they are
+    answer = person.get(f"/app/v1/songs/{song}")
+    assert (answer.json()["status"], answer.json()["error"]) == ("failed", "This didn't work. Try again.")
+    assert "rivate" not in answer.text and "same" not in answer.text
+    assert person.post("/app/v1/songs", json={"link": LINK}).json()["status"] == "waiting"

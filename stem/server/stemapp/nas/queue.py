@@ -162,6 +162,13 @@ class Queue:
                 pass
         return self.retry(song["id"]) if song["status"] == "failed" else song
 
+    def with_picture(self, song: dict[str, Any]) -> dict[str, Any]:
+        """The owner wants the picture too of a song that so far only the app needed, if it isn't too late for that."""
+        with self._lock:
+            if song.get("soundOnly") and self._library.get(song["id"])["status"] in ("waiting", "failed"):
+                return self._library.update(song["id"], soundOnly=False, hasVideo=True)
+            return song
+
     def delete(self, song_id: str) -> None:
         """Holds the lock throughout, so a piece arriving now can't bring the folder back."""
         with self._lock:

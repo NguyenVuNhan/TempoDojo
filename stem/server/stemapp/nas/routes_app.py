@@ -116,6 +116,12 @@ def create_app_api(database: Database, library: Library, queue: Queue, passes: P
         except KeyError:
             raise HTTPException(404, "This song isn't on your list.") from None
 
+    def reason(song: dict[str, Any]) -> str | None:
+        if song.get("sameAs"):  # the message names the other song, which this person may know nothing about
+            return "This didn't work. Try again."
+        # Files can only be added in the admin site.
+        return song["error"] and song["error"].replace(", or add a file", "")
+
     def shown(entry: dict[str, Any], song: dict[str, Any]) -> dict[str, Any]:
         ready = song["status"] == "ready"
         frames = song["frames"] if ready else 0
@@ -126,8 +132,7 @@ def create_app_api(database: Database, library: Library, queue: Queue, passes: P
             "artist": entry["artist"],
             "status": song["status"],
             "progress": song["progress"],
-            # Files can only be added in the admin site.
-            "error": song["error"] and song["error"].replace(", or add a file", ""),
+            "error": reason(song),
             "worker": queue.worker_state(),
             "duration": song["duration"] if ready else 0,
             "frames": frames,

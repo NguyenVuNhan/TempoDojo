@@ -65,7 +65,7 @@ def host(tmp_path, monkeypatch):
     h = SimpleNamespace(poll=u.reconcile, now=0, release=FIRST, slots={}, route=None, broken=set(),
                         blocked=False, failures=set(), control=tmp_path / "CONTROL" / "coordinator",
                         data=tmp_path / "DATA", root=tmp_path / "STATE", ram=500, disk=1000,
-                        migrations=0, digest=True)
+                        migrations=0, digest=True, protocols={})
     h.journal = lambda: json.loads((h.root / "journal.json").read_text())
 
     def compose(*args):
@@ -89,7 +89,7 @@ def host(tmp_path, monkeypatch):
     def ready(slot):
         if slot not in h.slots or slot in h.broken:
             return None
-        return dict(build=h.slots[slot], schema=1, protocol=[1, 1],
+        return dict(build=h.slots[slot], schema=1, protocol=h.protocols.get(h.slots[slot], [1, 1]),
                     coordinator=h.control.exists() and h.control.read_text().strip() == slot)
 
     def switch(slot, build):
@@ -460,3 +460,27 @@ def test_full_volume_sends_one_email(host, monkeypatch, capsys, tmp_path):
         assert [u.run(), u.run(), u.run()] == [1, 0, 0]
     host.ram = 500
     assert u.run() == 0 and not (tmp_path / "memory.json").exists()
+
+
+def test_going_back_to_a_version_that_does_not_know_the_newest_worker(host):
+    from deploy.dsm import update as u
+
+    host.poll()
+    host.release, host.protocols[13] = replace(NEXT, protocol=(1, 2)), [1, 2]
+    host.poll()
+    assert host.journal()["active"]["build"] == 13
+    host.release = FIRST  # the image the simulated registry answers with
+    with sqlite3.connect(host.data / "app.db") as db:
+        db.executescript("""
+            PRAGMA user_version=1;
+            CREATE TABLE jobs(id, active);
+            CREATE TABLE job_protocol(job, protocol);
+            INSERT INTO jobs VALUES ('lease',1);
+            INSERT INTO job_protocol VALUES ('lease',2);
+        """)
+    with pytest.raises(RuntimeError, match="Incompatible worker lease"):
+        u.reconcile(rollback=True)  # the PC is in the middle of a song that build 12 couldn't take over
+    with sqlite3.connect(host.data / "app.db") as db:
+        db.execute("UPDATE jobs SET active=0")
+    u.reconcile(rollback=True)
+    assert host.journal()["active"]["build"] == 12

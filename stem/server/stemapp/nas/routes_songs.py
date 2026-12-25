@@ -127,7 +127,7 @@ def songs_routes(library: Library, settings: Settings, queue: Queue, entries: En
             if there is None:
                 return seen_by(person, library.add_video(video, *(name or ("YouTube video", ""))))[0]
             response.status_code = 200
-            return seen_by(person, queue.already_there(there))[0]
+            return seen_by(person, queue.already_there(queue.with_picture(there)))[0]
 
     @router.get("/{song_id}")
     def get_song(song_id: str, request: Request, person: Person = Depends(signed_in)) -> dict[str, Any]:

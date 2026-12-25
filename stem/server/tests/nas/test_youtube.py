@@ -212,3 +212,19 @@ def test_a_finished_result_is_delivered_without_downloading_again(nas):
 
 def test_every_reason_the_worker_may_give_has_a_message():
     assert set(Fail.model_fields["reason"].annotation.__args__) == set(MESSAGES)
+
+
+def test_the_owner_still_gets_the_picture_of_a_video_that_waits_for_the_app(nas):
+    song = nas.library.add_video(ID, "Tune", "", sound_only=True)["id"]
+    answer = nas.owner().post("/api/songs/link", json={"link": LINK})
+    assert (answer.status_code, answer.json()["id"], answer.json()["hasVideo"]) == (200, song, True)
+    assert not answer.json()["soundOnly"]
+    assert nas.queue.claim(PROTOCOL, None)["video"] is True
+
+
+@pytest.mark.parametrize("status", ["ready", "downloading", "splitting"])
+def test_a_split_for_the_app_that_is_too_far_stays_without_a_picture(nas, status):
+    song = nas.library.add_video(ID, "Tune", "", sound_only=True)["id"]
+    nas.library.update(song, status=status)
+    answer = nas.owner().post("/api/songs/link", json={"link": LINK}).json()
+    assert (answer["id"], answer["status"], answer["hasVideo"], answer["soundOnly"]) == (song, status, False, True)
