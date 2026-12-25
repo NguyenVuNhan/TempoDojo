@@ -27,6 +27,8 @@ export type Song = {
   sourceUrl?: string;
   /** The song that is the same recording, when this one wasn't split for that reason. */
   sameAs?: string | null;
+  /** Who has it on their list in TempoDojo. */
+  people?: string[];
 };
 
 export type SongState = {

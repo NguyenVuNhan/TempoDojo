@@ -13,7 +13,19 @@ const mocks = vi.hoisted(() => ({
 vi.mock('./session', () => ({ useSession: () => mocks.session }));
 vi.mock('./audio/keep', () => ({ keptAudio: { clear: mocks.clear } }));
 vi.mock('./screens/Library', () => ({ Library: ({ menu }: { menu: ReactNode }) => <div>Library{menu}</div> }));
-vi.mock('./screens/People', () => ({ People: () => <div>People screen</div> }));
+vi.mock('./screens/People', () => ({
+  People: ({ onOpen, onSplits }: { onOpen: (id: number) => void; onSplits: () => void }) => (
+    <div>
+      People screen
+      <button onClick={() => onOpen(7)}>Open 7</button>
+      <button onClick={onSplits}>Open splits</button>
+    </div>
+  ),
+}));
+vi.mock('./screens/Person', () => ({
+  Person: ({ id, onBack }: { id: number; onBack: () => void }) => <button onClick={onBack}>Person {id}</button>,
+}));
+vi.mock('./screens/Splits', () => ({ Splits: ({ onBack }: { onBack: () => void }) => <button onClick={onBack}>Splits</button> }));
 vi.mock('./screens/PlayerPc', () => ({
   PlayerPc: ({ id, person, attempt }: { id: string; person: string; attempt: number }) => (
     <button type="button">{`Player ${id} ${person} ${attempt}`}</button>
@@ -84,6 +96,41 @@ test('only the owner can open People', async () => {
   session({ me: { name: 'Max', owner: false } });
   rerender(<App />);
   expect(screen.getByText('Library')).toBeTruthy();
+});
+
+test.each([
+  ['#/people/7', 'Person 7'],
+  ['#/splits', 'Splits'],
+])('%s opens for the owner only, and leads back to People', async (hash, text) => {
+  window.location.hash = hash;
+  render(<App />);
+  await userEvent.click(screen.getByText(text));
+  expect(screen.getByText('People screen')).toBeTruthy();
+  expect(window.location.hash).toBe('#/people');
+  cleanup();
+  window.location.hash = hash;
+  session({ me: { name: 'Max', owner: false } });
+  render(<App />);
+  expect(screen.getByText('Library')).toBeTruthy();
+});
+
+test('People opens one person and the split songs', async () => {
+  window.location.hash = '#/people';
+  render(<App />);
+  await userEvent.click(screen.getByText('Open 7'));
+  expect(screen.getByText('Person 7')).toBeTruthy();
+  expect(window.location.hash).toBe('#/people/7');
+  cleanup();
+  window.location.hash = '#/people';
+  render(<App />);
+  await userEvent.click(screen.getByText('Open splits'));
+  expect(screen.getByText('Splits')).toBeTruthy();
+});
+
+test('an address of a person that makes no sense opens People', () => {
+  window.location.hash = '#/people/x';
+  render(<App />);
+  expect(screen.getByText('People screen')).toBeTruthy();
 });
 
 test('signing out removes the audio kept on the device', async () => {

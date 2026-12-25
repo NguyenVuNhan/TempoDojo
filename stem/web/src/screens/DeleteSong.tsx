@@ -2,6 +2,13 @@ import { useId, useLayoutEffect, useRef, useState } from 'react';
 import { api, SignedOut } from '../api';
 import { DELETED, type Song } from '../types';
 
+function stillThere(people: string[]): string {
+  if (people.length === 0) return '';
+  const last = people[people.length - 1];
+  const names = people.length === 1 ? last : `${people.slice(0, -1).join(', ')} and ${last}`;
+  return ` ${names} still ${people.length === 1 ? 'has' : 'have'} this song on their list.`;
+}
+
 export function DeleteSong({
   song,
   onCancel,
@@ -94,7 +101,7 @@ export function DeleteSong({
       }}
     >
       <p id={labelId} className="dialog-message" ref={messageRef} tabIndex={-1}>
-        {`Delete "${song.title}"? This removes the song and everyone's settings for it.`}
+        {`Delete "${song.title}"? This removes the song and everyone's settings for it.${stillThere(song.people ?? [])}`}
       </p>
       {error && <p className="delete-song-error" role="alert">{error}</p>}
       <div className="dialog-actions">

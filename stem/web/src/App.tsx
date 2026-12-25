@@ -5,20 +5,27 @@ import { Join } from './screens/Join';
 import { Library } from './screens/Library';
 import { Menu } from './screens/Menu';
 import { People } from './screens/People';
+import { Person } from './screens/Person';
 import { PlayerPc } from './screens/PlayerPc';
 import { PlayerPhone } from './screens/PlayerPhone';
 import { SignIn } from './screens/SignIn';
+import { Splits } from './screens/Splits';
 import { useSession, type Me } from './session';
 import { createUploads } from './uploads';
 
 // The second part catches a phone held sideways.
 const PHONE_QUERY = '(max-width: 800px), (pointer: coarse) and (max-height: 500px)';
 
-type Place = { screen: 'library' } | { screen: 'people' } | { screen: 'song'; id: string } | { screen: 'join'; secret: string };
+type Place =
+  | { screen: 'library' | 'people' | 'splits' }
+  | { screen: 'person'; id: number }
+  | { screen: 'song'; id: string }
+  | { screen: 'join'; secret: string };
 
 function placeFrom(hash: string): Place {
-  const [, screen, value] = /^#\/(song|join|people)(?:\/([^/?#]+))?$/.exec(hash) ?? [];
-  if (screen === 'people') return { screen };
+  const [, screen, value] = /^#\/(song|join|people|splits)(?:\/([^/?#]+))?$/.exec(hash) ?? [];
+  if (screen === 'people' && value) return /^\d+$/.test(value) ? { screen: 'person', id: Number(value) } : { screen };
+  if (screen === 'people' || screen === 'splits') return { screen };
   if (screen === 'join' && value) return { screen, secret: value };
   if (screen === 'song' && value) {
     try {
@@ -101,13 +108,14 @@ export function App() {
     setPlace(placeFrom(hash));
   }, []);
 
-  const goBack = useCallback(() => {
+  /** Back to where this was opened from, or to `parent` when it was opened by its address. */
+  const goBack = useCallback((parent = '') => {
     if (pushedRef.current) {
       pushedRef.current = false;
       window.history.back();
     } else {
-      window.location.hash = '';
-      setPlace({ screen: 'library' });
+      window.location.hash = parent;
+      setPlace(placeFrom(parent));
     }
   }, []);
 
@@ -144,7 +152,7 @@ export function App() {
     );
   }
 
-  const player = { person: me.name, attempt, onBack: goBack };
+  const player = { person: me.name, attempt, onBack: () => goBack() };
   let screen = (
     <Library
       key={attempt}
@@ -157,7 +165,18 @@ export function App() {
       onOpen={(id) => open(`#/song/${encodeURIComponent(id)}`)}
     />
   );
-  if (place.screen === 'people' && me.owner) screen = <People key={attempt} onBack={goBack} />;
+  if (place.screen === 'people' && me.owner) {
+    screen = (
+      <People
+        key={attempt}
+        onBack={() => goBack()}
+        onOpen={(id) => open(`#/people/${id}`)}
+        onSplits={() => open('#/splits')}
+      />
+    );
+  }
+  if (place.screen === 'person' && me.owner) screen = <Person key={attempt} id={place.id} onBack={() => goBack('#/people')} />;
+  if (place.screen === 'splits' && me.owner) screen = <Splits key={attempt} onBack={() => goBack('#/people')} />;
   if (place.screen === 'song') {
     screen = isPhone ? <PlayerPhone id={place.id} {...player} /> : <PlayerPc id={place.id} {...player} />;
   }
