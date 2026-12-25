@@ -27,6 +27,7 @@ const CLEARED = `${COOKIE}=; ${COOKIE_RULES}; Max-Age=0`;
 const DAYS_400 = 34_560_000; // the longest that browsers allow
 const PASS = /^(v1\.[\w-]{43})\.([0-9a-f]{64})$/;
 const INACTIVE = 'This device is no longer active.';
+const OTHER_KEY = "a pass that STEM_PASS_KEY doesn't fit";
 const AWAY = "STEM can't be reached right now.";
 
 /** The NAS can't be asked, or its answer makes no sense. The message is logged, so it must not hold a secret. */
@@ -100,7 +101,10 @@ async function passOf(request: Request, env: Env): Promise<string | null> {
   const pass = pairs
     .find((pair) => pair.startsWith(`${COOKIE}=`))
     ?.slice(COOKIE.length + 1);
-  return pass && (await isGenuine(pass, env.STEM_PASS_KEY)) ? pass : null;
+  if (!pass || !PASS.test(pass)) return null;
+  // Made up, or our key is wrong. A device must not be told that it was removed because of our key.
+  if (!(await isGenuine(pass, env.STEM_PASS_KEY))) throw new Away(OTHER_KEY);
+  return pass;
 }
 
 /** Asks the NAS. Pieces of songs are passed on as they come in; everything else is short and read right away. */
@@ -167,19 +171,26 @@ async function handle(request: Request, env: Env): Promise<Response> {
   if (!body) return refuse(413, 'This request is too big.');
   if (!env.STEM_KEY || !env.STEM_PASS_KEY) throw new Away('a key is missing');
 
-  const pass = path === 'activate' ? null : await passOf(request, env);
   if (path === 'deactivate') {
     // This device forgets its pass whatever the NAS says.
+    const pass = await passOf(request, env).catch(report);
     if (pass) await askNas(request, env, path, body, pass).catch(report);
     return tell(204, null, CLEARED);
   }
+  const pass = path === 'activate' ? null : await passOf(request, env);
   if (!pass && path !== 'activate') return refuse(401, INACTIVE);
 
   const { answer, json } = await askNas(request, env, path, body, pass);
   if (path === 'activate' && answer.ok) {
     const made = String(json?.pass);
-    if (!(await isGenuine(made, env.STEM_PASS_KEY)))
-      throw new Away('STEM_PASS_KEY is not the one of the NAS');
+    if (!PASS.test(made)) throw new Away('activating gave no pass');
+    if (!(await isGenuine(made, env.STEM_PASS_KEY))) {
+      // Nobody will ever use it, so it must not take one of the person's places.
+      await askNas(request, env, 'deactivate', new Uint8Array(), made).catch(
+        report,
+      );
+      throw new Away(OTHER_KEY);
+    }
     return tell(
       200,
       { name: json?.name },

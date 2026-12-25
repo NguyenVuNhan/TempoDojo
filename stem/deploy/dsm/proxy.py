@@ -63,8 +63,11 @@ def _write(path: Path, value: str) -> None:
 def bootstrap() -> None:
     root = _root()
     (root / "assets").mkdir(parents=True, exist_ok=True)
-    if not (root / "upstream.conf").exists():
-        _write(root / "upstream.conf", _include("closed"))
+    path = root / "upstream.conf"
+    before = path.read_text("ascii") if path.exists() else None
+    wanted = _include(route() or "closed")
+    if before != wanted:  # new, or the settings or this script changed
+        _write(path, wanted)
     _compose("up", "-d", "--no-recreate", "stem-proxy")
     # The container counts as started a moment before nginx answers.
     deadline = time.monotonic() + 30
@@ -76,6 +79,8 @@ def bootstrap() -> None:
             if time.monotonic() >= deadline:
                 raise
         time.sleep(.25)
+    if before not in (None, wanted):
+        _exec("nginx", "-s", "reload")
     try:
         _tunnel()
     except (subprocess.SubprocessError, OSError):  # the site and its updates work without it
@@ -84,7 +89,7 @@ def bootstrap() -> None:
 
 def _tunnel() -> None:
     if os.getenv("STEMAPP_TUNNEL_TOKEN_FILE"):
-        _compose("up", "-d", "--no-deps", "--no-recreate", "stem-tunnel")
+        _compose("up", "-d", "--no-deps", "stem-tunnel")  # leaves it alone unless its settings changed
     else:
         _compose("rm", "-sf", "stem-tunnel")
 

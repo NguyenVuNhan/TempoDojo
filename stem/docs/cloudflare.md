@@ -7,7 +7,7 @@ phone → TempoDojo's /api/stem/ → stem-gateway → tunnel → NAS, only the p
 ```
 
 - `stem-gateway` is a small program at Cloudflare without an address of its own. It turns away everyone without a valid pass.
-- The tunnel is a connection that the NAS makes to Cloudflare. Of STEM it reaches only the part for TempoDojo, never the admin site.
+- The tunnel is a connection that the NAS makes to Cloudflare. It leads only to the part for TempoDojo, not to the admin site.
 
 > Not tried on the real NAS yet. A trial with the same parts on a PC worked. Names in Cloudflare's dashboard may differ a little.
 
@@ -15,7 +15,7 @@ phone → TempoDojo's /api/stem/ → stem-gateway → tunnel → NAS, only the p
 
 - The NAS set up with [deployment.md](deployment.md). The set-up by hand in `deploy/nas` can't do this.
 - The Cloudflare account that TempoDojo runs in. **Turn on two-factor sign-in.** Whoever controls that account could point the tunnel at
-  any device in your home network.
+  any device in your home network, the NAS's own pages and the admin site included. Those still ask for their passwords.
 - On a PC: Node, this repository, and `npx wrangler@4.177.0 login`.
 
 ## Connecting
@@ -31,7 +31,7 @@ phone → TempoDojo's /api/stem/ → stem-gateway → tunnel → NAS, only the p
    ```
 
    In `settings.env`, remove the `#` before `STEMAPP_TUNNEL_TOKEN_FILE`, and check the path. Then run `sh deploy/dsm/update.sh`.
-   The dashboard shows the tunnel as healthy after a moment. If not: `docker logs stemapp-stem-tunnel-1`.
+   The dashboard shows the tunnel as healthy after a moment. If not: `docker logs stemapp-stem-tunnel-1`. No such container? Then the path in `settings.env` is wrong.
    The NAS must be allowed to send to UDP port 7844, which it is unless you block it.
 3. **Tell Cloudflare where it leads**, on the PC. Use the tunnel's ID, and your own address if you changed `STEMAPP_TUNNEL_NET`:
 
@@ -46,7 +46,7 @@ phone → TempoDojo's /api/stem/ → stem-gateway → tunnel → NAS, only the p
    docker exec stemapp-stem-blue-1 python -m stemapp.nas new-app-key
    ```
 
-5. **Put the gateway in place**, on the PC in `apps/stem-gateway`. The last two ask for the keys:
+5. **Put the gateway in place**, on the PC in `apps/stem-gateway`. The last two ask for the keys, so take care not to mix them up:
 
    ```sh
    npx wrangler@4.177.0 deploy
@@ -72,13 +72,13 @@ TempoDojo itself keeps working, and devices stay activated. Look in this order:
    | nothing at all | step 6: the binding is missing, or TempoDojo wasn't deployed again |
    | `a key is missing` | step 5 |
    | `the NAS refuses STEM_KEY` | steps 4 and 5 |
-   | `STEM_PASS_KEY is not the one of the NAS` | steps 4 and 5 |
+   | `a pass that STEM_PASS_KEY doesn't fit` | steps 4 and 5. Did the NAS start with an empty database since? Then activate the devices again |
    | `the call failed`, `no answer in time` | steps 2 and 3 |
    | `an unexpected answer (503)` or `(502)` | STEM isn't running on the NAS, or is just being updated |
 
 ## Changing a key, and undoing it all
 
-- **`STEM_KEY`:** steps 4 and 5. Until both are done, STEM can't be reached. Nobody is signed out. `STEM_PASS_KEY` stays the same each time.
+- **`STEM_KEY`:** step 4, then only `secret put STEM_KEY` from step 5. Until both are done, STEM can't be reached. Nobody is signed out. `STEM_PASS_KEY` stays the same each time.
 - **The tunnel's token:** make a new one in the dashboard, replace `tunnel.txt` as in step 2, then `docker restart stemapp-stem-tunnel-1`.
 - **Off for now:** put the `#` back in `settings.env`. The next run of the update task removes the tunnel.
 - **Off for good:** also remove the binding, the Worker `stem-gateway`, the VPC service and the tunnel in the dashboard, and delete `tunnel.txt`.

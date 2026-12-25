@@ -92,9 +92,14 @@ def _through_the_tunnel(compose, proxy, monkeypatch, tmp_path):
     token = tmp_path / "token"
     token.write_text("made-up")
     monkeypatch.setenv("STEMAPP_TUNNEL_TOKEN_FILE", str(token))
-    compose("up", "-d", "--no-deps", "stem-tunnel")
+    # As left behind by a version without the tunnel, whose container then counts as a stranger.
+    route = tmp_path / "route/upstream.conf"
+    route.write_text("\n".join(route.read_text().splitlines()[:2] + ["geo $inside { default 0; }", ""]))
+    proxy._exec("nginx", "-s", "reload")
+    proxy.bootstrap()
     running = compose("ps", "-q", "stem-tunnel")
     proxy.bootstrap()
+    time.sleep(1)  # until the workers from before the reload are gone
     assert running and compose("ps", "-q", "stem-tunnel") == running
 
     hidden = ("/", "/api/me", "/worker/claim", "/deploy/report", "/internal/ready", "/internal/requests",
@@ -190,6 +195,7 @@ def test_switch_and_drain(tmp_path, monkeypatch, image):
         finally:
             client.close()
 
+    monkeypatch.setattr(proxy, "_compose", compose)
     try:
         proxy.bootstrap()
         assert proxy.route() is None and fetch("/")[0] == 503
@@ -269,10 +275,30 @@ def test_trouble_with_the_tunnel_does_not_stop_the_site(monkeypatch, tmp_path, c
             raise subprocess.CalledProcessError(1, "docker", stderr="secret-token")
         return ""
 
-    (tmp_path / "upstream.conf").touch()
     monkeypatch.setenv("STEMAPP_ROUTE", str(tmp_path))
+    monkeypatch.setenv("STEMAPP_ADDRESS", "https://example.test")
     monkeypatch.setenv("STEMAPP_TUNNEL_TOKEN_FILE", "/nowhere")
     monkeypatch.setattr(proxy, "_compose", compose)
     monkeypatch.setattr(proxy, "_live", lambda: "blue")
     proxy.bootstrap()
     assert capsys.readouterr().out == "The tunnel to Cloudflare could not be started.\n"
+
+
+@pytest.mark.parametrize("slot", ["blue", "closed"])
+def test_a_changed_setting_reaches_the_route_without_an_update(monkeypatch, tmp_path, slot):
+    from deploy.dsm import proxy
+
+    done = []
+    monkeypatch.setenv("STEMAPP_ROUTE", str(tmp_path))
+    monkeypatch.setenv("STEMAPP_ADDRESS", "https://example.test")
+    monkeypatch.delenv("STEMAPP_TUNNEL_TOKEN_FILE", raising=False)
+    monkeypatch.setattr(proxy, "_compose", lambda *args: done.append(args) or slot)
+    route = tmp_path / "upstream.conf"
+    reloads = lambda: sum("reload" in args for args in done)  # noqa: E731
+    route.write_text(proxy._include(slot))
+    proxy.bootstrap()
+    assert reloads() == 0
+    monkeypatch.setenv("STEMAPP_TUNNEL_NET", "172.30.99")
+    proxy.bootstrap()
+    assert "172.30.99.0/24 2;" in route.read_text() and route.read_text() == proxy._include(slot)
+    assert reloads() == 1

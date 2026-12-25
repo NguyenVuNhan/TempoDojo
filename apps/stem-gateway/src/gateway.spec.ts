@@ -196,13 +196,10 @@ describe('large requests', () => {
 });
 
 describe('passes', () => {
-  const flipped = PASS.slice(0, -1) + 'b';
   it.each([
     ['none', ''],
     ['another cookie', `x__Host-stem=${PASS}`],
     ['an empty one', '__Host-stem='],
-    ['a changed signature', `__Host-stem=${flipped}`],
-    ['a changed pass', `__Host-stem=${PASS.replace('xyz', 'xyy')}`],
     ['no signature', `__Host-stem=${PASS.split('.').slice(0, 2).join('.')}`],
     ['nonsense', '__Host-stem=%00é'.normalize()],
   ])('%s: turned away without asking the NAS', async (_, Cookie) => {
@@ -215,6 +212,23 @@ describe('passes', () => {
     }
     expect(calls).toEqual([]);
   });
+
+  it.each([
+    ['signature', PASS.slice(0, -1) + 'b'],
+    ['pass', PASS.replace('xyz', 'xyy')],
+  ])(
+    'with a changed %s never reach the NAS, but might only mean that our key is wrong',
+    async (_, pass) => {
+      const { env, calls } = nas();
+      const answer = await ask(env, 'GET', 'me', {
+        Cookie: `__Host-stem=${pass}`,
+      });
+      expect(answer.headers.get('Set-Cookie')).toBeNull();
+      expect(await told(answer)).toEqual([502, AWAY]);
+      expect(calls).toEqual([]);
+      expect(logged.join()).toContain('STEM_PASS_KEY');
+    },
+  );
 
   it('go along as a header, with nothing else from the browser', async () => {
     const { env, calls } = nas();
@@ -365,6 +379,21 @@ describe('activating', () => {
     expect(answer.headers.get('Set-Cookie')).toBeNull();
     expect(await told(answer)).toEqual([502, AWAY]);
   });
+});
+
+it("gives back the device's place when its pass can't be used", async () => {
+  const made = PASS.replace('xyz', 'xyy');
+  const { env, calls } = nas((url) =>
+    url.endsWith('activate')
+      ? Response.json({ name: 'Max', pass: made })
+      : new Response(null, { status: 204 }),
+  );
+  expect((await ask(env, 'POST', 'activate')).status).toBe(502);
+  expect(calls.map((call) => call.url)).toEqual([
+    'http://stem/app/v1/activate',
+    'http://stem/app/v1/deactivate',
+  ]);
+  expect(calls[1].headers['authorization']).toBe(`Bearer ${made}`);
 });
 
 describe('leaving', () => {
