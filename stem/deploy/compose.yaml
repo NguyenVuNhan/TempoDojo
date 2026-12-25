@@ -42,6 +42,8 @@ services:
       default: {}
       inside:
         ipv4_address: ${STEMAPP_NET:-172.30.85}.2
+      tunnel:
+        ipv4_address: ${STEMAPP_TUNNEL_NET:-172.30.86}.2
     ports:
       - "127.0.0.1:${STEMAPP_PORT:-8420}:8420"
     volumes:
@@ -63,10 +65,43 @@ services:
       <<: *environment
       SLOT: green
       BUILD: "${GREEN_BUILD:-0}"
+  # Only with STEMAPP_TUNNEL_TOKEN_FILE, see docs/cloudflare.md. Of our own services it can reach just the proxy.
+  stem-tunnel:
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:2026.12.1@sha256:f982e967f083fdb1c6da08954f21e839e117c269f914ec84bfb364f944788cc7
+    command: ["tunnel", "run"]
+    environment:
+      TUNNEL_TOKEN_FILE: /token
+      TUNNEL_TRANSPORT_PROTOCOL: quic
+      TUNNEL_METRICS: 127.0.0.1:20241
+      NO_AUTOUPDATE: "true"
+    user: "65532:65532"
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+    networks: [tunnel, outside]
+    volumes:
+      - type: bind
+        source: ${STEMAPP_TUNNEL_TOKEN_FILE:-/dev/null}
+        target: /token
+        read_only: true
+        bind:
+          create_host_path: false
 
 networks:
   # Only for asking YouTube a video's name and looking up our own address. Publishes no port.
   internet: {}
+  # The tunnel's own way out, so that it doesn't share a network with the slots.
+  outside: {}
+  tunnel:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${STEMAPP_TUNNEL_NET:-172.30.86}.0/24
+          gateway: ${STEMAPP_TUNNEL_NET:-172.30.86}.1
+          ip_range: ${STEMAPP_TUNNEL_NET:-172.30.86}.128/25
   inside:
     internal: true
     ipam:
