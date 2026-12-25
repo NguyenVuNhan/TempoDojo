@@ -13,7 +13,7 @@ export function aboutPerson(person: PersonRow): string {
     parts.push(
       songsOf(person.songs),
       `${playsOf(person.plays7)} in 7 days, ${person.plays30} in 30`,
-      dayOf(person.lastUsed),
+      person.lastUsed === null ? 'Never used' : `Last used ${dayOf(person.lastUsed)}`,
     );
   }
   return parts.filter(Boolean).join(' · ');

@@ -4,12 +4,12 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** `seconds` since 1970. */
 export function dayOf(seconds: number | null): string {
-  if (seconds === null) return 'Never';
+  if (seconds === null) return 'never';
   const day = new Date(seconds * 1000);
   const midnight = new Date().setHours(0, 0, 0, 0);
   const days = Math.round((midnight - new Date(day).setHours(0, 0, 0, 0)) / DAY_MS);
-  if (days <= 0) return 'Today';
-  if (days === 1) return 'Yesterday';
+  if (days <= 0) return 'today';
+  if (days === 1) return 'yesterday';
   return day.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 

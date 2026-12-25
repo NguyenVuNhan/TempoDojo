@@ -306,7 +306,7 @@ test('a code opens the app, and the owner sees what is done with it', async ({ b
   expect((await app('POST', `/songs/${id}/used`, pass)).status).toBe(204);
 
   await page.reload();
-  await page.getByRole('button', { name: /^Max\s*1 song · 1 play in 7 days, 1 in 30 · Today$/ }).click();
+  await page.getByRole('button', { name: /^Max\s*1 song · 1 play in 7 days, 1 in 30 · Last used today$/ }).click();
   await expect(page.getByRole('heading', { name: 'Max', exact: true })).toBeVisible();
   await expect(page.getByText("Max's iPad")).toBeVisible();
   await expect(page.getByRole('listitem').filter({ hasText: 'The Song · The Band' })).toContainText('1 play');

@@ -64,14 +64,14 @@ describe('Person', () => {
     expect(screen.queryByRole('heading', { name: 'Devices' })).toBeNull();
 
     expect((await screen.findByRole('heading', { level: 1, name: 'Pat' })).textContent).toBe('Pat');
-    expect(screen.getByText('2 songs · 1 play in 7 days, 9 in 30 · Today')).toBeTruthy();
+    expect(screen.getByText('2 songs · 1 play in 7 days, 9 in 30 · Last used today')).toBeTruthy();
 
     const items = screen.getAllByRole('listitem').map((item) => item.textContent);
     expect(items).toEqual([
-      'iPhoneAdded Yesterday · Last used TodayRemove',
-      'MacBookAdded Yesterday · Last used YesterdayRemove',
-      'Track One · Band AAdded Yesterday · 3 plays · Last played Today',
-      'Track TwoAdded Today · 0 plays',
+      'iPhoneAdded yesterday · Last used todayRemove',
+      'MacBookAdded yesterday · Last used yesterdayRemove',
+      'Track One · Band AAdded yesterday · 3 plays · Last played today',
+      'Track TwoAdded today · 0 plays',
     ]);
 
     await userEvent.setup().click(screen.getByRole('button', { name: 'Back to people' }));
@@ -105,9 +105,9 @@ describe('Person', () => {
     );
     show();
     await screen.findByText('Waiter · Band A');
-    expect(screen.getByText('Added Yesterday · Waiting · 0 plays')).toBeTruthy();
-    expect(screen.getByText('Added Yesterday · Deleted · 1 play · Last played Yesterday')).toBeTruthy();
-    expect(screen.getByText('Added Yesterday · 2 plays · Last played Today')).toBeTruthy();
+    expect(screen.getByText('Added yesterday · Waiting · 0 plays')).toBeTruthy();
+    expect(screen.getByText('Added yesterday · Deleted · 1 play · Last played yesterday')).toBeTruthy();
+    expect(screen.getByText('Added yesterday · 2 plays · Last played today')).toBeTruthy();
   });
 
   test('the owner has only New code, and it does not ask when there is no code yet', async () => {

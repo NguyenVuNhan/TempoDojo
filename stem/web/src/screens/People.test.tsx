@@ -46,8 +46,8 @@ describe('People', () => {
     expect(rows).toEqual([
       'AlexOwner · No code yet',
       'SamNo device yet',
-      'Pat4 songs · 1 play in 7 days, 9 in 30 · Today',
-      'KimOff · 0 songs · 0 plays in 7 days, 0 in 30 · Never',
+      'Pat4 songs · 1 play in 7 days, 9 in 30 · Last used today',
+      'KimOff · 0 songs · 0 plays in 7 days, 0 in 30 · Never used',
     ]);
   });
 

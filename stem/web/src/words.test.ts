@@ -7,9 +7,9 @@ beforeEach(() => vi.useFakeTimers({ now: new Date('2026-12-25T00:30:00') }));
 afterEach(() => vi.useRealTimers());
 
 test.each([
-  [null, 'Never'],
-  [at('2026-12-25T00:10:00'), 'Today'],
-  [at('2026-12-24T23:50:00'), 'Yesterday'],
+  [null, 'never'],
+  [at('2026-12-25T00:10:00'), 'today'],
+  [at('2026-12-24T23:50:00'), 'yesterday'],
   [at('2026-12-23T23:59:00'), '23 Dec 2026'],
   [at('2025-01-02T12:00:00'), '2 Jan 2025'],
 ])('%s is %s', (seconds, words) => {
