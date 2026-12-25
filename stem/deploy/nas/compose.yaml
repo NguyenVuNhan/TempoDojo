@@ -1,0 +1,28 @@
+# For Container Manager on the NAS. Change the lines marked with "<--".
+name: practice-player
+services:
+  app:
+    image: ghcr.io/nguyenvunhan/practice-player-nas:latest
+    restart: unless-stopped
+    user: "1026:100"                                      # <-- your user and group number on the NAS
+    environment:
+      STEMAPP_ADDRESS: https://songs.yourname.synology.me # <-- where people open the app
+      STEMAPP_PROXY: 172.30.84.1
+    volumes:
+      - /volume1/practice-player:/data                    # <-- where the songs are kept
+    # Only the NAS's own reverse proxy can reach it.
+    ports:
+      - "127.0.0.1:8420:8420"
+    networks: [inside]
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+networks:
+  inside:
+    ipam:
+      config:
+        - subnet: 172.30.84.0/24
+          gateway: 172.30.84.1

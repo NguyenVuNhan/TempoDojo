@@ -1,0 +1,16 @@
+*
+!pyproject.toml
+!uv.lock
+!README.md
+!server/stemapp/*.py
+!server/stemapp/nas/*.py
+!server/stemapp/worker/*.py
+!web/package*.json
+!web/index.html
+!web/tsconfig.json
+!web/vite.config.ts
+!web/src
+!web/public/icon.svg
+**/.env*
+**/*.pem
+**/*.key

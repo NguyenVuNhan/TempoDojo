@@ -1,0 +1,16 @@
+{
+  "build": 12,
+  "commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "image": "ghcr.io/nguyenvunhan/practice-player-nas@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "bundle": "worker.zip",
+  "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "protocol": [
+    1,
+    1
+  ],
+  "schema": [
+    0,
+    1
+  ],
+  "target_schema": 1
+}
