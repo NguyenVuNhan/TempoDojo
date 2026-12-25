@@ -71,13 +71,14 @@ def env(tmp_path, request):
     def beats(_wav, out_json, _stop):
         out_json.write_text(json.dumps([{"t": 0.5, "down": True}]))
 
-    def fetch(video, folder, on_progress, stop):
+    def fetch(video, folder, on_progress, stop, picture=True):
+        env.fetched.append((video, picture))
         on_progress(50)
         for hook in env.during_fetch:
             hook()
         if stop.is_set():
             raise process.Stopped
-        shutil.copy2(tmp_path / "song.wav", folder / "source.wav")
+        shutil.copy2(env.recordings.get(video, tmp_path / "song.wav"), folder / "source.wav")
         return folder / "source.wav", {"title": "Band - Tune (Official Video)", "channel": "c", "track": "", "artist": ""}
 
     def prepare_video(source, target, stop):
@@ -93,7 +94,7 @@ def env(tmp_path, request):
 
     env = SimpleNamespace(
         add=add, worker=worker, splits=splits, during_split=[], during_fetch=[], during_prepare=[],
-        prepared=[], library=library, queue=queue, work=tmp_path / "work", wav=tmp_path / "song.wav",
+        prepared=[], fetched=[], recordings={}, library=library, queue=queue, work=tmp_path / "work", wav=tmp_path / "song.wav",
         status=lambda song: library.get(song)["status"],
     )
     yield env

@@ -6,7 +6,7 @@ import pytest
 import soundfile as sf
 
 from stemapp.worker.audio import decode_to_wav
-from stemapp.worker.fingerprint import difference, fingerprint, same
+from stemapp.worker.fingerprint import difference, fingerprint, same, shift
 
 RATE = 44100
 SECONDS = 40
@@ -67,3 +67,10 @@ def test_the_same_recording_in_another_file(prints, copy):
 def test_something_else(prints, other):
     assert difference(prints["song"], prints[other]) > 0.1
     assert not same(prints[other], prints["song"])
+
+
+@pytest.mark.parametrize(("copy", "later"), [("song", 0), ("compressed", 0), ("late and quiet", 3.03), ("cut", -5.77)])
+def test_how_much_later_the_same_moment_is(prints, copy, later):
+    """Added to a time in the song, it gives the time in the copy."""
+    assert shift(prints[copy], prints["song"]) == pytest.approx(later, abs=0.02)
+    assert shift(prints["song"], prints[copy]) == pytest.approx(-later, abs=0.02)

@@ -166,13 +166,13 @@ def test_the_downloader_runs_with_its_own_packages(tmp_path, monkeypatch):
         (folder / "about.json").write_text(json.dumps(GOOD))
 
     monkeypatch.setattr(youtube, "_run_subprocess", run)
-    assert youtube.Downloader(tmp_path / "home")._download(ID, folder, lambda _: None, threading.Event()) == GOOD
+    assert youtube.Downloader(tmp_path / "home")._download(ID, folder, lambda _: None, threading.Event(), True) == GOOD
     assert seen["command"][2:4] == ["stemapp.worker.youtube_cli", ID]
     assert Path(seen["path"].split(os.pathsep)[-1]) == tmp_path / "home" / "current"
     assert seen["files"] == []
     assert len(seen["command"]) == 6
     cookies = tmp_path / "cookies.txt"
-    youtube.Downloader(tmp_path / "home", cookies)._download(ID, folder, lambda _: None, threading.Event())
+    youtube.Downloader(tmp_path / "home", cookies)._download(ID, folder, lambda _: None, threading.Event(), True)
     assert seen["command"][6:] == [str(cookies)]
 
 
@@ -246,4 +246,23 @@ def test_stopping_is_passed_on(tmp_path, monkeypatch):
     folder.mkdir()
     monkeypatch.setattr(youtube, "_run_subprocess", run)
     with pytest.raises(Stopped):
-        youtube.Downloader(tmp_path / "home")._download(ID, folder, lambda _: None, threading.Event())
+        youtube.Downloader(tmp_path / "home")._download(ID, folder, lambda _: None, threading.Event(), True)
+
+
+def test_only_the_sound_is_fetched_when_nobody_needs_the_picture(env):  # noqa: F811
+    song = env.library.add_video(ID, "First name", "", sound_only=True)["id"]
+    named = []
+    env.queue.on_named = lambda *name: named.append(name)
+    assert env.worker().run_once()
+    after = env.library.get(song)
+    assert (after["status"], after["hasVideo"], after["title"]) == ("ready", False, "Tune")
+    assert env.fetched == [(ID, False)] and env.prepared == []
+    assert not (env.library.folder(song) / "video.mp4").exists()
+    assert named == [(song, "Tune", "Band")]
+
+
+def test_the_downloader_is_told_to_leave_the_picture(yt_dlp, tmp_path):
+    download(ID, tmp_path, tmp_path)
+    assert "bestvideo" in yt_dlp.options["format"]
+    download(ID, tmp_path, tmp_path, picture=False)
+    assert yt_dlp.options["format"] == "bestaudio[acodec=opus]/bestaudio[acodec^=mp4a.40]/bestaudio/best"

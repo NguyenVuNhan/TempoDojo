@@ -18,7 +18,7 @@ from stemapp.nas.db import Database
 from stemapp.nas.guard import WORKER_KEY
 from stemapp.nas.library import Library
 from stemapp.nas.people import fingerprint
-from stemapp.shared import PARTS, PROTOCOL, expected_files
+from stemapp.shared import OLDEST_PROTOCOL, PARTS, PROTOCOL, expected_files
 
 
 def test_unmigrated_slot_does_not_initialize_schema(tmp_path, monkeypatch):
@@ -115,13 +115,13 @@ def test_private_readiness_and_authenticated_version(config):
         parts.database.set(WORKER_KEY, fingerprint("secret"))
         client = TestClient(parts.app, base_url=config.address, client=("127.0.0.1", 123))
         assert client.get("/internal/ready").json() == {
-            "build": 2, "schema": 2, "protocol": [PROTOCOL, PROTOCOL], "coordinator": False,
+            "build": 2, "schema": 2, "protocol": [OLDEST_PROTOCOL, PROTOCOL], "coordinator": False,
         }
         remote = TestClient(parts.app, base_url=config.address, client=("192.168.0.2", 123))
         assert remote.get("/internal/ready").status_code == 401
         assert remote.get("/worker/version").status_code == 401
         headers = {"Authorization": "Bearer secret"}
-        assert remote.get("/worker/version", headers=headers).json() == {"protocol": [PROTOCOL, PROTOCOL]}
+        assert remote.get("/worker/version", headers=headers).json() == {"protocol": [OLDEST_PROTOCOL, PROTOCOL]}
         (config.web_dir / "index.html").unlink()
         assert client.get("/internal/ready").status_code == 503
 

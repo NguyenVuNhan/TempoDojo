@@ -14,7 +14,7 @@ from typing import Any
 from stemapp.worker.client import DiskError, Gone, Missing, Nas, NasFull, Offline, Refused, Rejected, patiently
 from stemapp.shared import SAMPLE_RATE
 from stemapp.worker.audio import UnreadableAudio, decode_to_wav
-from stemapp.worker.fingerprint import fingerprint, same
+from stemapp.worker.fingerprint import fingerprint, same, shift
 from stemapp.worker.process import Failed, RunBeats, RunSplit, Same, Stopped, make_result
 from stemapp.worker.video import PrepareVideo, prepare_video
 from stemapp.worker.youtube import RunFetch
@@ -131,7 +131,7 @@ class Worker:
             # Otherwise the NAS gave up waiting: the next request offers it the result.
         except Same as found:
             logger.info("%s is the same recording as %s", claim["song"], found.song)
-            self._end_early(folder, lambda: self.nas.same(claim["job"], found.song))
+            self._end_early(folder, lambda: self.nas.same(claim["job"], found.song, found.shift))
         except Failed as failed:
             self._give_up(claim["job"], folder, failed.reason)
         except NasFull:
@@ -185,7 +185,7 @@ class Worker:
                 if theirs is None:
                     theirs = self._print_of(job, other["song"], folder)
                 if mine and theirs and same(mine, theirs):
-                    raise Same(other["song"])
+                    raise Same(other["song"], shift(mine, theirs))
         except Same:
             raise
         except Exception as error:
@@ -261,7 +261,7 @@ class Worker:
         try:
             if video:
                 (folder / "download").mkdir()
-                source, about = self.fetch(video, folder / "download", on_progress, stop)
+                source, about = self.fetch(video, folder / "download", on_progress, stop, claim["video"])
                 patiently(lambda: self.nas.downloaded(job, about), stop)
                 doing = ("splitting", 0)
 

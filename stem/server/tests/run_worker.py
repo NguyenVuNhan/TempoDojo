@@ -26,7 +26,7 @@ def beats(wav, out_json, _stop):
     out_json.write_text(json.dumps([{"t": i * 0.5, "down": i % 4 == 0} for i in range(count)]))
 
 
-def fetch(video, folder, on_progress, _stop):
+def fetch(video, folder, on_progress, _stop, _picture=True):
     """Eight seconds of a tone with a plain picture, as if from YouTube."""
     if video == "private0000":
         raise Failed("yt_private")

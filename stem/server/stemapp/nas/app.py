@@ -12,6 +12,7 @@ from starlette.exceptions import HTTPException
 
 from stemapp.nas.config import Config
 from stemapp.nas.db import SCHEMA, Database
+from stemapp.nas.entries import Entries
 from stemapp.nas.guard import Guard
 from stemapp.nas.imports import Importer
 from stemapp.nas.library import Library
@@ -135,5 +136,7 @@ def build(config: Config) -> Parts:
     people = People(database)
     queue = Queue(database, library)
     settings = Settings(database)
+    entries = Entries(database, library, queue)
+    queue.on_same, queue.on_named = entries.moved, entries.named
     app = create_app(config, database, library, people, settings, queue)
     return Parts(app, database, people, queue, Importer(config.data_dir / "import", library, people, settings))
