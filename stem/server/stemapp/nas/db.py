@@ -12,7 +12,7 @@ from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
 SCHEMA = 1
 # The newest tables this version can live with. While switching, the old version runs on the new version's
 # tables, so raise this one release before SCHEMA. See docs/deployment.md.
-NEWEST_SCHEMA = 1
+NEWEST_SCHEMA = 2
 # What the last version without `job_protocol` spoke, for a job it left unfinished.
 LEGACY_PROTOCOL = 3
 _TABLES = """

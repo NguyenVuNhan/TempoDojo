@@ -151,15 +151,16 @@ def test_migration_backs_up_and_rolls_back_partial_expansion(tmp_path):
 
 
 def test_reject_newer_schema_before_writes(config):
+    from stemapp.nas.db import NEWEST_SCHEMA
     from stemapp.nas.deployment import migrate
 
     with closing(sqlite3.connect(config.data_dir / "app.db")) as db:
-        db.execute("PRAGMA user_version=2")
+        db.execute(f"PRAGMA user_version={NEWEST_SCHEMA + 1}")
         with pytest.raises(RuntimeError):
             migrate(config.data_dir)
         with pytest.raises(RuntimeError):
             build(config)
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == NEWEST_SCHEMA + 1
 
 
 def test_incomplete_legacy_jobs_rolls_back_expansion(tmp_path):
@@ -236,6 +237,7 @@ def test_every_table_change_raises_the_schema(tmp_path):
                     for name in names if not name.startswith("sqlite_")}
 
     assert SCHEMA <= NEWEST_SCHEMA <= SCHEMA + 1
+    assert NEWEST_SCHEMA == 2
     Database(tmp_path / "new.db").close()
     for version in range(1, SCHEMA + 1):
         old = tmp_path / f"{version}.db"
@@ -248,11 +250,12 @@ def test_every_table_change_raises_the_schema(tmp_path):
 def test_old_version_runs_on_the_next_versions_tables(config, monkeypatch):
     from stemapp.nas import db as module
 
+    following = module.NEWEST_SCHEMA + 1
     with closing(sqlite3.connect(config.data_dir / "app.db")) as db:
-        db.execute("PRAGMA user_version=2")
+        db.execute(f"PRAGMA user_version={following}")
     with pytest.raises(RuntimeError):
         build(config)
-    monkeypatch.setattr(module, "NEWEST_SCHEMA", 2)
+    monkeypatch.setattr(module, "NEWEST_SCHEMA", following)
     build(config).database.close()
 
 
