@@ -17,7 +17,7 @@ The NAS keeps the songs and serves the app. The PC only splits songs.
 
 ## 2. The app on the NAS
 
-GitHub builds the images after every change on `main` and keeps them at `ghcr.io/nguyenvunhan`. They are private, so each machine
+GitHub builds the images after every change to `stem/` on `master` and keeps them at `ghcr.io/nguyenvunhan`. They are private, so each machine
 signs in once with a token that can only read them: GitHub > **Settings > Developer settings > Personal access tokens (classic)**,
 with only `read:packages` ticked.
 

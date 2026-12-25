@@ -1,4 +1,7 @@
-# Practice player
+# STEM, the practice player
+
+The service behind TempoDojo's songs without drums, and its own web app. It came from a separate project and keeps its own tools:
+run everything on this page from this folder, `stem`.
 
 Splits songs into vocals, drums, bass, guitar, piano and other, then lets you mute the parts you play, loop and slow down the
 hard bits, and practise with a click that follows the song. For a few people who know each other, on PC, iPhone, iPad and Android.
@@ -65,7 +68,7 @@ npm --prefix web run build; npm --prefix web run e2e
 
 The browser tests run the real NAS service and worker in Chrome, with a stand-in for the AI.
 
-GitHub runs all but the AI tests for every change, and publishes from `main` what the NAS and the PC install.
+GitHub runs all but the AI tests for every change, and publishes from `master` what the NAS and the PC install.
 `uv run pytest deploy/tests` tests the updates; it needs Docker.
 
 ## Credits

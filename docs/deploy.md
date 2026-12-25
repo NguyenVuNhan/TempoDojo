@@ -41,3 +41,7 @@ The service worker runs in prompt mode: a new deploy shows "A new version of Tem
 ## Offline
 
 Verified 2026-11-19 against `vite preview` of the production build with the server stopped: the app shell, the metronome (plays), a stored Guitar Pro song (score renders and plays) and a stored PDF (renders, page turns) all open with no network. Everything in `dist` that the app loads is precached, including the alphaTab font, soundfont and workers and the pdf.js worker (`.mjs`); YouTube songs need the network.
+
+## STEM
+
+The folder `stem/` is a separate service that runs on a NAS and a PC, not on Cloudflare. See [its deployment guide](../stem/docs/deployment.md). A change to `stem/` alone also makes Cloudflare build TempoDojo again, which changes nothing.

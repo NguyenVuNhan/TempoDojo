@@ -1,6 +1,6 @@
 # Automatic updates
 
-Every push to `main` that passes the tests reaches the NAS and the PC by itself. Both look every five minutes.
+Every push to `master` that changes `stem/` and passes the tests reaches the NAS and the PC by itself. Both look every five minutes.
 
 - **NAS:** starts the new version next to the old one, moves everyone over, then stops the old one. Playing and uploading go on.
 - **PC:** finishes its song first, then changes version.
@@ -16,13 +16,21 @@ Every push to `main` that passes the tests reaches the NAS and the PC by itself.
 
   | Token | Allows | Used by |
   |---|---|---|
-  | Fine-grained, only this repository, **Contents: Read-only** | finding and downloading releases | NAS and PC (make one each) |
+  | Fine-grained, only the repository TempoDojo, **Contents: Read-only** | finding and downloading releases | NAS and PC (make one each) |
   | Classic, only `read:packages` | downloading the image | NAS |
 
-- On this PC, in the repository: `pwsh deploy\bootstrap.ps1 -OutputDirectory C:\temp\tools`. It makes a folder with a part `nas` and a part `pc`,
+- On this PC, in the folder `stem` of the repository: `pwsh deploy\bootstrap.ps1 -OutputDirectory C:\temp\tools`. It makes a folder with a part `nas` and a part `pc`,
   without any keys.
 
-Whoever can push to `main` can run code on both machines. Protect your GitHub account with two-factor sign-in.
+Whoever can push to `master` can run code on both machines. Protect your GitHub account with two-factor sign-in.
+
+The repository is public, so anyone can read the code and the releases, and the tests also run on pull requests from strangers. Those get no
+keys and can't publish. Under **Settings > Actions > General**, require approval for all external contributors. Never put keys or your own
+address in the repository. The image stays private.
+
+**Once, on GitHub:** the images belong to the repository STEM came from. On your profile, under **Packages**, open `practice-player-nas` and
+`practice-player-worker`, and under **Package settings > Manage Actions access** add TempoDojo with the role **Write**. Without that,
+publishing fails and neither machine changes.
 
 ## The NAS
 
@@ -49,7 +57,7 @@ Two versions of it must never use the same songs. The songs folder stays.
    ```
 
    The last line downloads and starts the newest release, which takes a few minutes. It prints only `result 0` when all is well.
-   No release yet? It also prints `result 0`, and nothing runs. Push to `main` first.
+   No release yet? It also prints `result 0`, and nothing runs. Push to `master` first.
 3. A new installation shows its set-up code in the log: `docker logs stemapp-stem-blue-1`.
 4. **Control Panel > Task Scheduler > Create > Scheduled Task > User-defined script**
    - User: `root`. Schedule: daily, every 5 minutes, from 00:00 to 23:55.
@@ -186,5 +194,5 @@ they share takes **two releases**, each installed before the next:
 
 Otherwise the NAS refuses the release and mails you "Incompatible…" or "Expansion would break rollback". Nothing breaks.
 
-The build number is the run number of `.github/workflows/ci.yml`. Don't rename that file: the count would start again at 1, and both machines
+The build number is the run number of `.github/workflows/stem.yml` plus 100. Don't rename that file: the count would start again, and both machines
 would ignore the new builds.
