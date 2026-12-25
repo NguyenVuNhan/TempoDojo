@@ -19,7 +19,7 @@ from stemapp.nas.app import build
 from stemapp.nas.config import load_config
 
 config = load_config()
-app, _, people, _, _ = build(config)
+app, _, people, *_ = build(config)
 if config.slot == "blue":
     person = people.create_owner(people.setup_code(), "Ada", "a-long-password", "127.0.0.1")
     open("/data/session", "w").write(people.open_session(person))

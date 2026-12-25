@@ -1,23 +1,24 @@
 """Puts the NAS service together."""
 
-import errno
 import sqlite3
 import tempfile
 from typing import NamedTuple
 
 from fastapi import FastAPI, Request
-from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
 from starlette.exceptions import HTTPException
 
 from stemapp.nas.config import Config
 from stemapp.nas.db import SCHEMA, Database
 from stemapp.nas.entries import Entries
+from stemapp.nas.errors import answer, refusal, tell_errors
 from stemapp.nas.guard import Guard
 from stemapp.nas.imports import Importer
 from stemapp.nas.library import Library
-from stemapp.nas.people import People, Refused, Throttled, WrongSignIn
+from stemapp.nas.passes import Passes
+from stemapp.nas.people import People, Refused, WrongSignIn
 from stemapp.nas.queue import BadFile, Gone, Missing, Queue, WrongVersion
+from stemapp.nas.routes_app import create_app_api
 from stemapp.nas.routes_deploy import deploy_routes
 from stemapp.nas.routes_people import people_routes
 from stemapp.nas.routes_songs import songs_routes
@@ -36,25 +37,11 @@ def create_app(
     async def requests() -> int:
         return app.state.requests
 
-    def answer(status: int, detail: str, **more) -> JSONResponse:
-        return JSONResponse({"detail": detail, **more}, status)
-
-    @app.exception_handler(RequestValidationError)
-    async def invalid(_request: Request, error: RequestValidationError) -> JSONResponse:
-        # Never echo what was sent: it may be a password.
-        first = error.errors()[0]
-        where = ".".join(str(part) for part in first["loc"] if part != "body")
-        return answer(422, f"{where}: {first['msg']}" if where else first["msg"])
-
-    @app.exception_handler(HTTPException)
-    async def http_error(_request: Request, error: HTTPException) -> JSONResponse:
-        return JSONResponse({"detail": str(error.detail)}, error.status_code, headers=error.headers)
+    tell_errors(app)
 
     @app.exception_handler(Refused)
     async def refused(_request: Request, error: Refused) -> JSONResponse:
-        if isinstance(error, Throttled):
-            return JSONResponse({"detail": str(error)}, 429, headers={"Retry-After": str(error.seconds)})
-        return answer(403 if isinstance(error, WrongSignIn) else 422, str(error))
+        return refusal(error, 403 if isinstance(error, WrongSignIn) else 422)
 
     @app.exception_handler(Gone)
     async def gone(_request: Request, error: Gone) -> JSONResponse:
@@ -71,12 +58,6 @@ def create_app(
     @app.exception_handler(Missing)
     async def missing(_request: Request, error: Missing) -> JSONResponse:
         return answer(409, "Some files are missing.", missing=error.paths)
-
-    @app.exception_handler(OSError)
-    async def disk(_request: Request, error: OSError) -> JSONResponse:
-        if error.errno == errno.ENOSPC:
-            return answer(507, "Not enough disk space.")
-        raise error
 
     @app.get("/api/health")
     def health() -> dict:
@@ -128,6 +109,9 @@ class Parts(NamedTuple):
     people: People
     queue: Queue
     importer: Importer
+    app_api: FastAPI
+    passes: Passes
+    entries: Entries
 
 
 def build(config: Config) -> Parts:
@@ -139,4 +123,7 @@ def build(config: Config) -> Parts:
     entries = Entries(database, library, queue)
     queue.on_same, queue.on_named = entries.moved, entries.named
     app = create_app(config, database, library, people, settings, queue)
-    return Parts(app, database, people, queue, Importer(config.data_dir / "import", library, people, settings))
+    passes = Passes(database)
+    app_api = create_app_api(database, library, queue, passes, entries)
+    importer = Importer(config.data_dir / "import", library, people, settings)
+    return Parts(app, database, people, queue, importer, app_api, passes, entries)

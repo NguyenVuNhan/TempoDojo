@@ -31,6 +31,16 @@ def _tidy_label(label: str) -> str:
     return "".join(letter for letter in label if letter.isprintable())[:60] or "Device"
 
 
+class WrongCode(Refused):
+    def __init__(self) -> None:
+        super().__init__("That code isn't right, or it was switched off.")
+
+
+class DevicesFull(Refused):
+    def __init__(self) -> None:
+        super().__init__(f"This code is already used on {MOST_DEVICES} devices. Ask for one to be removed.")
+
+
 class Passes:
     def __init__(self, database: Database, now: Callable[[], float] = time.time) -> None:
         self._database = database
@@ -84,12 +94,12 @@ class Passes:
             ).fetchone()
             if row is None:
                 logger.warning("Wrong activation code from %s", address)
-                raise Refused("That code isn't right, or it was switched off.")
+                raise WrongCode
             self._guesses.worked(here, address, None)
             person = Person(row["id"], row["name"], bool(row["owner"]))
             used = db.execute("SELECT COUNT(*) AS n FROM passes WHERE person_id = ?", (person.id,)).fetchone()["n"]
             if used >= MOST_DEVICES:
-                raise Refused(f"This code is already used on {MOST_DEVICES} devices. Ask for one to be removed.")
+                raise DevicesFull
             unsigned = f"v1.{secrets.token_urlsafe(32)}"
             device_pass = f"{unsigned}.{self._sign(unsigned)}"
             db.execute(

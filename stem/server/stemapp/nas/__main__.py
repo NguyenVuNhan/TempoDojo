@@ -1,4 +1,4 @@
-"""Usage: python -m stemapp.nas [new-worker-key | new-report-key | owner-link]"""
+"""Usage: python -m stemapp.nas [new-worker-key | new-report-key | new-app-key | owner-link]"""
 
 import logging
 import secrets
@@ -7,24 +7,51 @@ import sys
 import tempfile
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 import uvicorn
+from fastapi import FastAPI
 
 from stemapp.nas.app import Parts, build
 from stemapp.nas.config import Config, load_config
 from stemapp.nas.db import Database
 from stemapp.nas.deployment import designated, leadership
-from stemapp.nas.guard import REPORT_KEY, WORKER_KEY
+from stemapp.nas.guard import APP_KEY, REPORT_KEY, WORKER_KEY
+from stemapp.nas.passes import Passes
 from stemapp.nas.people import DAY, People, fingerprint
 
 logger = logging.getLogger("stemapp.nas")
+
+# Who is calling is worked out by the apps themselves, so uvicorn must not guess as well.
+_SERVING = {"proxy_headers": False, "server_header": False, "access_log": False, "timeout_keep_alive": 75}
 
 
 def new_worker_key(database: Database, name: str = WORKER_KEY) -> str:
     key = secrets.token_urlsafe(32)
     database.set(name, fingerprint(key))
     return key
+
+
+def new_app_keys(database: Database) -> tuple[str, str]:
+    """The key Cloudflare proves itself with, and the one it checks passes with. Only the first one is new each time."""
+    return new_worker_key(database, APP_KEY), Passes(database).signing_key()
+
+
+@contextmanager
+def app_listener(config: Config, app: FastAPI) -> Iterator[None]:
+    """Serves TempoDojo's port beside the main one. If the port is taken, the whole service stops right here."""
+    settings = uvicorn.Config(app, host=config.host, port=config.app_port, **_SERVING)
+    server, listening = uvicorn.Server(settings), settings.bind_socket()
+    thread = threading.Thread(target=server.run, args=([listening],), name="app-api")
+    thread.start()
+    try:
+        yield
+    finally:
+        server.should_exit = True
+        thread.join()
+        listening.close()
 
 
 def maintain(config: Config, parts: Parts, stop: threading.Event) -> None:
@@ -82,6 +109,10 @@ def main() -> None:
         name = WORKER_KEY if command == "new-worker-key" else REPORT_KEY
         print(new_worker_key(Database(config.data_dir / "app.db", initialize=not config.slot), name))
         return
+    if command == "new-app-key":
+        app_key, pass_key = new_app_keys(Database(config.data_dir / "app.db", initialize=not config.slot))
+        print(f"For Cloudflare. Keep both secret.\nSTEM_KEY       {app_key}\nSTEM_PASS_KEY  {pass_key}")
+        return
     if command == "owner-link":
         people = People(Database(config.data_dir / "app.db", initialize=not config.slot))
         owner = next((p for p in people.everyone() if p["owner"]), None)
@@ -93,7 +124,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # Uploads wait here, not in /tmp, which on the NAS is memory.
     parts = build(config)
-    app, database, people, _, _ = parts
+    database, people = parts.database, parts.people
     tempfile.tempdir = str(upload_dir(config))
     code = people.setup_code()
     if code:
@@ -102,11 +133,8 @@ def main() -> None:
     maintenance = threading.Thread(target=coordinate, args=(config, parts, stop))
     maintenance.start()
     try:
-        # Who is calling is worked out in guard.py, so uvicorn must not guess as well.
-        uvicorn.run(
-            app, host=config.host, port=config.port, proxy_headers=False, server_header=False, access_log=False,
-            timeout_keep_alive=75,
-        )
+        with app_listener(config, parts.app_api):
+            uvicorn.run(parts.app, host=config.host, port=config.port, **_SERVING)
     finally:
         stop.set()
         maintenance.join()

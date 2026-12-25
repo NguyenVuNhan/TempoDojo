@@ -39,7 +39,7 @@ def env(tmp_path, request):
 
         migrate(config.data_dir)
         config = replace(config, slot="blue", build=1)
-    app, database, _, queue, _ = build(config)
+    app, database, _, queue, *_ = build(config)
     database.set(WORKER_KEY, fingerprint(KEY))
     server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=0, log_level="error", proxy_headers=False))
     thread = threading.Thread(target=server.run, daemon=True)

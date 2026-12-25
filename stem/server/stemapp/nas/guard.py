@@ -19,6 +19,7 @@ from stemapp.nas.people import People, fingerprint
 SESSION_COOKIE = "__Host-session"
 DEVICE_COOKIE = "__Host-device"
 WORKER_KEY = "worker_key"
+APP_KEY = "app_key"  # Cloudflare's, see routes_app.py
 # Only good for reporting failed updates, so changing it never disturbs a song in progress.
 REPORT_KEY = "report_key"
 # Reachable without signing in.
