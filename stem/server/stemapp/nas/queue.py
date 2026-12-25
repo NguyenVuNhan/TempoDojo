@@ -108,6 +108,8 @@ class Queue:
         self._now = now
         # Long result verification must not block metadata reads during playback.
         self._lock = SharedLock(library.root / ".queue.lock") if library.deployed else threading.RLock()
+        # Two people may add the same thing at the same moment.
+        self.adding = threading.Lock()
         self.coordinator = False
         self._heard: float | None = None
         self._outdated = False

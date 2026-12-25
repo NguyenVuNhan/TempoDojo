@@ -3,7 +3,6 @@
 import logging
 import re
 import sqlite3
-import threading
 from pathlib import Path
 from typing import Any
 
@@ -81,7 +80,6 @@ def _allowed(filename: str) -> bool:
 
 def songs_routes(library: Library, settings: Settings, queue: Queue) -> APIRouter:
     router = APIRouter(prefix="/api/songs")
-    adding = threading.Lock()  # two people may add the same thing at the same moment
 
     def find(song_id: str) -> dict[str, Any]:
         try:
@@ -106,7 +104,7 @@ def songs_routes(library: Library, settings: Settings, queue: Queue) -> APIRoute
         if (file.size or 0) > LARGEST_SONG:
             raise HTTPException(413, TOO_BIG)
         song = library.add(file.file, file.filename or "")
-        with adding:
+        with queue.adding:
             there = library.same_file(song["id"])
             if there is None:
                 return seen_by(person, song)[0]
@@ -123,7 +121,7 @@ def songs_routes(library: Library, settings: Settings, queue: Queue) -> APIRoute
             raise HTTPException(507, "Not enough disk space.")
         there = library.find_video(video)
         name = None if there else look_up(video)
-        with adding:
+        with queue.adding:
             there = library.find_video(video)
             if there is None:
                 return seen_by(person, library.add_video(video, *(name or ("YouTube video", ""))))[0]
