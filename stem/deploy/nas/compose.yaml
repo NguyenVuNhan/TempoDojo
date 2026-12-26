@@ -15,6 +15,7 @@ services:
     environment:
       STEMAPP_ADDRESS: ${STEM_ADDRESS:?Set STEM_ADDRESS in .env}
       STEMAPP_PROXY: ${STEM_NET:-172.30.84}.1
+      STEMAPP_SIGN_IN: ${STEM_SIGN_IN:-on}
     volumes:
       - ${STEM_DATA:?Set STEM_DATA in .env}:/data
     ports:

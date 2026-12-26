@@ -62,6 +62,18 @@ This web app is only for you, on your home network. Other people use TempoDojo, 
 > Not checked yet: whether DSM renews the certificate with every port closed. Look at its date under **Security > Certificate** after two
 > months.
 
+### Without a password
+
+With `STEM_SIGN_IN=off` in `.env`, and the project built again, the web app opens without signing in. It then answers only at home: to devices
+in your home network, or that come from your own internet address. Everyone else gets "This only opens at home", even if the access control
+profile is missing one day. This needs the header `X-Real-IP` from step 1; without it, nobody gets in.
+
+Only do this if you trust everyone on your Wi-Fi, guests included. Anyone there can delete songs, see who has which song, and make or end
+codes. The same goes for whoever controls the Cloudflare account, as the tunnel ends inside your home. People in TempoDojo still need their codes.
+
+To have a password again, put `on` back. If you never chose one, run `python -m stemapp.nas owner-link` in the terminal of `app` and open
+the link it shows.
+
 ## 4. The PC
 
 You need Docker Desktop and a current NVIDIA driver. In Docker Desktop, turn on **Settings > General > Start Docker Desktop when

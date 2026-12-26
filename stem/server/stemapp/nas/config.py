@@ -20,6 +20,8 @@ class Config:
     slot: str = ""
     build: int = 0
     control: Path = Path("/control")
+    # Without it, everyone at home is the owner and nobody else gets in, see guard.py.
+    sign_in: bool = True
 
     def __post_init__(self):
         if self.slot and (self.slot not in ("blue", "green") or self.build <= 0):
@@ -39,5 +41,7 @@ def load_config() -> Config:
         web_dir=Path(web_dir) if web_dir else None,
         slot=env.get("SLOT", ""),
         build=int(env["BUILD"]) if env.get("SLOT") else 0,
+        # Anything but this one word keeps the app locked.
+        sign_in=env.get("STEMAPP_SIGN_IN", "").strip().lower() != "off",
         control=Path(env.get("STEMAPP_CONTROL", "/control")),
     )

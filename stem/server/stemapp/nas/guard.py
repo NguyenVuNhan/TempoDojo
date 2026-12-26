@@ -143,12 +143,17 @@ class Guard:
                 return await refuse(401, "Wrong key.")
         elif path.startswith("/api/"):
             origin = headers.get("origin")
-            if method not in _SAFE and origin is not None and origin.lower() not in self._allowed_origins(host):
+            allowed = self._allowed_origins(host) | ({None} if self._config.sign_in else set())
+            if method not in _SAFE and (origin and origin.lower()) not in allowed:
                 return await refuse(403, "This request came from another site.")
             session = _cookie(headers, SESSION_COOKIE)
             person = await run_in_threadpool(self._people.who, session) if session else None
             if person is not None and not person.owner:
                 person = None  # from before other people used codes instead, see passes.py
+            if not self._config.sign_in and path != "/api/health":
+                if not await run_in_threadpool(self._near, scope["state"]["address"], from_proxy):
+                    return await refuse(403, "This only opens at home.")
+                person = await run_in_threadpool(self._people.the_owner)
             if person is None and (method, path) not in OPEN:
                 return await refuse(401, "Sign in first.")
             scope["state"]["person"] = person
@@ -195,7 +200,7 @@ class Guard:
         return peer, False
 
     def _near(self, address: str, from_proxy: bool) -> bool:
-        """Whether the caller is in the studio. Only decides the sound quality, never who gets in."""
+        """Whether the caller is in the studio. Decides the sound quality, and without sign-in also who gets in."""
         if self._config.proxy and not from_proxy:
             return False
         return _is_private(address) or address in self._public_addresses()
@@ -203,7 +208,7 @@ class Guard:
     def _public_addresses(self) -> set[str]:
         """The studio's own address as the internet sees it, which some routers show for people inside."""
         checked, found = self._public
-        if time.monotonic() - checked > 600:
+        if time.monotonic() - checked > (600 if found else 10):
             try:
                 found = {info[4][0] for info in socket.getaddrinfo(self._name, 443)}
             except OSError:

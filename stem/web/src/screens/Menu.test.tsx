@@ -31,6 +31,14 @@ describe('Menu', () => {
     ]);
   });
 
+  test('has nothing to sign out of when the app has no sign-in', async () => {
+    const user = userEvent.setup();
+    render(<Menu me={{ name: 'Owner', owner: true, open: true }} onPeople={vi.fn()} onSignOut={vi.fn()} />);
+
+    await user.click(screen.getByRole('button', { name: 'Owner' }));
+    expect(screen.getAllByRole('menuitem').map((item) => item.textContent)).toEqual(['People']);
+  });
+
   test('hides People for non-owners', async () => {
     const user = userEvent.setup();
     render(<Menu me={{ name: 'Pat', owner: false }} onPeople={vi.fn()} onSignOut={vi.fn()} />);
