@@ -243,3 +243,51 @@ def test_listeners_usage_and_of(nas, entries, clock, max_id, ana_id):
     assert [r["id"] for r in rows] == [second["id"], first["id"]]
     assert rows[0]["status"] == "waiting" and rows[0]["plays"] == 0 and rows[0]["last_played"] is None
     assert rows[1]["status"] == "gone" and rows[1]["plays"] == 0 and rows[1]["last_played"] is None
+
+
+def test_a_waiting_song_goes_when_the_last_person_removes_it(nas, entries, max_id, ana_id):
+    mine = entries.add(max_id, "vid_last_01", ("Song", "Band"))
+    hers = entries.add(ana_id, "vid_last_01", ("Song", "Band"))
+    entries.remove(max_id, mine["id"])
+    assert nas.library.get(mine["song_id"])["status"] == "waiting"
+    entries.remove(ana_id, hers["id"])
+    assert nas.library.list() == []
+
+
+@pytest.mark.parametrize("status", ["downloading", "splitting", "ready", "failed"])
+def test_a_song_past_waiting_stays_when_nobody_has_it(nas, entries, max_id, status):
+    entry = entries.add(max_id, "vid_past_01", ("Song", "Band"))
+    nas.library.update(entry["song_id"], status=status)
+    entries.remove(max_id, entry["id"])
+    assert nas.library.get(entry["song_id"])["status"] == status
+
+
+def test_the_owners_waiting_song_stays_when_nobody_has_it(nas, entries, max_id):
+    nas.library.add_video("vid_ownr_01", "Song", "Band")
+    entry = entries.add(max_id, "vid_ownr_01", ("Song", "Band"))
+    entries.remove(max_id, entry["id"])
+    assert nas.library.get(entry["song_id"])["status"] == "waiting"
+
+
+def test_a_nameless_entry_gets_its_name_when_added_again(entries, max_id):
+    entry = entries.add(max_id, "vid_name_02", None)
+    again = entries.add(max_id, "vid_name_02", ("Real Title", "Real Artist"))
+    assert again == entry | {"title": "Real Title", "artist": "Real Artist"}
+    assert entries.get(max_id, entry["id"])[0] == again
+
+
+@pytest.mark.parametrize("own", [True, False])
+def test_a_failed_split_deleted_while_it_is_added_again_makes_a_new_one(nas, entries, max_id, ana_id, monkeypatch, own):
+    first = entries.add(max_id, "vid_race_01", ("Song", "Band"))
+    nas.library.update(first["song_id"], status="failed", error="boom")
+    retry = nas.queue.retry
+
+    def deleted_just_before(song_id):
+        nas.queue.delete(song_id)
+        return retry(song_id)
+
+    monkeypatch.setattr(nas.queue, "retry", deleted_just_before)
+    person = max_id if own else ana_id
+    again = entries.add(person, "vid_race_01", ("Song", "Band"))
+    assert again["song_id"] != first["song_id"]
+    assert entries.get(person, again["id"])[1]["status"] == "waiting"

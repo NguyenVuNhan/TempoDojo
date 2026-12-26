@@ -8,7 +8,7 @@ from stemapp.nas.app import create_app
 from stemapp.nas.config import Config
 from stemapp.nas.db import Database
 from stemapp.nas.entries import Entries
-from stemapp.nas.guard import WORKER_KEY
+from stemapp.nas.guard import WORKER_KEY, Busy
 from stemapp.nas.library import Library
 from stemapp.nas.passes import Passes
 from stemapp.nas.people import People, fingerprint
@@ -60,7 +60,8 @@ def nas(tmp_path, clock):
     settings = Settings(database)
     database.set(WORKER_KEY, fingerprint(KEY))
     passes, entries = Passes(database, clock), Entries(database, library, queue, clock)
-    app = create_app(config, database, library, people, settings, queue, passes, entries)
+    busy = Busy()
+    app = create_app(config, database, library, people, settings, queue, passes, entries, busy)
 
     def browser(caller="203.0.113.9", peer=PROXY):
         headers = {"X-Real-IP": caller, "Origin": ADDRESS}

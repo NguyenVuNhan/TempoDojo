@@ -12,7 +12,7 @@ from stemapp.nas.config import Config
 from stemapp.nas.db import SCHEMA, Database
 from stemapp.nas.entries import Entries
 from stemapp.nas.errors import answer, refusal, tell_errors
-from stemapp.nas.guard import Guard
+from stemapp.nas.guard import Busy, Guard
 from stemapp.nas.imports import Importer
 from stemapp.nas.library import Library
 from stemapp.nas.passes import Passes
@@ -29,14 +29,13 @@ from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
 
 def create_app(
     config: Config, database: Database, library: Library, people: People, settings: Settings, queue: Queue,
-    passes: Passes, entries: Entries,
+    passes: Passes, entries: Entries, busy: Busy,
 ) -> FastAPI:
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.requests = 0
 
     @app.get("/internal/requests")
     async def requests() -> int:
-        return app.state.requests
+        return busy.count
 
     tell_errors(app)
 
@@ -101,7 +100,7 @@ def create_app(
                 )
             return FileResponse(root / "index.html", headers={"Cache-Control": "no-cache"})
 
-    app.add_middleware(Guard, config=config, database=database, people=people)
+    app.add_middleware(Guard, config=config, database=database, people=people, busy=busy)
     return app
 
 
@@ -124,8 +123,8 @@ def build(config: Config) -> Parts:
     settings = Settings(database)
     entries = Entries(database, library, queue)
     queue.on_same, queue.on_named = entries.moved, entries.named
-    passes = Passes(database)
-    app = create_app(config, database, library, people, settings, queue, passes, entries)
-    app_api = create_app_api(database, library, queue, passes, entries)
+    passes, busy = Passes(database), Busy()
+    app = create_app(config, database, library, people, settings, queue, passes, entries, busy)
+    app_api = create_app_api(database, library, queue, passes, entries, busy)
     importer = Importer(config.data_dir / "import", library, people, settings)
     return Parts(app, database, people, queue, importer, app_api, passes, entries)

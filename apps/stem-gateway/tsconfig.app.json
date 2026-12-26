@@ -1,0 +1,12 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": "dist",
+    "tsBuildInfoFile": "dist/tsconfig.app.tsbuildinfo",
+    "types": [],
+    "lib": ["es2022", "dom", "dom.iterable", "dom.asynciterable"]
+  },
+  "include": ["src/**/*.ts", "../../functions/**/*.ts"],
+  "exclude": ["src/**/*.spec.ts"]
+}

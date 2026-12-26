@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "rootDir": "../..",
+    "outDir": "./out-tsc/vitest",
+    "types": ["vitest/globals", "node", "vitest"],
+    "lib": ["es2022", "dom", "dom.iterable", "dom.asynciterable"]
+  },
+  "include": ["vitest.config.mts", "src/**/*.spec.ts"],
+  "references": [{ "path": "./tsconfig.app.json" }]
+}

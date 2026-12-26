@@ -285,7 +285,11 @@ test('a code opens the app, and the owner sees what is done with it', async ({ b
   startWorker();
   const page = await owner(browser, PHONE);
   const app = async (method: string, path: string, pass = '', body?: unknown) => {
-    const headers: Record<string, string> = { 'X-Stem-Key': APP_KEY, 'Content-Type': 'application/json' };
+    const headers: Record<string, string> = {
+      'X-Stem-Key': APP_KEY,
+      'X-Stem-Client': '203.0.113.9',
+      'Content-Type': 'application/json',
+    };
     if (pass) headers.Authorization = `Bearer ${pass}`;
     const init = { method, headers, body: body ? JSON.stringify(body) : undefined };
     const answer = await fetch(`http://127.0.0.1:${appPort}/app/v1${path}`, init);

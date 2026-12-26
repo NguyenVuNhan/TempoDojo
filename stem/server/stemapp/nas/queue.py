@@ -178,6 +178,13 @@ class Queue:
                 db.execute("DELETE FROM prints WHERE song_id = ?", (song_id,))
             self._forget(song_id)
 
+    def unwanted(self, song_id: str) -> None:
+        """Nobody has this song on a list any more. If only the app needed it, there is no point in splitting it."""
+        with self._lock:
+            song = self._library.get(song_id)
+            if song.get("soundOnly") and song["status"] == "waiting":
+                self.delete(song_id)
+
     # Asked by the worker
 
     def claim(self, protocol: int, have: str | None) -> dict[str, Any] | None:

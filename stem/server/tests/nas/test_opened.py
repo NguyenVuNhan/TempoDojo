@@ -8,13 +8,16 @@ from fastapi.testclient import TestClient
 
 from conftest import ADDRESS, PASSWORD, PROXY
 from stemapp.nas.app import create_app
+from stemapp.nas.guard import Busy
 from stemapp.nas.settings import Settings
 
 
 @pytest.fixture
 def app_with_clock(nas, clock):
     settings = Settings(nas.database, clock)
-    app = create_app(nas.config, nas.database, nas.library, nas.people, settings, nas.queue, nas.passes, nas.entries)
+    app = create_app(
+        nas.config, nas.database, nas.library, nas.people, settings, nas.queue, nas.passes, nas.entries, Busy(),
+    )
 
     def browser(caller="203.0.113.9", peer=PROXY):
         headers = {"X-Real-IP": caller, "Origin": ADDRESS}

@@ -34,9 +34,10 @@ def _include(slot: str) -> str:
     if not re.fullmatch(r"[a-z0-9.-]+(:[0-9]+)?", host):
         raise ValueError("Invalid public host")
     subnet = ipaddress.IPv4Network(os.getenv("STEMAPP_NET", "172.30.85") + ".0/24")
+    tunnel = ipaddress.IPv4Network(os.getenv("STEMAPP_TUNNEL_NET", "172.30.86") + ".0/24")
     return (f"map $host $slot {{ default {slot}; }}\n"
             f"map $host $public_host {{ default {host}; }}\n"
-            f"geo $inside {{ default 0; {subnet} 1; }}\n")
+            f"geo $inside {{ default 0; {subnet} 1; {tunnel} 2; }}\n")
 
 
 def _sync(directory: Path) -> None:
@@ -62,19 +63,35 @@ def _write(path: Path, value: str) -> None:
 def bootstrap() -> None:
     root = _root()
     (root / "assets").mkdir(parents=True, exist_ok=True)
-    if not (root / "upstream.conf").exists():
-        _write(root / "upstream.conf", _include("closed"))
+    path = root / "upstream.conf"
+    before = path.read_text("ascii") if path.exists() else None
+    wanted = _include(route() or "closed")
+    if before != wanted:  # new, or the settings or this script changed
+        _write(path, wanted)
     _compose("up", "-d", "--no-recreate", "stem-proxy")
     # The container counts as started a moment before nginx answers.
     deadline = time.monotonic() + 30
     while True:
         try:
             _live()
-            return
+            break
         except subprocess.SubprocessError:
             if time.monotonic() >= deadline:
                 raise
         time.sleep(.25)
+    if before not in (None, wanted):
+        _exec("nginx", "-s", "reload")
+    try:
+        _tunnel()
+    except (subprocess.SubprocessError, OSError):  # the site and its updates work without it
+        print("The tunnel to Cloudflare could not be started.")
+
+
+def _tunnel() -> None:
+    if os.getenv("STEMAPP_TUNNEL_TOKEN_FILE"):
+        _compose("up", "-d", "--no-deps", "stem-tunnel")  # leaves it alone unless its settings changed
+    else:
+        _compose("rm", "-sf", "stem-tunnel")
 
 
 def route() -> str | None:

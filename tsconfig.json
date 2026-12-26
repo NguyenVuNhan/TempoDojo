@@ -7,6 +7,9 @@
       "path": "./apps/studio-web"
     },
     {
+      "path": "./apps/stem-gateway"
+    },
+    {
       "path": "./libs/core/metronome"
     },
     {

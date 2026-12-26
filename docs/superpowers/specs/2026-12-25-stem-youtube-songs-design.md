@@ -84,7 +84,8 @@ Home network only ────────────────────�
 - State-changing requests must come from TempoDojo's own origin.
 - The Worker adds a secret that the Synology checks. It is set in Cloudflare and never sent to the browser.
 - There is no domain, so the function calls a small Worker through a service binding, and that Worker reaches the tunnel through Workers VPC, which needs no public address. The Worker has no public address either.
-- Workers VPC is in beta, free for now on every plan, with no price announced for later. It needs `cloudflared` 2025.7.0 or later and outgoing UDP port 7844. Stage 3 starts by proving that audio pieces stream through it. If it doesn't hold up, the fallback is a cheap domain with a tunnel address protected by Cloudflare Access.
+- Workers VPC is in beta, free for now on every plan, with no price announced for later. It needs `cloudflared` 2025.7.0 or later and outgoing UDP port 7844. A trial on 2026-12-25 proved that audio pieces stream through it. If it ever stops being an option, the fallback is a cheap domain with a tunnel address protected by Cloudflare Access.
+- What the trial showed, on the free plan and without a payment method: 1,080 pieces of 100 kB, 6 at a time, took 0.18 s each inside Cloudflare, none over 0.4 s. A whole five-minute song (360 pieces) arrived without a wrong byte. Slow answers are passed on as they come, and one that breaks off ends in an error instead of looking complete. With the tunnel or the NAS service off, the call fails within 5 s. Not found out: whether a call through the service binding counts twice towards the daily 100,000.
 - Song pieces are not cached at Cloudflare and are not stored by the service worker, whose page fallback must skip `/api/`.
 - Free plan: 100,000 requests a day. A song is about 280 to 380 pieces, so roughly 260 full song loads a day. When the limit is hit, STEM songs show the "can't be reached" message. The rest of the app is static and unaffected.
 
