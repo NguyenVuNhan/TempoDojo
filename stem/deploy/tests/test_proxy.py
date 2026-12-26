@@ -258,11 +258,14 @@ def test_switch_and_drain(tmp_path, monkeypatch, image):
         assert compose("ps", "-aq", "stem-tunnel") == ""  # gone with its setting
         proxy.close()
         # For about 0.1 s after a reload, Nginx's old worker still takes requests too. `drained` waits for it to end.
+        # The two take turns until then, so one refusal says nothing yet.
         for _ in range(50):
-            if fetch("/")[0] == 503:
+            answers = [fetch("/")[0] for _ in range(5)]
+            if answers == [503] * 5:
                 break
             time.sleep(.1)
-        assert [fetch("/")[0] for _ in range(5)] == [503] * 5
+        else:
+            pytest.fail(f"still answering after closing: {answers}")
     finally:
         compose("down")
 
