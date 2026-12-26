@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { accounts } from './accounts';
 
-export type Me = { name: string; owner: boolean };
+/** `open`: this app has no sign-in. */
+export type Me = { name: string; owner: boolean; open?: boolean };
 
 type SessionState = {
   me: Me | null;

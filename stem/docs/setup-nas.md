@@ -5,8 +5,8 @@ The NAS keeps the songs and serves the app. The PC only splits songs.
 
 > The Synology menu names below have not been checked on the real NAS yet. If one differs, trust the NAS.
 
-> This page starts the app by hand, and updates it only when you do. To have the NAS and the PC update themselves, follow
-> [deployment.md](deployment.md) instead of steps 2 and 4.
+> New versions reach the NAS by themselves if a Watchtower runs there, and STEM is away for about 20 seconds then. [deployment.md](deployment.md)
+> describes another way, without that gap and with an automatic way back, but it needs SSH and root.
 
 ## 1. An address
 
@@ -17,18 +17,23 @@ The NAS keeps the songs and serves the app. The PC only splits songs.
 
 ## 2. The app on the NAS
 
-GitHub builds the images after every change to `stem/` on `master` and keeps them at `ghcr.io/nguyenvunhan`. They are private, so each machine
-signs in once with a token that can only read them: GitHub > **Settings > Developer settings > Personal access tokens (classic)**,
-with only `read:packages` ticked.
+GitHub builds the image after every change to `stem/` on `master` and keeps it at `ghcr.io/nguyenvunhan/practice-player-nas`. Set that package to
+**Public** once, under **Package settings > Change visibility**, so that the NAS needs no sign-in. The image holds no passwords or keys. A
+package can't be made private again.
 
-1. On the NAS, make a shared folder `practice-player`.
-2. **Control Panel > Terminal & SNMP**: turn on SSH for a moment, then `ssh you@nas` and run
-   - `id`, to see your user and group number
-   - `sudo docker login ghcr.io -u NguyenVuNhan`, with the token as the password
+1. In File Station, make two folders **side by side** in the shared folder `docker`: `practice-player` for the project and
+   `practice-player-data` for the songs.
+2. Choose the account STEM runs as, best one with few rights. It needs to read and write `practice-player-data`. Its two numbers: in
+   **Control Panel > Task Scheduler**, make a **User-defined script** with that account as the user and `id` as the script, run it once,
+   look under **Action > View Result**, and delete the task.
+3. Make the tunnel, step 1 of [cloudflare.md](cloudflare.md). The project doesn't start without its token.
+4. Copy `deploy/nas/.env.example` to a file called `.env`, fill it in, and put it in the folder `practice-player`.
+5. **Container Manager > Project > Create**: that folder as the path, and `deploy/nas/compose.yaml` as the source. Leave out the web portal
+   if it offers one.
+6. The log of the container `app` shows a **set-up code**. If there are several, use the last one.
 
-   Turn SSH off again.
-3. Change the marked lines in `deploy/nas/compose.yaml`, then **Container Manager > Project > Create** with it.
-4. The container's log shows a **set-up code**. If there are several, use the last one.
+**New versions:** the project has no updater of its own. A Watchtower that runs with `--label-enable`, in any project, follows the label on
+`app`. Without one, do it by hand, see below.
 
 ## 3. Opening it at home
 
@@ -38,35 +43,47 @@ This web app is only for you, on your home network. Other people use TempoDojo, 
    - Source: HTTPS, `songs.yourname.synology.me`, port **443**
    - Destination: HTTP, `localhost`, port 8420
    - Custom header: `X-Real-IP` with the value `$remote_addr`. Without it the app can't slow down password guessing per address.
+   - **Access control profile:** make one first, under **Access Control Profile** on the same page. Allow your home network, such as
+     `192.168.1.0/24`, and below that deny everyone else. Then choose it in this rule.
 2. **Control Panel > Security > Certificate > Settings**: use the wildcard certificate for this rule.
 3. On your router or home DNS server, add a local DNS entry for `songs.yourname.synology.me` with the NAS's address at home. The PC needs
    it too.
-4. On the router, forward **nothing** to the NAS, and remove what an earlier set-up forwarded. In particular never port 8422, which is only
-   for TempoDojo's own connection, nor 5000 or 5001, which are the NAS's own admin pages.
-5. Close the other ways in:
-   - **Control Panel > External Access > QuickConnect**: off, unless you use it on purpose. It reaches the NAS without any forwarding.
-   - **Control Panel > External Access > Router Configuration**: remove every rule there. On the router, turn off **UPnP**, or delete
-     the entries for the NAS, because programs can open ports through it.
-   - If your internet connection has **IPv6**, refuse incoming connections to the NAS in the router's IPv6 firewall (most routers do).
-6. From a phone on **mobile data**, none of these may answer, with your bare public address and with `yourname.synology.me`:
-   `https://…`, `http://…`, `http://…:5000`, `https://…:5001`, `https://…:8443`.
+4. Never forward port 8422 on the router, nor 5000 and 5001, which are the NAS's own admin pages. Port 443 may stay forwarded if other
+   apps on the NAS need it: the access control profile keeps strangers out of this one. If nothing needs it, close it, and turn off
+   **QuickConnect** and **UPnP** as well.
+5. If your internet connection has **IPv6**, the same goes for the router's IPv6 firewall. Add your home's IPv6 network to the profile only
+   if the page doesn't open at home.
+6. **Check from a phone on mobile data:** `https://songs.yourname.synology.me` must be refused, and `yourname.synology.me` with `:5000` and `:5001`
+   must not answer. If your router hides where visitors come from, everyone looks like home and the page opens: then close port 443, or
+   ask for help before you go on.
 7. At home, open `https://songs.yourname.synology.me` and create your account with the set-up code.
 8. Under your name > **People**, add someone and send them their code. It is shown once. Codes do nothing until TempoDojo is connected.
 
 > Not checked yet: whether DSM renews the certificate with every port closed. Look at its date under **Security > Certificate** after two
 > months.
 
+### Without a password
+
+With `STEM_SIGN_IN=off` in `.env`, and the project built again, the web app opens without signing in. It then answers only at home: to devices
+in your home network, or that come from your own internet address. Everyone else gets "This only opens at home", even if the access control
+profile is missing one day. This needs the header `X-Real-IP` from step 1; without it, nobody gets in.
+
+Only do this if you trust everyone on your Wi-Fi, guests included. Anyone there can delete songs, see who has which song, and make or end
+codes. The same goes for whoever controls the Cloudflare account, as the tunnel ends inside your home. People in TempoDojo still need their codes.
+
+To have a password again, put `on` back. If you never chose one, run `python -m stemapp.nas owner-link` in the terminal of `app` and open
+the link it shows.
+
 ## 4. The PC
 
 You need Docker Desktop and a current NVIDIA driver. In Docker Desktop, turn on **Settings > General > Start Docker Desktop when
 you sign in**: the worker starts with it.
 
-1. Make its key: in Container Manager, open the container's terminal and run `python -m stemapp.nas new-worker-key`. It is shown once.
+1. Make its key: in Container Manager, open the terminal of the container `app` and run `python -m stemapp.nas new-worker-key`. It is shown once.
 2. On the PC, in `deploy\pc`: copy `.env.example` to `.env` and fill in the address and the key.
 3. In the same folder:
 
    ```powershell
-   docker login ghcr.io -u NguyenVuNhan   # once, with the same kind of token
    docker compose up -d
    ```
 
@@ -79,17 +96,18 @@ only runs then. Its log: `docker compose logs -f`. To stop it: `docker compose d
 ## 5. Moving your songs
 
 1. On the PC: `uv run python -m stemapp.worker.export E:\stem-ai-library E:\for-the-nas`
-2. Copy the folders inside `E:\for-the-nas` into `practice-player\import` on the NAS.
+2. Copy the folders inside `E:\for-the-nas` into `import` in the folder `practice-player-data` on the NAS.
 3. They appear in the app within a minute or two, with your settings. The library on the PC is never changed.
 
 ## Later
 
-- **Update:** on the NAS, in Container Manager, get the new `latest` image and **Project > Build**. On the PC, in `deploy\pc`:
+- **Update by hand:** on the NAS, in Container Manager, get the new `latest` image and **Project > Build**. On the PC, in `deploy\pc`:
   `docker compose pull; docker compose up -d`. If the two don't match, songs show "The PC needs updating" and nothing is lost.
-- **Go back:** every version is also kept under its own name, such as `:sha-1a2b3c4`. Put that in place of `latest`.
+- **Go back:** on GitHub, open the release before and copy its full commit id. Put it in `.env` as `STEM_TAG`, then **Project > Build**.
+  STEM stays on it until you put `latest` back. If it then says that the database is newer, tell whoever maintains this.
 - **New worker key** (if the PC is lost): repeat step 4. The old key stops working at once.
 - **Forgot your own password:** in the container's terminal, `python -m stemapp.nas owner-link`.
-- **Back up** the shared folder `practice-player`. `backup\app.db` is a copy of the accounts and settings made every day.
+- **Back up** the folder `practice-player-data`. `backup\app.db` is a copy of the accounts and settings made every day.
 - **Restore:** stop the project, put the folder back, copy `backup\app.db` over `app.db`, and start.
-- **Another address:** change `STEMAPP_ADDRESS`, the reverse proxy rule and the worker's address. Everyone signs in again.
-- **Undo everything:** remove the router's forwarding first, then the reverse proxy rule, then the project.
+- **Another address:** change `STEM_ADDRESS` in `.env` and build the project again, then the reverse proxy rule and the worker's address. Everyone signs in again.
+- **Undo everything:** remove the reverse proxy rule, then the project. Leave the router's rules that other apps need.

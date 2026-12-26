@@ -6,7 +6,7 @@ export function Menu({
   onPeople,
   onSignOut,
 }: {
-  me: { name: string; owner: boolean };
+  me: { name: string; owner: boolean; open?: boolean };
   onPeople: () => void;
   onSignOut: () => void;
 }) {
@@ -120,17 +120,19 @@ export function Menu({
               People
             </button>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            tabIndex={-1}
-            onClick={() => {
-              setOpen(false);
-              onSignOut();
-            }}
-          >
-            Sign out
-          </button>
+          {!me.open && (
+            <button
+              type="button"
+              role="menuitem"
+              tabIndex={-1}
+              onClick={() => {
+                setOpen(false);
+                onSignOut();
+              }}
+            >
+              Sign out
+            </button>
+          )}
         </div>
       )}
     </div>

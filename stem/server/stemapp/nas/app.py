@@ -78,7 +78,7 @@ def create_app(
         return {"build": config.build, "schema": SCHEMA, "protocol": [OLDEST_PROTOCOL, PROTOCOL],
                 "coordinator": queue.coordinator}
 
-    app.include_router(people_routes(people, passes, entries))
+    app.include_router(people_routes(people, passes, entries, config.sign_in))
     app.include_router(songs_routes(library, settings, queue, entries))
     app.include_router(usage_routes(library, entries))
     app.include_router(worker_routes(queue))
@@ -124,6 +124,8 @@ def build(config: Config) -> Parts:
     entries = Entries(database, library, queue)
     queue.on_same, queue.on_named = entries.moved, entries.named
     passes, busy = Passes(database), Busy()
+    if not config.sign_in:
+        people.ensure_owner()
     app = create_app(config, database, library, people, settings, queue, passes, entries, busy)
     app_api = create_app_api(database, library, queue, passes, entries, busy)
     importer = Importer(config.data_dir / "import", library, people, settings)

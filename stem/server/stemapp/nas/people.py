@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import ipaddress
+import itertools
 import logging
 import secrets
 import sqlite3
@@ -223,6 +224,22 @@ class People:
             )
         logger.info("Owner account created for %r from %s", name, address)
         return Person(row.lastrowid, name, True)
+
+    def ensure_owner(self) -> None:
+        """For an app without sign-in. This owner has no password; `owner-link` makes one if sign-in is turned on later."""
+        with self._database.use() as db:
+            if db.execute("SELECT 1 FROM people WHERE owner = 1").fetchone():
+                return
+            taken = {row["name_key"] for row in db.execute("SELECT name_key FROM people")}
+            names = (f"Owner {number}" if number > 1 else "Owner" for number in itertools.count(1))
+            name = next(name for name in names if _name_key(name) not in taken)
+            db.execute("INSERT INTO people (name, name_key, owner) VALUES (?, ?, 1)", (name, _name_key(name)))
+        logger.info("There is no sign-in, so everyone at home is %r", name)
+
+    def the_owner(self) -> Person | None:
+        with self._database.read() as db:
+            row = db.execute("SELECT id, name FROM people WHERE owner = 1 ORDER BY id").fetchone()
+        return Person(row["id"], row["name"], True) if row else None
 
     # Managed by the owner
 

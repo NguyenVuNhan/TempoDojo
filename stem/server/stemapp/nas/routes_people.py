@@ -53,7 +53,7 @@ class OffForm(BaseModel):
     off: bool
 
 
-def people_routes(people: People, passes: Passes, entries: Entries) -> APIRouter:
+def people_routes(people: People, passes: Passes, entries: Entries, sign_in_needed: bool = True) -> APIRouter:
     router = APIRouter(prefix="/api")
 
     def start_session(person: Person, response: Response) -> dict:
@@ -98,8 +98,9 @@ def people_routes(people: People, passes: Passes, entries: Entries) -> APIRouter
     @router.get("/me")
     def me(request: Request) -> dict:
         person = request.state.person
+        always = {} if sign_in_needed else {"open": True}  # so that there is nothing to sign out of
         return {
-            "me": {"name": person.name, "owner": person.owner} if person else None,
+            "me": {"name": person.name, "owner": person.owner, **always} if person else None,
             "needsSetup": person is None and people.setup_code() is not None,
         }
 

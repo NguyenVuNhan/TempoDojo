@@ -43,6 +43,7 @@ jobs:
       - run: >-
           uv run --no-sync pytest -q deploy/tests --ignore deploy/tests/test_image.py
           --ignore deploy/tests/test_proxy.py --ignore deploy/tests/test_pair_e2e.py
+          --ignore deploy/tests/test_container_manager.py
       # The update task runs with the Python that comes with DSM.
       - run: >-
           uv run --no-project --python 3.8 --with pytest python -m pytest -q -c /dev/null --rootdir .
@@ -169,7 +170,9 @@ jobs:
           tags: ${{ env.STEMAPP_TEST_IMAGE }}
           cache-from: type=gha
       - run: uv sync --locked
-      - run: uv run --no-sync pytest -q deploy/tests/test_image.py deploy/tests/test_proxy.py deploy/tests/test_pair_e2e.py
+      - run: >-
+          uv run --no-sync pytest -q deploy/tests/test_image.py deploy/tests/test_proxy.py deploy/tests/test_pair_e2e.py
+          deploy/tests/test_container_manager.py
       - run: docker save "$STEMAPP_TEST_IMAGE" | gzip > nas.tar.gz
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

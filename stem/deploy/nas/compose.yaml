@@ -1,28 +1,104 @@
-# For Container Manager on the NAS. Change the lines marked with "<--".
+# A project for Container Manager. Put a .env next to this file (copy .env.example). See docs/setup-nas.md.
 name: practice-player
+
+x-small: &small
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
 services:
   app:
-    image: ghcr.io/nguyenvunhan/practice-player-nas:latest
-    restart: unless-stopped
-    user: "1026:100"                                      # <-- your user and group number on the NAS
+    <<: *small
+    image: ${STEM_IMAGE:-ghcr.io/nguyenvunhan/practice-player-nas}:${STEM_TAG:-latest}
+    user: ${STEM_USER:?Set STEM_USER in .env}
     environment:
-      STEMAPP_ADDRESS: https://songs.yourname.synology.me # <-- where people open the app
-      STEMAPP_PROXY: 172.30.84.1
+      STEMAPP_ADDRESS: ${STEM_ADDRESS:?Set STEM_ADDRESS in .env}
+      STEMAPP_PROXY: ${STEM_NET:-172.30.84}.1
+      STEMAPP_SIGN_IN: ${STEM_SIGN_IN:-on}
     volumes:
-      - /volume1/practice-player:/data                    # <-- where the songs are kept
-    # Only the NAS's own reverse proxy can reach it.
+      - ${STEM_DATA:?Set STEM_DATA in .env}:/data
     ports:
-      - "127.0.0.1:8420:8420"
+      # Loopback only: DSM's reverse proxy is the one way in.
+      - "127.0.0.1:${STEM_PORT:-8420}:8420"
     networks: [inside]
-    read_only: true
-    tmpfs:
-      - /tmp:size=16m
-    cap_drop: [ALL]
-    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp:size=16m"]
     mem_limit: 512m
+    labels:
+      # For a Watchtower that runs with --label-enable. Only this container follows new versions.
+      - com.centurylinklabs.watchtower.enable=true
+
+  # Where the tunnel leads. It passes on TempoDojo's part of the app, and nothing else.
+  gate:
+    <<: *small
+    image: nginx:stable-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    user: "101:101"
+    entrypoint: ["sh", "-c", 'printf "%s" "$$CONF" > /tmp/nginx.conf && exec nginx -c /tmp/nginx.conf -g "daemon off;"']
+    environment:
+      CONF: |
+        worker_processes 1;
+        pid /tmp/nginx.pid;
+        error_log /dev/stderr warn;
+        events { worker_connections 1024; }
+        http {
+          access_log off;
+          client_body_temp_path /tmp/body;
+          proxy_temp_path /tmp/proxy;
+          fastcgi_temp_path /tmp/fastcgi;
+          uwsgi_temp_path /tmp/uwsgi;
+          scgi_temp_path /tmp/scgi;
+          # Asks again for the app's address, which changes with a new version.
+          resolver 127.0.0.11 ipv6=off valid=2s;
+          resolver_timeout 3s;
+          server {
+            listen 8422;
+            client_max_body_size 16k;
+            set $$app app;
+            location /app/v1/ {
+              proxy_set_header Host stem;
+              proxy_set_header Cookie "";
+              proxy_set_header Forwarded "";
+              proxy_set_header X-Forwarded-For "";
+              proxy_set_header X-Real-IP "";
+              proxy_http_version 1.1;
+              proxy_buffering off;
+              proxy_connect_timeout 5s;
+              proxy_pass http://$$app:8422;
+            }
+            location / { return 404; }
+          }
+        }
+    tmpfs: ["/tmp:size=16m"]
+    mem_limit: 64m
+    networks:
+      inside: {}
+      tunnel:
+        ipv4_address: ${STEM_TUNNEL_NET:-172.30.86}.2
+
+  tunnel:
+    <<: *small
+    image: cloudflare/cloudflared:2026.12.1@sha256:f982e967f083fdb1c6da08954f21e839e117c269f914ec84bfb364f944788cc7
+    command: ["tunnel", "run"]
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?Set TUNNEL_TOKEN in .env}
+      TUNNEL_TRANSPORT_PROTOCOL: quic
+      TUNNEL_METRICS: 127.0.0.1:20241
+      NO_AUTOUPDATE: "true"
+    mem_limit: 256m
+    networks: [tunnel, outside]
+
 networks:
   inside:
     ipam:
       config:
-        - subnet: 172.30.84.0/24
-          gateway: 172.30.84.1
+        - subnet: ${STEM_NET:-172.30.84}.0/24
+          gateway: ${STEM_NET:-172.30.84}.1
+  # The tunnel's own way out. It shares no network with the app, but like any container it can reach your home network.
+  outside: {}
+  tunnel:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${STEM_TUNNEL_NET:-172.30.86}.0/24
+          gateway: ${STEM_TUNNEL_NET:-172.30.86}.1
+          ip_range: ${STEM_TUNNEL_NET:-172.30.86}.128/25
