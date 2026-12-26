@@ -10,7 +10,7 @@
 
 ## Questions for the owner
 
-The plan follows the recommendations. Steps 1 to 11 don't depend on them. Question 1 must be answered before step 16, question 2 before step 12, question 3 before step 15.
+**Approved on 2026-12-27, all three as recommended.** The plan follows the recommendations.
 
 1. **May the last step go live before it has been tried on a phone?** Merging to `master` publishes TempoDojo, and previews have no link to STEM, so a phone can only try the published app. *Recommended: yes, once the link to the NAS works.* Until someone enters a code, the only thing anyone sees is the row "Activation code".
 2. **Should the music stop when the phone is locked or another app is opened?** The design doesn't say. *Recommended: yes.* The picture stops then anyway, so both stop and wait for Play.
@@ -55,7 +55,7 @@ The plan follows the recommendations. Steps 1 to 11 don't depend on them. Questi
 | C | 7 `stem-sound`, 8 `stem-split-player`, 9 `stem-code-row`, 10 `stem-adding`, 11 `stem-controls` | 2, 3, B | tests of `stem-player`, `src/settings`, `src/stem`, `src/songs`; `npx nx typecheck studio-web` |
 | D | 12 `stem-together`, 13 `stem-rows`, 14 `stem-fill-screen` | C | the same |
 | E | 15 `stem-open-song` | D | the same, and `npx nx build studio-web` |
-| F | 16 `stem-turn-on` | E, question 1 | everything, one project at a time; `npx nx run-many -t lint typecheck`; "On the PC" below |
+| F | 16 `stem-turn-on` | E | everything, one project at a time; `npx nx run-many -t lint typecheck`; "On the PC" below |
 
 No two steps of a group touch the same file. In groups C and D, run at most three builders at once.
 
