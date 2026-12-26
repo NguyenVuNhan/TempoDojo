@@ -11,6 +11,7 @@ Every push to `master` that changes `stem/` and passes the tests reaches the NAS
 
 ## What you need
 
+- This is the more careful way to run the NAS, for whoever is at home with SSH. [setup-nas.md](setup-nas.md) with Container Manager is simpler.
 - Steps 1 and 3 of [setup-nas.md](setup-nas.md) (address, reverse proxy, router) stay as they are. This page replaces steps 2 and 4.
 - Two GitHub tokens, made under **Settings > Developer settings**:
 

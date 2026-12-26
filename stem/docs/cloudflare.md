@@ -13,7 +13,7 @@ phone → TempoDojo's /api/stem/ → stem-gateway → tunnel → NAS, only the p
 
 ## What you need
 
-- The NAS set up with [deployment.md](deployment.md). The set-up by hand in `deploy/nas` can't do this.
+- The NAS set up with [setup-nas.md](setup-nas.md). It sends you here for step 1 and then on to step 3.
 - The Cloudflare account that TempoDojo runs in. **Turn on two-factor sign-in.** Whoever controls that account could point the tunnel at
   any device in your home network, the NAS's own pages and the admin site included. Those still ask for their passwords.
 - On a PC: Node, this repository, and `npx wrangler@4.177.0 login`.
@@ -22,28 +22,20 @@ phone → TempoDojo's /api/stem/ → stem-gateway → tunnel → NAS, only the p
 
 1. **Make the tunnel.** In Cloudflare's dashboard: **Workers VPC > Tunnels > Create**, name `stem`. Note its ID. From the command it shows,
    copy only the token, the long text that starts with `eyJ`. It is a password.
-2. **Start it on the NAS**, as root:
-
-   ```sh
-   cd /volume1/docker/practice-player
-   (umask 077; cat > tunnel.txt)                  # paste the token, Enter, Ctrl+D
-   chown 65532 tunnel.txt && chmod 400 tunnel.txt # the tunnel runs as this user, which can do nothing else
-   ```
-
-   In `settings.env`, remove the `#` before `STEMAPP_TUNNEL_TOKEN_FILE`, and check the path. Then run `sh deploy/dsm/update.sh`.
-   The dashboard shows the tunnel as healthy after a moment. If not: `docker logs stemapp-stem-tunnel-1`. No such container? Then the path in `settings.env` is wrong.
-   The NAS must be allowed to send to UDP port 7844, which it is unless you block it.
-3. **Tell Cloudflare where it leads**, on the PC. Use the tunnel's ID, and your own address if you changed `STEMAPP_TUNNEL_NET`:
+2. **Start it on the NAS:** put the token in `.env` as `TUNNEL_TOKEN`, and start the project as in setup-nas.md. The dashboard shows the
+   tunnel as healthy after a moment. If not, look at the log of the container `tunnel`. The NAS must be allowed to send to UDP port 7844,
+   which it is unless you block it.
+3. **Tell Cloudflare where it leads**, on the PC. Use the tunnel's ID, and your own address if you changed `STEM_TUNNEL_NET`:
 
    ```sh
    npx wrangler@4.177.0 vpc service create stem --type http --tunnel-id <tunnel ID> --ipv4 172.30.86.2 --http-port 8422
    ```
 
    Put the ID it shows into `apps/stem-gateway/wrangler.jsonc` as `service_id`. That ID isn't secret.
-4. **Make the two keys**, on the NAS as root. `docker ps` shows whether it is `blue` or `green`:
+4. **Make the two keys:** in Container Manager, open the terminal of the container `app` and run
 
    ```sh
-   docker exec stemapp-stem-blue-1 python -m stemapp.nas new-app-key
+   python -m stemapp.nas new-app-key
    ```
 
 5. **Put the gateway in place**, on the PC in `apps/stem-gateway`. The last two ask for the keys, so take care not to mix them up:
@@ -79,9 +71,24 @@ TempoDojo itself keeps working, and devices stay activated. Look in this order:
 ## Changing a key, and undoing it all
 
 - **`STEM_KEY`:** step 4, then only `secret put STEM_KEY` from step 5. Until both are done, STEM can't be reached. Nobody is signed out. `STEM_PASS_KEY` stays the same each time.
-- **The tunnel's token:** make a new one in the dashboard, replace `tunnel.txt` as in step 2, then `docker restart stemapp-stem-tunnel-1`.
-- **Off for now:** put the `#` back in `settings.env`. The next run of the update task removes the tunnel.
-- **Off for good:** also remove the binding, the Worker `stem-gateway`, the VPC service and the tunnel in the dashboard, and delete `tunnel.txt`.
+- **The tunnel's token:** make a new one in the dashboard, put it in `.env`, and build the project again.
+- **Off for now:** stop the container `tunnel` in Container Manager.
+- **Off for good:** also remove the binding, the Worker `stem-gateway`, the VPC service and the tunnel in the dashboard.
+
+## With automatic updates over SSH
+
+On a NAS set up with [deployment.md](deployment.md), three steps differ. All are done as root in `/volume1/docker/practice-player`.
+
+- **Step 2:** save the token in a file, take the `#` away before `STEMAPP_TUNNEL_TOKEN_FILE` in `settings.env`, and run
+  `sh deploy/dsm/update.sh`. Putting the `#` back turns the tunnel off.
+
+  ```sh
+  (umask 077; cat > tunnel.txt)                  # paste the token, Enter, Ctrl+D
+  chown 65532 tunnel.txt && chmod 400 tunnel.txt # the tunnel runs as this user, which can do nothing else
+  ```
+
+- **Step 4:** `docker exec stemapp-stem-blue-1 python -m stemapp.nas new-app-key`, or `green`; `docker ps` shows which one runs.
+- **The logs:** `docker logs stemapp-stem-tunnel-1`. No such container? Then the path in `settings.env` is wrong.
 
 ## Limits
 
