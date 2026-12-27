@@ -11,12 +11,27 @@ export interface SongBarProps {
   percent: number;
   onSpeed: () => void;
   onOptions: () => void;
+  drums?: boolean;
+  onDrums?: (on: boolean) => void;
   /** Sound banner and other notices, above the controls. */
   notice?: ReactNode;
 }
 
 /** The song screens' one row of controls. What is set up once lives in the Speed and Song options sheets. */
-export function SongBar({ playing, onToggle, playDisabled, loopOn, loopDisabled, onLoop, percent, onSpeed, onOptions, notice }: SongBarProps) {
+export function SongBar({
+  playing,
+  onToggle,
+  playDisabled,
+  loopOn,
+  loopDisabled,
+  onLoop,
+  percent,
+  onSpeed,
+  onOptions,
+  drums,
+  onDrums,
+  notice,
+}: SongBarProps) {
   return (
     <section className="dock song-dock" aria-label="Transport">
       {notice}
@@ -37,6 +52,12 @@ export function SongBar({ playing, onToggle, playDisabled, loopOn, loopDisabled,
             <circle cx="8" cy="14" r="2.5" />
           </svg>
         </button>
+        {onDrums && (
+          <label className="check song-dock-drums">
+            <input type="checkbox" checked={Boolean(drums)} onChange={(e) => onDrums(e.target.checked)} />
+            <span>Drums</span>
+          </label>
+        )}
       </div>
     </section>
   );

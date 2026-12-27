@@ -1,8 +1,9 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
 import { YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song } from '@tempodojo/core-songlab';
+import type { LostReason, SplitPlayer, SplitState } from '@tempodojo/stem-player';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
 import { Sheet } from '@tempodojo/ui-kit';
@@ -32,6 +33,16 @@ export interface YoutubePlayerScreenProps {
   onOpenExercise: (ex: Exercise) => void;
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
   pollMs?: number;
+  split?: {
+    open(el: HTMLElement): SplitPlayer;
+    drums: boolean;
+    onDrums(on: boolean): void;
+    onNormal(): void;
+    onLost(why: LostReason): void;
+    onEnterCode(): void;
+  };
+  /** Shown above the controls. */
+  note?: ReactNode;
 }
 
 /** Shortest A–B loop. */
@@ -80,6 +91,8 @@ export function YoutubePlayerScreen({
   onOpenExercise,
   onTransport,
   pollMs = 250,
+  split,
+  note,
 }: YoutubePlayerScreenProps) {
   const [current, setCurrent] = useState<Song>(song);
   const currentRef = useRef(current);
@@ -100,12 +113,22 @@ export function YoutubePlayerScreen({
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [stalled, setStalled] = useState(false);
+  const [splitState, setSplitState] = useState<SplitState | null>(null);
+  const [drums, setDrums] = useState(split?.drums ?? false);
+  const [prevSplitDrums, setPrevSplitDrums] = useState(split?.drums);
+  if (split?.drums !== prevSplitDrums) {
+    setPrevSplitDrums(split?.drums);
+    if (split) setDrums(split.drums);
+  }
   /** Counts tries at loading the video. */
   const [attempt, setAttempt] = useState(0);
   const [clock, setClock] = useState({ time: 0, duration: 0 });
 
   const videoSlotRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<VideoPlayer | null>(null);
+  const splitPlayerRef = useRef<SplitPlayer | null>(null);
+  const drumsRef = useRef(drums);
+  drumsRef.current = drums;
   const playingRef = useRef(false);
   const previewing = useRef(false);
   const pendingSeek = useRef<number | null>(null);
@@ -137,6 +160,9 @@ export function YoutubePlayerScreen({
   libraryRef.current = library;
   const playersRef = useRef(players);
   playersRef.current = players;
+  const splitRef = useRef(split);
+  splitRef.current = split;
+  const hasSplit = Boolean(split);
 
   // The trainer counts passes, so it only owns the speed while something is looping.
   const shownTrainer = current.trainer && youtubeTrainer(current.trainer);
@@ -194,8 +220,33 @@ export function YoutubePlayerScreen({
     const el = videoSlotRef.current;
     if (!el) return;
 
-    const video = playersRef.current.video(el, currentRef.current.youtubeId ?? '');
+    const splitPlayer = splitRef.current ? splitRef.current.open(el) : null;
+    const video: VideoPlayer = splitPlayer ?? playersRef.current.video(el, currentRef.current.youtubeId ?? '');
     videoRef.current = video;
+    splitPlayerRef.current = splitPlayer;
+
+    let lostReported = false;
+    const handleState = (next: SplitState) => {
+      if (cancelled) return;
+      setSplitState(next);
+      if (next.lost && !lostReported) {
+        lostReported = true;
+        splitRef.current?.onLost(next.lost);
+      }
+    };
+
+    let offState: (() => void) | undefined;
+    let offLoopPass: (() => void) | undefined;
+    if (splitPlayer) {
+      if (attempt > 0) splitPlayer.setDrums(drumsRef.current);
+      handleState(splitPlayer.state());
+      offState = splitPlayer.onState(handleState);
+      offLoopPass = splitPlayer.onLoopPass(() => {
+        loopStateRef.current.onPass();
+      });
+    } else {
+      setSplitState(null);
+    }
 
     const offPlaying = video.onPlaying((p) => {
       if (countInRunningRef.current) return;
@@ -208,11 +259,12 @@ export function YoutubePlayerScreen({
     });
 
     const offEnded = video.onEnded?.(() => {
-      const { loopOn: active, pointA: a, pointB: b } = loopStateRef.current;
+      const { loopOn: active, pointA: a, pointB: b, countInOn: countIn } = loopStateRef.current;
       if (!active || a === null || b === null || countInRunningRef.current) return;
       // YouTube rounds the length up, so a loop to the end is over when the video is.
       resuming.current = true;
-      backToA.current(lap.current.fromA);
+      const playerOwnsLoop = splitPlayerRef.current !== null && !(countIn && currentRef.current.bpm !== null);
+      backToA.current(playerOwnsLoop ? false : lap.current.fromA);
       if (!countInRunningRef.current) video.play();
     });
 
@@ -237,6 +289,8 @@ export function YoutubePlayerScreen({
       offPlaying();
       offEnded?.();
       offError?.();
+      offLoopPass?.();
+      offState?.();
       stopCountIn();
       window.clearTimeout(startTimer.current);
       if (playingRef.current) video.pause();
@@ -244,8 +298,16 @@ export function YoutubePlayerScreen({
       log(false);
       video.destroy();
       videoRef.current = null;
+      splitPlayerRef.current = null;
     };
-  }, [attempt]);
+  }, [attempt, hasSplit]);
+
+  useEffect(() => {
+    const sp = splitPlayerRef.current;
+    if (!sp) return;
+    const countInActive = countInOn && current.bpm !== null;
+    sp.setLoop(loopOn && pointA !== null && pointB !== null && !countInActive ? { a: pointA, b: pointB } : null);
+  }, [attempt, hasSplit, loopOn, pointA, pointB, countInOn, current.bpm]);
 
   useEffect(() => {
     if (!allowedRates || !videoRef.current) return;
@@ -315,7 +377,7 @@ export function YoutubePlayerScreen({
 
   useEffect(() => {
     const id = setInterval(() => {
-      const { loopOn: active, pointA: a, pointB: b } = loopStateRef.current;
+      const { loopOn: active, pointA: a, pointB: b, countInOn: countIn } = loopStateRef.current;
       const video = videoRef.current;
       const seen = lap.current;
       if (!video || !playingRef.current || previewing.current || countInRunningRef.current) {
@@ -324,6 +386,16 @@ export function YoutubePlayerScreen({
       }
       if (!active || a === null || b === null) return;
       const now = video.time();
+      const playerOwnsLoop = splitPlayerRef.current !== null && !(countIn && currentRef.current.bpm !== null);
+      if (playerOwnsLoop) {
+        if (now < b) {
+          seen.backAt = -Infinity;
+          return;
+        }
+        if (performance.now() - seen.backAt < SEEK_WAIT_MS) return;
+        backToA.current(false);
+        return;
+      }
       const jumped = seen.last === null || now < seen.last || now - seen.last > MAX_STEP_SEC;
       // A time through counts from A: where a jump lands, or as the video plays across it.
       if (jumped) seen.fromA = Math.abs(now - a) < 1;
@@ -397,12 +469,14 @@ export function YoutubePlayerScreen({
       log(false);
     } else {
       showPlaying(true);
-      startTimer.current = window.setTimeout(() => {
-        if (logged.current) return;
-        video.pause();
-        showPlaying(false);
-        setStalled(true);
-      }, START_TIMEOUT_MS);
+      if (!splitPlayerRef.current) {
+        startTimer.current = window.setTimeout(() => {
+          if (logged.current) return;
+          video.pause();
+          showPlaying(false);
+          setStalled(true);
+        }, START_TIMEOUT_MS);
+      }
       video.play();
     }
   };
@@ -463,6 +537,74 @@ export function YoutubePlayerScreen({
     if (t && !current.trainer && pointA !== null && pointB !== null) setLoopOn(true);
   };
 
+  const handleDrums = (on: boolean) => {
+    setDrums(on);
+    splitPlayerRef.current?.setDrums(on);
+    splitRef.current?.onDrums(on);
+  };
+
+  const renderSplitNotice = (): ReactNode => {
+    if (!split || !splitState) return null;
+    if (splitState.blocked) {
+      return (
+        <div className="stem-note" role="status">
+          <p>Your browser held back the sound. Press Play again.</p>
+          <div />
+        </div>
+      );
+    }
+    if (splitState.waiting === 'picture') {
+      return (
+        <div className="stem-note" role="status">
+          <p>Waiting for the video…</p>
+          <div>
+            {splitState.long && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() => splitPlayerRef.current?.playWithoutPicture()}
+              >
+                Start without the video
+              </button>
+            )}
+          </div>
+        </div>
+      );
+    }
+    if (splitState.waiting === 'sound') {
+      if (splitState.long) {
+        return (
+          <div className="stem-note" role="status">
+            <p>The sound isn&apos;t coming through. The song goes on by itself when it does.</p>
+            <div>
+              <button type="button" className="text-button" onClick={() => splitRef.current?.onNormal()}>
+                Play the normal video
+              </button>
+              <button type="button" className="text-button" onClick={() => splitRef.current?.onEnterCode()}>
+                Enter a code
+              </button>
+            </div>
+          </div>
+        );
+      }
+      return (
+        <div className="stem-note" role="status">
+          <p>Loading the sound…</p>
+          <div />
+        </div>
+      );
+    }
+    if (splitState.soundOnly) {
+      return (
+        <div className="stem-note" role="status">
+          <p>This video can&apos;t play here, so you only hear the song.</p>
+          <div />
+        </div>
+      );
+    }
+    return null;
+  };
+
   const abReady = pointA !== null && pointB !== null;
   const setRange: LoopRange | null = abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
   const currentRange = loopOn ? setRange : null;
@@ -483,7 +625,9 @@ export function YoutubePlayerScreen({
           <h1 className="song-name" title={current.title}>{current.title}</h1>
           <p className="song-sub">
             {/* The hint stands where the loop's times will. */}
-            {!allowedRates && !unavailable && <span role="status">Loading video…</span>}
+            {!allowedRates && !unavailable && (
+              <span role="status">{split ? 'Getting the song without drums…' : 'Loading video…'}</span>
+            )}
             {allowedRates && !abReady && !draft && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
             {shownA !== null && (
               <span className="in-readout">{`A ${formatTime(shownA)} · B ${shownB !== null ? formatTime(shownB) : '–'}`}</span>
@@ -591,8 +735,12 @@ export function YoutubePlayerScreen({
         percent={Math.round(effectiveRate * 100)}
         onSpeed={() => setSpeedOpen(true)}
         onOptions={() => setOptionsOpen(true)}
+        drums={split ? drums : undefined}
+        onDrums={split ? handleDrums : undefined}
         notice={
           <>
+            {note}
+            {renderSplitNotice()}
             <SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />
             {stalled && (
               <p role="alert" className="deck-hint">
