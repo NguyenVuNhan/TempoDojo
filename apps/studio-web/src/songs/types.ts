@@ -1,6 +1,7 @@
 import type { ScoreInfo, Song, SongStem } from '@tempodojo/core-songlab';
 import type { NotationOptions, NotationPlayer } from '@tempodojo/notation';
 import type { PdfDoc } from '@tempodojo/pdf';
+import type { SplitPlayer, StemApi, StemSong } from '@tempodojo/stem-player';
 import type { FileRepository, SongRepository, StoredFile } from '@tempodojo/storage';
 import type { VideoPlayer } from '@tempodojo/youtube';
 
@@ -8,6 +9,7 @@ import type { VideoPlayer } from '@tempodojo/youtube';
 export interface PlayerFactories {
   notation(el: HTMLElement, opts: NotationOptions): NotationPlayer;
   video(el: HTMLElement, videoId: string): VideoPlayer;
+  split?(el: HTMLElement, song: StemSong, drums: boolean, api: StemApi): SplitPlayer;
   pdf(bytes: Uint8Array): Promise<PdfDoc>;
   /** Reads a GP/MusicXML file far enough for its title, bars and markers; rejects NotationError. */
   probeScore(bytes: Uint8Array): Promise<ScoreInfo>;
