@@ -1,3 +1,4 @@
 export * from './contract';
 export * from './api';
 export { openSound } from './open-sound';
+export { createSplitPlayer, type SplitPlayerDeps } from './split-player';
