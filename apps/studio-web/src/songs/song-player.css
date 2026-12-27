@@ -600,6 +600,12 @@
   width: min(100cqw, 100cqh * 16 / 9);
 }
 
+.song-dock-exit {
+  font: 700 0.75rem/1.1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
 .song-screen[data-fill='true'] .song-dock-drums {
   flex: 1 1 auto;
 }
@@ -624,5 +630,10 @@
   .song-screen[data-fill='true'] .song-dock-row > * {
     flex: none;
     width: 100%;
+  }
+
+  .song-screen[data-fill='true'] .song-dock .check span {
+    width: 100%;
+    justify-content: center;
   }
 }
