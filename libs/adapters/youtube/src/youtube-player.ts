@@ -97,10 +97,11 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
   /** Showing a moment of a video nobody has started: it runs muted until YouTube lets it be paused. */
   let quiet = false;
   let unmuteAfter = false;
+  let silent = false;
   const endQuiet = () => {
     if (!quiet) return;
     quiet = false;
-    if (unmuteAfter) player?.unMute();
+    if (unmuteAfter && !silent) player?.unMute();
   };
 
   const loading = loadYouTubeApi().then(
@@ -124,6 +125,7 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
           events: {
             onReady: () => {
               isReady = true;
+              if (silent && player && !player.isMuted()) player.mute();
               resolve();
             },
             onStateChange: (event) => {
@@ -185,6 +187,10 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
         player.mute();
       }
       player.seekTo(sec, true);
+    },
+    mute() {
+      silent = true;
+      if (isReady && player && !player.isMuted()) player.mute();
     },
     time(): number {
       return isReady && player ? player.getCurrentTime() : 0;

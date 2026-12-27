@@ -6,6 +6,8 @@ export interface VideoPlayer {
   pause(): void;
   /** Never starts a video that has not been played yet. */
   seek(sec: number): void;
+  /** Keeps the video silent. Call it again to undo YouTube's own sound button. */
+  mute?(): void;
   time(): number;
   duration(): number;
   setRate(rate: number): void;
