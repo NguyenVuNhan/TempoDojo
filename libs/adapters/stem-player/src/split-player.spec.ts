@@ -127,6 +127,7 @@ describe('createSplitPlayer', () => {
 
     h.player.seek(200);
     expect(h.player.time()).toBe(end);
+    await vi.advanceTimersByTimeAsync(250);
     expect(h.engine.position()).toBe(100);
   });
 
