@@ -553,4 +553,18 @@ describe('createSplitPlayer staying together', () => {
       h.player.destroy();
     }
   });
+
+  it('sends the picture to A at a restart, although the speakers are still just before B', async () => {
+    const h = setup();
+    await startPlaying(h);
+    h.player.seek(10);
+    h.player.setLoop({ a: 10, b: 14 });
+    await vi.advanceTimersByTimeAsync(4000);
+    const position = vi.spyOn(h.engine, 'position').mockReturnValue(13.97);
+    h.engine.dispatchEvent(new Event('wrapped'));
+    position.mockRestore();
+    const target = h.picture.seeks.at(-1) ?? 0;
+    expect(target).toBeGreaterThan(9.9);
+    expect(target).toBeLessThan(11.5);
+  });
 });

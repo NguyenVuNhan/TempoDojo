@@ -78,6 +78,7 @@ export function createSplitPlayer(
   /** When we last stopped or moved the picture: YouTube reports late, and an ended video starts again on a jump. */
   let lastPictureCallAt = -Infinity;
   let preservePosOnPause = false;
+  let wrapping = false;
   let state: SplitState = { waiting: null, long: false, soundOnly: false, blocked: false, lost: null };
 
   let readyTimer: ReturnType<typeof setTimeout> | undefined;
@@ -177,7 +178,12 @@ export function createSplitPlayer(
         picture.seek(sec);
       },
     },
-    currentTime,
+    () => {
+      const t = currentTime();
+      // The engine reports a restart a little early: the speakers are still just before B, but the picture belongs to A.
+      if (wrapping && soundLoop && t - shift > (soundLoop.a + soundLoop.b) / 2) return t - (soundLoop.b - soundLoop.a);
+      return t;
+    },
     () => rate,
     now,
   );
@@ -410,7 +416,9 @@ export function createSplitPlayer(
       !engine.buffering &&
       state.waiting === null
     ) {
+      wrapping = true;
       jumpFollower();
+      wrapping = false;
     }
   };
 
