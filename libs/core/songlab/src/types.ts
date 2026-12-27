@@ -25,6 +25,9 @@ export interface LoopTrainer {
   everyPasses: number;
 }
 
+/** The split of a YouTube song. Only this device's activation can play it. */
+export interface SongStem { id: string; drums: boolean; ready: boolean }
+
 export interface Song {
   id: string;
   title: string;
@@ -42,6 +45,7 @@ export interface Song {
   trainer: LoopTrainer | null;
   /** The last loop set, kept for the next visit. Songs stored before this have none. */
   loop?: LoopRange | null;
+  stem?: SongStem | null;
   createdAt: number;
   lastOpenedAt: number | null;
 }

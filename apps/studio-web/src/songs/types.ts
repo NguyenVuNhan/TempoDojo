@@ -1,4 +1,4 @@
-import type { ScoreInfo, Song } from '@tempodojo/core-songlab';
+import type { ScoreInfo, Song, SongStem } from '@tempodojo/core-songlab';
 import type { NotationOptions, NotationPlayer } from '@tempodojo/notation';
 import type { PdfDoc } from '@tempodojo/pdf';
 import type { FileRepository, SongRepository, StoredFile } from '@tempodojo/storage';
@@ -49,4 +49,9 @@ export interface SongLibrary {
   /** Marks the song as just opened. */
   touch(id: string): Promise<void>;
   file(id: string): Promise<StoredFile | undefined>;
+}
+
+export interface StemLibrary extends SongLibrary {
+  /** The only way to change a song's stem part. `update` keeps what is stored. */
+  setStem(songId: string, stem: SongStem | null): Promise<void>;
 }
