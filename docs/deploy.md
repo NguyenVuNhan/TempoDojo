@@ -47,3 +47,32 @@ Verified 2026-11-19 against `vite preview` of the production build with the serv
 The folder `stem/` is a separate service that runs on a NAS and a PC, not on Cloudflare. See [its deployment guide](../stem/docs/deployment.md). A change to `stem/` alone also makes Cloudflare build TempoDojo again, which changes nothing.
 
 The folder `functions/` is TempoDojo's way to it: Cloudflare Pages runs it for `/api/stem/`. Until it is connected, as [this guide](../stem/docs/cloudflare.md) describes, it only answers that STEM can't be reached, and the rest of the app doesn't notice. `apps/stem-gateway` is deployed by hand, not with the app.
+
+### Try STEM on the PC
+
+Use **trial keys only**. The local bridge uses HTTP and a `dev-stem` cookie without `Secure`. Keep the servers on this PC and never give the bridge production keys.
+
+In `stem/`, run `npm --prefix web ci`, `npm --prefix web run build` and `uv sync --frozen --no-install-project`. Use the resulting Python environment with `PYTHONPATH=server` in each terminal. Replace `<data>` with a new empty folder and `<work>` with a separate worker folder.
+
+```sh
+STEMAPP_DATA=<data> python -m stemapp.nas new-app-key
+python server/tests/run_nas.py <data> 8430 trial-code trial-worker 8431 <STEM_KEY>
+```
+
+The first command prints both trial keys. Use its `STEM_KEY` in the second command. Sign up at [localhost:8430](http://localhost:8430) with `trial-code`, then open People and make a code. In another terminal in `stem/`, start the stand-in worker. It turns every link into eight seconds of a tone without internet access or AI.
+
+```sh
+python server/tests/run_worker.py http://localhost:8430 <work> trial-worker
+```
+
+From the repository root, start the bridge with Node 24. Set `STEM_DEV_KEY` and `STEM_DEV_PASS_KEY` in its environment to the trial `STEM_KEY` and `STEM_PASS_KEY` respectively.
+
+```sh
+node apps/stem-gateway/dev/bridge.mjs
+# In another terminal
+npx nx serve studio-web
+```
+
+Open [localhost:4200](http://localhost:4200). Both Vite dev and preview forward `/api/stem` to the bridge on `127.0.0.1:8788`. Restart the bridge with `STEM_DEV_AWAY=1` for HTTP 502 or `STEM_DEV_SLOW=2000` to delay each audio piece by 2000 ms. Stop it to try a response that isn't JSON. Set `STEM_DEV_NAS` to change the default NAS address of `http://127.0.0.1:8431`.
+
+For songs already split on the PC, `stem/start.ps1 -NoWorker -NoBrowser` runs the same service with `STEMAPP_DATA` at `<Data>/nas`. Use a trial copy of the data with its own keys.

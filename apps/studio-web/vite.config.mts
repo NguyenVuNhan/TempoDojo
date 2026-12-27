@@ -5,15 +5,21 @@ import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 import { VitePWA } from 'vite-plugin-pwa';
 import { alphaTab } from '@coderline/alphatab/vite';
 
+const proxy = {
+  '/api/stem': { target: 'http://127.0.0.1:8788', changeOrigin: false },
+};
+
 export default defineConfig(() => ({
   root: import.meta.dirname,
   cacheDir: '../../node_modules/.vite/apps/studio-web',
   server: {
     port: 4200,
+    proxy,
     host: 'localhost',
   },
   preview: {
     port: 4300,
+    proxy,
     host: 'localhost',
   },
   plugins: [
