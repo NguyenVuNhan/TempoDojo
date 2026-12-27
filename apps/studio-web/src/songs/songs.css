@@ -199,3 +199,8 @@
   color: var(--amber);
   box-shadow: var(--glow-amber-control);
 }
+
+.song-list li:has(.song-split) { flex-wrap: wrap; }
+.song-split { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.song-split p { margin: 0; color: var(--fg-soft); font: 400 0.875rem/1.4 var(--font); font-variant-numeric: tabular-nums; }
+.song-split p:empty { display: none; }

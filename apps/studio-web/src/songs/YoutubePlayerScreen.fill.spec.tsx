@@ -1,0 +1,152 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { Song } from '@tempodojo/core-songlab';
+import { FakeEngine } from '../metronome/test-utils';
+import { FakeSplitPlayer } from '../stem/test-utils';
+import { fakeFactories, songRow } from './test-utils';
+import type { SongLibrary } from './types';
+import { YoutubePlayerScreen } from './YoutubePlayerScreen';
+
+const fakeLibrary = (song: Song): SongLibrary => ({
+  loaded: true,
+  songs: [song],
+  importFile: vi.fn(),
+  addYoutube: vi.fn(),
+  update: vi.fn(async () => undefined),
+  remove: vi.fn(),
+  touch: vi.fn(async () => undefined),
+  file: vi.fn(async () => undefined),
+});
+
+interface SetupOptions {
+  withSplit?: boolean;
+  song?: Partial<Song>;
+}
+
+const setup = async ({ withSplit = true, song: patch }: SetupOptions = {}) => {
+  const song = songRow('y', {
+    title: 'Rosanna',
+    kind: 'youtube',
+    fileId: null,
+    fileName: null,
+    youtubeId: 'dQw4w9WgXcQ',
+    ...patch,
+  });
+  const library = fakeLibrary(song);
+  const f = fakeFactories();
+  const engine = new FakeEngine();
+  const player = new FakeSplitPlayer();
+  const split = withSplit
+    ? {
+        open: vi.fn(() => player),
+        drums: false,
+        onDrums: vi.fn(),
+        onNormal: vi.fn(),
+        onLost: vi.fn(),
+        onEnterCode: vi.fn(),
+      }
+    : undefined;
+
+  const r = render(
+    <YoutubePlayerScreen
+      song={song}
+      library={library}
+      players={f.factories}
+      engine={engine}
+      exercises={[]}
+      onBack={vi.fn()}
+      onOpenExercise={vi.fn()}
+      pollMs={10}
+      split={split}
+    />,
+  );
+
+  await act(async () => undefined);
+  await waitFor(() =>
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuemax')).toBe('240'),
+  );
+
+  return { ...f, song, library, engine, player, split, unmount: r.unmount };
+};
+
+describe('YoutubePlayerScreen fill screen', () => {
+  it('shows the Fill screen button only with split', async () => {
+    await setup({ withSplit: false });
+    expect(screen.queryByRole('button', { name: 'Fill screen' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Exit fill screen' })).toBeNull();
+    expect(screen.getByRole('main').getAttribute('data-fill')).toBeNull();
+  });
+
+  it('places the Fill screen button before the BPM in the head with the corner icon', async () => {
+    await setup({ song: { bpm: 132 } });
+    const button = screen.getByRole('button', { name: 'Fill screen' });
+    const head = document.querySelector('.song-head');
+    const bpm = document.querySelector('.song-bpm');
+    const svg = button.querySelector('svg');
+    const path = svg?.querySelector('path');
+
+    expect(button.className).toBe('song-fill');
+    expect(head?.contains(button)).toBe(true);
+    expect(bpm).not.toBeNull();
+    expect(button.compareDocumentPosition(bpm!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(svg?.getAttribute('viewBox')).toBe('0 0 20 20');
+    expect(path?.getAttribute('d')).toBe('M3 7V3H7M13 3H17V7M17 13V17H13M7 17H3V13');
+    expect(screen.getByRole('main').getAttribute('data-fill')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Exit fill screen' })).toBeNull();
+  });
+
+  it('sets data-fill, exits on Exit, keeps the same video slot node, and does not reopen the player', async () => {
+    const { split } = await setup();
+    const main = screen.getByRole('main');
+    const slot = document.querySelector('.yt-video-slot');
+    expect(slot).not.toBeNull();
+    expect(split?.open).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    expect(main.getAttribute('data-fill')).toBe('true');
+    const exit = screen.getByRole('button', { name: 'Exit fill screen' });
+    expect(exit.textContent).toBe('Exit');
+    expect(exit.className).toBe('song-dock-button song-dock-exit');
+    expect(document.querySelector('.yt-video-slot')).toBe(slot);
+    expect(split?.open).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(exit);
+    expect(main.getAttribute('data-fill')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Exit fill screen' })).toBeNull();
+    expect(document.querySelector('.yt-video-slot')).toBe(slot);
+    expect(split?.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('exits fill screen on Escape while keeping the same video slot node', async () => {
+    const { split } = await setup();
+    const main = screen.getByRole('main');
+    const slot = document.querySelector('.yt-video-slot');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    expect(main.getAttribute('data-fill')).toBe('true');
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(main.getAttribute('data-fill')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Exit fill screen' })).toBeNull();
+    expect(document.querySelector('.yt-video-slot')).toBe(slot);
+    expect(split?.open).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape in an open sheet only closes the sheet', async () => {
+    await setup();
+    const main = screen.getByRole('main');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    expect(main.getAttribute('data-fill')).toBe('true');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    const dialog = screen.getByRole('dialog', { name: 'Song options' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(main.getAttribute('data-fill')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Exit fill screen' })).toBeTruthy();
+
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(main.getAttribute('data-fill')).toBeNull();
+  });
+});

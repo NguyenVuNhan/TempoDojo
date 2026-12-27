@@ -18,6 +18,7 @@
     "@tempodojo/storage": "*",
     "@tempodojo/ui-kit": "*",
     "@tempodojo/core-songlab": "*",
+    "@tempodojo/stem-player": "*",
     "@tempodojo/youtube": "*",
     "@tempodojo/pdf": "*"
   },

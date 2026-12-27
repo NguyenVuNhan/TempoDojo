@@ -1,0 +1,763 @@
+import { VideoError, type VideoPlayer } from '@tempodojo/youtube';
+import type { SplitPlayer, SplitState, StemSong } from './contract';
+import { PictureFollower } from './picture-follower';
+import type { SoundEngine } from './sound-engine';
+import type { Part, Range } from './types';
+
+export interface SplitPlayerDeps {
+  openSound(onLost: (why: 'signed-out' | 'gone') => void): Promise<SoundEngine>;
+  openPicture(): VideoPlayer;
+  /** Playing started; at most once in 30 minutes. */
+  used(): void;
+  now?: () => number;
+}
+
+const READY_WAIT_MS = 5000;
+const LOOK_MS = 100;
+const FOLLOW_MS = 250;
+const SEEK_DEBOUNCE_MS = 250;
+const LONG_WAIT_MS = 3000;
+const SOUND_LONG_WAIT_MS = 10_000;
+const REFUSE_MS = 800;
+const PIC_JUMP_GRACE_MS = 1000;
+const PIC_ECHO_MS = 1000;
+const PIC_STOP_WAIT_MS = 500;
+const LOOP_PASS_SLACK_SEC = 1;
+const NEAR_START_SEC = 3;
+const USED_GAP_MS = 30 * 60 * 1000;
+const DEFAULT_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+
+const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
+const gainsFor = (drums: boolean): Record<Part, number> => ({
+  vocals: 1,
+  drums: drums ? 1 : 0,
+  bass: 1,
+  guitar: 1,
+  piano: 1,
+  other: 1,
+});
+
+export function createSplitPlayer(
+  song: StemSong,
+  drums: boolean,
+  deps: SplitPlayerDeps,
+): SplitPlayer {
+  const now = deps.now ?? (() => Date.now());
+  const doc = typeof document !== 'undefined' ? document : undefined;
+  const shift = song.shift;
+  const start = Math.max(0, shift);
+  const end = Math.max(start, song.duration + shift);
+  const clampVideo = (sec: number) => clamp(sec, start, end);
+  const toSound = (sec: number) => clamp(sec - shift, 0, song.duration);
+  const toVideo = (sec: number) => clampVideo(sec + shift);
+
+  let engine: SoundEngine | null = null;
+  let pictureReady = false;
+  let started = false;
+  /** False once stopped: an engine whose start is still pending must then stay silent. */
+  let wanted = false;
+  let reportedPlaying = false;
+  let destroyed = false;
+  let settledReady = false;
+  let pos = start;
+  let rate = 1;
+  let drumsOn = drums;
+  let lastUsedAt = -Infinity;
+  let prevPicTime: number | null = null;
+  let picRises = 0;
+  let loop: Range | null = null;
+  let soundLoop: Range | null = null;
+  let stretchStart = toSound(start);
+  let lastSeekAt = -Infinity;
+  let seekSeq = 0;
+  let callingPicture = false;
+  let picturePlaying = false;
+  let pictureEnded = false;
+  let lastFollowerJumpAt = -Infinity;
+  let picStoppedAt = 0;
+  /** When we last stopped or moved the picture: YouTube reports late, and an ended video starts again on a jump. */
+  let lastPictureCallAt = -Infinity;
+  let preservePosOnPause = false;
+  let wrapping = false;
+  let state: SplitState = { waiting: null, long: false, soundOnly: false, blocked: false, lost: null };
+
+  let readyTimer: ReturnType<typeof setTimeout> | undefined;
+  let lookTimer: ReturnType<typeof setInterval> | undefined;
+  let longTimer: ReturnType<typeof setTimeout> | undefined;
+  let refuseTimer: ReturnType<typeof setTimeout> | undefined;
+  let followTimer: ReturnType<typeof setInterval> | undefined;
+  let seekTimer: ReturnType<typeof setTimeout> | undefined;
+  let picStopTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const playingListeners = new Set<(playing: boolean) => void>();
+  const endedListeners = new Set<() => void>();
+  const stateListeners = new Set<(state: SplitState) => void>();
+  const loopPassListeners = new Set<() => void>();
+
+  let resolveReady!: () => void;
+  let rejectReady!: (error: unknown) => void;
+  const ready = new Promise<void>((res, rej) => {
+    resolveReady = res;
+    rejectReady = rej;
+  });
+
+  const emit = <A extends unknown[]>(set: Set<(...args: A) => void>, ...args: A): void => {
+    for (const cb of [...set]) {
+      if (destroyed) return;
+      cb(...args);
+    }
+  };
+
+  const subscribe = <T>(set: Set<T>, cb: T): (() => void) => {
+    if (destroyed) return () => undefined;
+    set.add(cb);
+    return () => set.delete(cb);
+  };
+
+  const setState = (patch: Partial<SplitState>): void => {
+    if (destroyed) return;
+    const next: SplitState = { ...state, ...patch };
+    if (
+      next.waiting === state.waiting &&
+      next.long === state.long &&
+      next.soundOnly === state.soundOnly &&
+      next.blocked === state.blocked &&
+      next.lost === state.lost
+    ) {
+      return;
+    }
+    state = next;
+    emit(stateListeners, { ...state });
+  };
+
+  const clearWait = (): void => {
+    clearInterval(lookTimer);
+    clearTimeout(longTimer);
+    lookTimer = longTimer = undefined;
+    prevPicTime = null;
+    picRises = 0;
+  };
+
+  const clearRefuse = (): void => {
+    clearTimeout(refuseTimer);
+    refuseTimer = undefined;
+  };
+
+  const clearSeekTimer = (): void => {
+    clearTimeout(seekTimer);
+    seekTimer = undefined;
+  };
+
+  const clearPicStop = (): void => {
+    clearTimeout(picStopTimer);
+    picStopTimer = undefined;
+  };
+
+  const finishReady = (): void => {
+    if (settledReady || destroyed) return;
+    settledReady = true;
+    clearTimeout(readyTimer);
+    readyTimer = undefined;
+    resolveReady();
+  };
+
+  const currentTime = (): number =>
+    engine?.playing && state.waiting === null && seekTimer === undefined
+      ? toVideo(engine.position())
+      : pos;
+
+  const picture = deps.openPicture();
+
+  const follower = new PictureFollower(
+    {
+      time: () => picture.time(),
+      duration: () => picture.duration(),
+      seek: (sec) => {
+        pictureEnded = false;
+        lastFollowerJumpAt = now();
+        picture.seek(sec);
+      },
+    },
+    () => {
+      const t = currentTime();
+      // The engine reports a restart a little early: the speakers are still just before B, but the picture belongs to A.
+      if (wrapping && soundLoop && t - shift > (soundLoop.a + soundLoop.b) / 2) return t - (soundLoop.b - soundLoop.a);
+      return t;
+    },
+    () => rate,
+    now,
+  );
+
+  const jumpFollower = (): void => {
+    lastFollowerJumpAt = now();
+    follower.jump();
+  };
+
+  const playPicture = (): void => {
+    if (state.soundOnly) return;
+    pictureEnded = false;
+    clearPicStop();
+    callingPicture = true;
+    try {
+      picture.play();
+    } finally {
+      callingPicture = false;
+    }
+    picturePlaying = true;
+  };
+
+  const pausePicture = (): void => {
+    if (state.soundOnly) return;
+    clearPicStop();
+    lastPictureCallAt = now();
+    callingPicture = true;
+    try {
+      picture.pause();
+    } finally {
+      callingPicture = false;
+    }
+    picturePlaying = false;
+  };
+
+  const seekPicture = (sec: number): void => {
+    if (state.soundOnly) return;
+    pictureEnded = false;
+    lastPictureCallAt = now();
+    picture.seek(sec);
+  };
+
+  const stopFollow = (rest = false): void => {
+    clearInterval(followTimer);
+    followTimer = undefined;
+    if (rest) follower.rest();
+  };
+
+  const startFollow = (): void => {
+    if (
+      destroyed ||
+      state.lost ||
+      state.soundOnly ||
+      !pictureReady ||
+      !engine?.playing ||
+      engine.buffering ||
+      state.waiting !== null
+    ) {
+      return;
+    }
+    if (followTimer !== undefined) return;
+    followTimer = setInterval(() => {
+      if (
+        destroyed ||
+        state.lost ||
+        state.soundOnly ||
+        !pictureReady ||
+        !engine?.playing ||
+        engine.buffering ||
+        state.waiting !== null
+      ) {
+        stopFollow();
+        return;
+      }
+      picture.mute?.();
+      if (picStopTimer === undefined && seekTimer === undefined) {
+        follower.look();
+      }
+    }, FOLLOW_MS);
+  };
+
+  const ensureEnginePos = (): void => {
+    if (!engine) return;
+    const hadPending = seekTimer !== undefined;
+    clearSeekTimer();
+    const target = toSound(pos);
+    if (hadPending || Math.abs(engine.position() - target) > 0.001) {
+      engine.seek(target);
+    }
+  };
+
+  const startEngine = (): void => {
+    if (!engine || destroyed || state.lost) return;
+    clearRefuse();
+    wanted = true;
+    void engine.play();
+    refuseTimer = setTimeout(() => {
+      refuseTimer = undefined;
+      if (destroyed || state.lost || !engine || engine.playing) return;
+      wanted = false;
+      stopFollow(true);
+      pausePicture();
+      setState({ blocked: true });
+      emit(playingListeners, false);
+    }, REFUSE_MS);
+  };
+
+  const startSoundWait = (): void => {
+    if (state.waiting === 'sound') return;
+    clearWait();
+    stopFollow(true);
+    pausePicture();
+    if (engine && seekTimer === undefined) {
+      pos = toVideo(engine.position());
+    }
+    setState({ waiting: 'sound', long: false });
+    longTimer = setTimeout(() => {
+      longTimer = undefined;
+      if (!destroyed && state.waiting === 'sound') setState({ long: true });
+    }, SOUND_LONG_WAIT_MS);
+  };
+
+  const endSoundWait = (): void => {
+    if (state.waiting !== 'sound') return;
+    clearWait();
+    setState({ waiting: null, long: false });
+    if (!state.soundOnly && pictureReady && engine?.playing && !engine.buffering) {
+      picture.mute?.();
+      const t = currentTime();
+      if (t < picture.duration() && Math.abs(picture.time() - t) > 0.05) {
+        seekPicture(t);
+      }
+      playPicture();
+      startFollow();
+    }
+  };
+
+  const pause = (): void => {
+    if (destroyed) return;
+    wanted = false;
+    const keepPos = seekTimer !== undefined || state.waiting === 'sound';
+    clearSeekTimer();
+    clearWait();
+    clearRefuse();
+    clearPicStop();
+    stopFollow(true);
+    if (state.waiting !== null) setState({ waiting: null, long: false });
+    if (engine?.playing) {
+      if (!keepPos) pos = toVideo(engine.position());
+      preservePosOnPause = keepPos;
+      try {
+        engine.pause();
+      } finally {
+        preservePosOnPause = false;
+      }
+    }
+    pausePicture();
+  };
+
+  const onEngineChange = (): void => {
+    if (destroyed || !engine) return;
+    if (engine.playing) {
+      if (!wanted) {
+        engine.pause();
+        return;
+      }
+      clearRefuse();
+      if (!reportedPlaying) {
+        reportedPlaying = true;
+        emit(playingListeners, true);
+        if (!destroyed && now() - lastUsedAt >= USED_GAP_MS) {
+          lastUsedAt = now();
+          deps.used();
+        }
+        if (destroyed || !engine || !engine.playing) return;
+      }
+      if (engine.buffering) {
+        startSoundWait();
+      } else if (state.waiting === 'sound') {
+        endSoundWait();
+      } else {
+        startFollow();
+      }
+    } else if (reportedPlaying || state.waiting === 'sound') {
+      const wasReported = reportedPlaying;
+      const wasBuffering = state.waiting === 'sound';
+      reportedPlaying = wanted = false;
+      clearWait();
+      clearPicStop();
+      stopFollow(true);
+      if (state.waiting !== null) setState({ waiting: null, long: false });
+      if (!preservePosOnPause && seekTimer === undefined && !wasBuffering) {
+        pos = toVideo(engine.position());
+      }
+      clearSeekTimer();
+      pausePicture();
+      if (wasReported) emit(playingListeners, false);
+    }
+  };
+
+  const onEngineEnded = (): void => {
+    if (destroyed) return;
+    clearRefuse();
+    clearWait();
+    clearSeekTimer();
+    clearPicStop();
+    stopFollow(true);
+    if (state.waiting !== null) setState({ waiting: null, long: false });
+    pos = start;
+    stretchStart = toSound(start);
+    reportedPlaying = wanted = false;
+    pausePicture();
+    seekPicture(start);
+    emit(endedListeners);
+    emit(playingListeners, false);
+  };
+
+  const onEngineWrapped = (): void => {
+    if (destroyed || !engine || seekTimer !== undefined) return;
+    const shouldReport = soundLoop !== null && stretchStart <= soundLoop.a + LOOP_PASS_SLACK_SEC;
+    if (soundLoop) stretchStart = soundLoop.a;
+    const before = seekSeq;
+    if (shouldReport) emit(loopPassListeners);
+    if (
+      !destroyed &&
+      seekSeq === before &&
+      !state.soundOnly &&
+      pictureReady &&
+      engine.playing &&
+      !engine.buffering &&
+      state.waiting === null
+    ) {
+      wrapping = true;
+      jumpFollower();
+      wrapping = false;
+    }
+  };
+
+  const startPictureWait = (): void => {
+    clearWait();
+    picture.mute?.();
+    if (pictureReady && Math.abs(picture.time() - pos) > 0.001) seekPicture(pos);
+    playPicture();
+    setState({ waiting: 'picture', long: false });
+    prevPicTime = pictureReady ? picture.time() : null;
+    picRises = 0;
+
+    longTimer = setTimeout(() => {
+      longTimer = undefined;
+      if (!destroyed && state.waiting === 'picture') setState({ long: true });
+    }, LONG_WAIT_MS);
+
+    lookTimer = setInterval(() => {
+      if (destroyed || state.waiting !== 'picture' || !pictureReady) return;
+      const cur = picture.time();
+      const near = Math.abs(cur - pos) <= NEAR_START_SEC;
+      picRises =
+        near && prevPicTime !== null && Math.abs(prevPicTime - pos) <= NEAR_START_SEC && cur > prevPicTime
+          ? picRises + 1
+          : 0;
+      prevPicTime = cur;
+      if (picRises >= 2) {
+        clearWait();
+        pos = clampVideo(cur);
+        stretchStart = toSound(pos);
+        setState({ waiting: null, long: false });
+        started = true;
+        if (!engine || destroyed || state.lost) return;
+        engine.seek(toSound(pos));
+        startEngine();
+      }
+    }, LOOK_MS);
+  };
+
+  const failPicture = (): void => {
+    if (destroyed || state.soundOnly) return;
+    pictureReady = false;
+    clearPicStop();
+    stopFollow();
+    const wasWaiting = state.waiting === 'picture';
+    if (wasWaiting) clearWait();
+    setState(wasWaiting ? { soundOnly: true, waiting: null, long: false } : { soundOnly: true });
+    if (engine) finishReady();
+    if (wasWaiting && engine && !state.lost) {
+      started = true;
+      ensureEnginePos();
+      startEngine();
+    }
+  };
+
+  const onLost = (why: 'signed-out' | 'gone'): void => {
+    if (destroyed || state.lost) return;
+    clearTimeout(readyTimer);
+    readyTimer = undefined;
+    clearWait();
+    clearRefuse();
+    clearSeekTimer();
+    clearPicStop();
+    stopFollow(true);
+    if (engine?.playing && state.waiting !== 'sound') pos = toVideo(engine.position());
+    reportedPlaying = wanted = false;
+    engine?.pause();
+    pausePicture();
+    setState({ lost: why, waiting: null, long: false, blocked: false });
+    emit(playingListeners, false);
+  };
+
+  const onVisibilityChange = (): void => {
+    if (doc?.visibilityState === 'hidden') pause();
+  };
+
+  const onPictureEnded = (): void => {
+    if (destroyed) return;
+    pictureEnded = true;
+    picturePlaying = false;
+    clearPicStop();
+  };
+
+  const onPicturePlaying = (on: boolean): void => {
+    if (destroyed) return;
+    picturePlaying = on;
+    if (on) {
+      pictureEnded = false;
+      clearPicStop();
+      if (callingPicture || state.lost || state.soundOnly || !engine) return;
+      if (state.waiting === 'sound') {
+        pausePicture();
+        return;
+      }
+      if (wanted || engine.playing || state.waiting === 'picture') return;
+      // Nobody pressed Play: this start is only the echo of our own call.
+      if (now() - lastPictureCallAt <= PIC_ECHO_MS) {
+        pausePicture();
+        return;
+      }
+      if (!started) return;
+      clearSeekTimer();
+      pos = clampVideo(picture.time());
+      stretchStart = toSound(pos);
+      void engine.context.resume().catch(() => undefined);
+      if (state.blocked) setState({ blocked: false });
+      picture.mute?.();
+      if (pos < picture.duration() && Math.abs(picture.time() - pos) > 0.05) seekPicture(pos);
+      ensureEnginePos();
+      startEngine();
+    } else {
+      if (callingPicture || state.lost || state.soundOnly || !engine) return;
+      if (!engine.playing || engine.buffering || state.waiting !== null) return;
+      const dur = picture.duration();
+      if (pictureEnded || (dur > 0 && picture.time() >= dur - 0.1)) return;
+      if (now() - lastFollowerJumpAt <= PIC_JUMP_GRACE_MS) return;
+      clearPicStop();
+      picStoppedAt = picture.time();
+      picStopTimer = setTimeout(() => {
+        picStopTimer = undefined;
+        if (destroyed || state.lost || !engine?.playing || engine.buffering || state.waiting !== null) return;
+        if (picturePlaying) return;
+        if (Math.abs(picture.time() - picStoppedAt) > 0.01) return;
+        pause();
+      }, PIC_STOP_WAIT_MS);
+    }
+  };
+
+  doc?.addEventListener('visibilitychange', onVisibilityChange);
+  const unsubPicError = picture.onError?.(() => failPicture());
+  const unsubPicPlaying = picture.onPlaying(onPicturePlaying);
+  const unsubPicEnded = picture.onEnded?.(onPictureEnded);
+
+  picture.ready.then(
+    () => {
+      if (destroyed || state.soundOnly) return;
+      pictureReady = true;
+      if (rate !== 1) picture.setRate(rate);
+      if (engine) finishReady();
+      if (state.waiting === 'picture') {
+        picture.mute?.();
+        if (Math.abs(picture.time() - pos) > 0.001) seekPicture(pos);
+        playPicture();
+        prevPicTime = picture.time();
+        picRises = 0;
+      } else if (engine?.playing && !engine.buffering && state.waiting === null) {
+        picture.mute?.();
+        seekPicture(currentTime());
+        playPicture();
+        startFollow();
+      } else if (pos !== start) {
+        seekPicture(pos);
+      }
+    },
+    () => failPicture(),
+  );
+
+  deps.openSound(onLost).then(
+    (eng) => {
+      if (destroyed) {
+        eng.dispose();
+        return;
+      }
+      engine = eng;
+      clearSeekTimer();
+      engine.setGains(gainsFor(drumsOn));
+      if (rate !== 1) engine.setSpeed(rate * 100);
+      if (soundLoop) engine.setLoop(soundLoop);
+      const initialSound = toSound(pos);
+      if (initialSound !== 0) engine.seek(initialSound);
+      engine.addEventListener('change', onEngineChange);
+      engine.addEventListener('ended', onEngineEnded);
+      engine.addEventListener('wrapped', onEngineWrapped);
+      if (pictureReady || state.soundOnly) finishReady();
+      else readyTimer = setTimeout(finishReady, READY_WAIT_MS);
+    },
+    () => {
+      if (destroyed) return;
+      clearTimeout(readyTimer);
+      readyTimer = undefined;
+      setState({ lost: 'broken', waiting: null, long: false, blocked: false });
+      if (!settledReady) {
+        settledReady = true;
+        rejectReady(new VideoError('unavailable'));
+      }
+    },
+  );
+
+  return {
+    ready,
+    play() {
+      if (destroyed || state.lost || !engine) return;
+      // Must run synchronously inside the tap so the browser unlocks audio.
+      void engine.context.resume().catch(() => undefined);
+      if (state.blocked) setState({ blocked: false });
+      if (engine.playing || state.waiting === 'picture') return;
+      if (!started && !state.soundOnly) {
+        if (seekTimer !== undefined) ensureEnginePos();
+        startPictureWait();
+        return;
+      }
+      started = true;
+      ensureEnginePos();
+      startEngine();
+      if (!state.soundOnly && pictureReady) {
+        picture.mute?.();
+        if (pos < picture.duration() && Math.abs(picture.time() - pos) > 0.05) seekPicture(pos);
+        playPicture();
+      }
+    },
+    pause,
+    seek(sec: number) {
+      if (destroyed) return;
+      seekSeq++;
+      clearPicStop();
+      pos = clampVideo(sec);
+      stretchStart = toSound(pos);
+
+      const t = now();
+      const shouldWait = seekTimer !== undefined || t - lastSeekAt < SEEK_DEBOUNCE_MS;
+      lastSeekAt = t;
+
+      if (shouldWait) {
+        clearSeekTimer();
+        seekTimer = setTimeout(() => {
+          seekTimer = undefined;
+          if (destroyed || state.lost) return;
+          engine?.seek(toSound(pos));
+          if (
+            !state.soundOnly &&
+            pictureReady &&
+            engine?.playing &&
+            !engine.buffering &&
+            state.waiting === null
+          ) {
+            jumpFollower();
+          }
+        }, SEEK_DEBOUNCE_MS);
+      } else {
+        engine?.seek(toSound(pos));
+      }
+
+      if (!state.soundOnly && pictureReady) {
+        if (engine?.playing && !engine.buffering && state.waiting === null) {
+          jumpFollower();
+        } else {
+          seekPicture(pos);
+        }
+      }
+      if (state.waiting === 'picture') {
+        prevPicTime = pictureReady ? picture.time() : null;
+        picRises = 0;
+      }
+    },
+    time: currentTime,
+    duration: () => end,
+    setRate(nextRate: number) {
+      if (destroyed) return;
+      rate = nextRate;
+      engine?.setSpeed(nextRate * 100);
+      if (!state.soundOnly && pictureReady) picture.setRate(nextRate);
+      follower.rest();
+    },
+    rates() {
+      if (state.soundOnly || !pictureReady) return [...DEFAULT_RATES];
+      const picRates = picture.rates();
+      return picRates.length > 0 ? picRates : [...DEFAULT_RATES];
+    },
+    setDrums(on: boolean) {
+      if (destroyed) return;
+      drumsOn = on;
+      engine?.setGains(gainsFor(on));
+    },
+    playWithoutPicture() {
+      if (destroyed || state.lost || !engine) return;
+      void engine.context.resume().catch(() => undefined);
+      clearWait();
+      setState({ waiting: null, long: false, blocked: false });
+      if (engine.playing) return;
+      started = true;
+      ensureEnginePos();
+      startEngine();
+    },
+    state: () => ({ ...state }),
+    onState: (cb) => subscribe(stateListeners, cb),
+    onPlaying: (cb) => subscribe(playingListeners, cb),
+    onEnded: (cb) => subscribe(endedListeners, cb),
+    setLoop(range: { a: number; b: number } | null) {
+      if (destroyed) return;
+      if (range === null) {
+        if (loop === null && soundLoop === null) return;
+        loop = null;
+        soundLoop = null;
+        stretchStart = toSound(currentTime());
+        engine?.setLoop(null);
+        return;
+      }
+      if (loop && loop.a === range.a && loop.b === range.b) return;
+      const a = Math.max(0, Math.min(song.duration, range.a - shift));
+      const b = Math.max(0, Math.min(song.duration, range.b - shift));
+      if (b <= a) {
+        loop = null;
+        soundLoop = null;
+        stretchStart = toSound(currentTime());
+        engine?.setLoop(null);
+        return;
+      }
+      loop = { a: range.a, b: range.b };
+      soundLoop = { a, b };
+      stretchStart = toSound(currentTime());
+      engine?.setLoop(soundLoop);
+    },
+    onLoopPass: (cb) => subscribe(loopPassListeners, cb),
+    destroy() {
+      if (destroyed) return;
+      destroyed = true;
+      clearTimeout(readyTimer);
+      readyTimer = undefined;
+      clearWait();
+      clearRefuse();
+      clearSeekTimer();
+      clearPicStop();
+      stopFollow();
+      doc?.removeEventListener('visibilitychange', onVisibilityChange);
+      unsubPicError?.();
+      unsubPicPlaying();
+      unsubPicEnded?.();
+      if (engine) {
+        engine.removeEventListener('change', onEngineChange);
+        engine.removeEventListener('ended', onEngineEnded);
+        engine.removeEventListener('wrapped', onEngineWrapped);
+        engine.dispose();
+        engine = null;
+      }
+      picture.destroy();
+      playingListeners.clear();
+      endedListeners.clear();
+      stateListeners.clear();
+      loopPassListeners.clear();
+    },
+  };
+}
