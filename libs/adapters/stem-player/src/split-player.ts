@@ -20,6 +20,7 @@ const LONG_WAIT_MS = 3000;
 const SOUND_LONG_WAIT_MS = 10_000;
 const REFUSE_MS = 800;
 const PIC_JUMP_GRACE_MS = 1000;
+const PIC_ECHO_MS = 1000;
 const PIC_STOP_WAIT_MS = 500;
 const LOOP_PASS_SLACK_SEC = 1;
 const NEAR_START_SEC = 3;
@@ -74,6 +75,8 @@ export function createSplitPlayer(
   let pictureEnded = false;
   let lastFollowerJumpAt = -Infinity;
   let picStoppedAt = 0;
+  /** When we last stopped or moved the picture: YouTube reports late, and an ended video starts again on a jump. */
+  let lastPictureCallAt = -Infinity;
   let preservePosOnPause = false;
   let state: SplitState = { waiting: null, long: false, soundOnly: false, blocked: false, lost: null };
 
@@ -200,6 +203,7 @@ export function createSplitPlayer(
   const pausePicture = (): void => {
     if (state.soundOnly) return;
     clearPicStop();
+    lastPictureCallAt = now();
     callingPicture = true;
     try {
       picture.pause();
@@ -212,6 +216,7 @@ export function createSplitPlayer(
   const seekPicture = (sec: number): void => {
     if (state.soundOnly) return;
     pictureEnded = false;
+    lastPictureCallAt = now();
     picture.seek(sec);
   };
 
@@ -501,6 +506,11 @@ export function createSplitPlayer(
         return;
       }
       if (wanted || engine.playing || state.waiting === 'picture') return;
+      // Nobody pressed Play: this start is only the echo of our own call.
+      if (now() - lastPictureCallAt <= PIC_ECHO_MS) {
+        pausePicture();
+        return;
+      }
       if (!started) return;
       clearSeekTimer();
       pos = clampVideo(picture.time());

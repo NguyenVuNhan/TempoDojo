@@ -467,6 +467,7 @@ describe('createSplitPlayer staying together', () => {
 
     // Pause, move picture to 35, then picture starts without us asking: Play from 35
     h.player.pause();
+    await vi.advanceTimersByTimeAsync(1100);
     h.picture.setTime(35);
     h.picture.emitPlaying(true);
     await Promise.resolve();
@@ -532,5 +533,24 @@ describe('createSplitPlayer staying together', () => {
     h.player.seek(40);
     await vi.advanceTimersByTimeAsync(1500);
     expect(Math.abs((h.picture.time() - h.player.time()) / 1.5)).toBeLessThan(0.12);
+  });
+
+  it('keeps still when the picture starts late after our own pause, jump or the end', async () => {
+    for (const cause of ['pause', 'jump', 'end'] as const) {
+      const h = setup();
+      await startPlaying(h);
+      if (cause === 'end') h.engine.emitEnded();
+      else h.player.pause();
+      if (cause === 'jump') {
+        await vi.advanceTimersByTimeAsync(5000);
+        h.player.seek(30);
+      }
+      await vi.advanceTimersByTimeAsync(300);
+      h.picture.emitPlaying(true);
+      await vi.advanceTimersByTimeAsync(3000);
+      expect(h.engine.playing, cause).toBe(false);
+      expect(h.picture.playing, cause).toBe(false);
+      h.player.destroy();
+    }
   });
 });
