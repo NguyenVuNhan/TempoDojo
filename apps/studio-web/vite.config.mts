@@ -46,10 +46,7 @@ export default defineConfig(() => ({
       },
     }),
   ],
-  // Uncomment this if you are using workers.
-  // worker: {
-  //  plugins: [],
-  // },
+  worker: { format: 'es' as const },
   build: {
     outDir: './dist',
     emptyOutDir: true,
