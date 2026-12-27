@@ -13,6 +13,7 @@ export interface SongBarProps {
   onOptions: () => void;
   drums?: boolean;
   onDrums?: (on: boolean) => void;
+  onExitFill?: () => void;
   /** Sound banner and other notices, above the controls. */
   notice?: ReactNode;
 }
@@ -30,6 +31,7 @@ export function SongBar({
   onOptions,
   drums,
   onDrums,
+  onExitFill,
   notice,
 }: SongBarProps) {
   return (
@@ -57,6 +59,11 @@ export function SongBar({
             <input type="checkbox" checked={Boolean(drums)} onChange={(e) => onDrums(e.target.checked)} />
             <span>Drums</span>
           </label>
+        )}
+        {onExitFill && (
+          <button type="button" className="song-dock-button song-dock-exit" aria-label="Exit fill screen" onClick={onExitFill}>
+            Exit
+          </button>
         )}
       </div>
     </section>
