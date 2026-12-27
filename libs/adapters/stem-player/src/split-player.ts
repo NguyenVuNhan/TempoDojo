@@ -45,6 +45,8 @@ export function createSplitPlayer(
   let engine: SoundEngine | null = null;
   let pictureReady = false;
   let started = false;
+  /** False once stopped: an engine whose start is still pending must then stay silent. */
+  let wanted = false;
   let reportedPlaying = false;
   let destroyed = false;
   let settledReady = false;
@@ -134,10 +136,12 @@ export function createSplitPlayer(
   const startEngine = (): void => {
     if (!engine || destroyed || state.lost) return;
     clearRefuse();
+    wanted = true;
     void engine.play();
     refuseTimer = setTimeout(() => {
       refuseTimer = undefined;
       if (destroyed || state.lost || !engine || engine.playing) return;
+      wanted = false;
       if (!state.soundOnly) picture.pause();
       setState({ blocked: true });
       emit(playingListeners, false);
@@ -147,6 +151,10 @@ export function createSplitPlayer(
   const onEngineChange = (): void => {
     if (destroyed || !engine) return;
     if (engine.playing) {
+      if (!wanted) {
+        engine.pause();
+        return;
+      }
       clearRefuse();
       if (!reportedPlaying) {
         reportedPlaying = true;
@@ -157,7 +165,7 @@ export function createSplitPlayer(
         }
       }
     } else if (reportedPlaying) {
-      reportedPlaying = false;
+      reportedPlaying = wanted = false;
       pos = toVideo(engine.position());
       if (!state.soundOnly) picture.pause();
       emit(playingListeners, false);
@@ -168,7 +176,7 @@ export function createSplitPlayer(
     if (destroyed) return;
     clearRefuse();
     pos = start;
-    reportedPlaying = false;
+    reportedPlaying = wanted = false;
     if (!state.soundOnly) {
       picture.pause();
       picture.seek(start);
@@ -233,7 +241,7 @@ export function createSplitPlayer(
     clearWait();
     clearRefuse();
     if (engine?.playing) pos = toVideo(engine.position());
-    reportedPlaying = false;
+    reportedPlaying = wanted = false;
     engine?.pause();
     if (!state.soundOnly) picture.pause();
     setState({ lost: why, waiting: null, long: false, blocked: false });
@@ -316,6 +324,7 @@ export function createSplitPlayer(
     },
     pause() {
       if (destroyed) return;
+      wanted = false;
       clearWait();
       clearRefuse();
       if (state.waiting !== null) setState({ waiting: null, long: false });

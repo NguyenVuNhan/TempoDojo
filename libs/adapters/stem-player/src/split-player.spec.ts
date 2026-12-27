@@ -479,4 +479,22 @@ describe('createSplitPlayer', () => {
     h.player.setLoop({ a: 1, b: 2 });
     unsub();
   });
+
+  it('stays silent when paused, blocked or lost while the browser is still starting the sound', async () => {
+    for (const stop of ['pause', 'blocked', 'lost'] as const) {
+      const h = setup({ failPicture: true });
+      await vi.advanceTimersByTimeAsync(0);
+      const gate = deferred();
+      h.engine.context.resume = () => gate.promise;
+      h.player.play();
+      if (stop === 'pause') h.player.pause();
+      if (stop === 'blocked') await vi.advanceTimersByTimeAsync(800);
+      if (stop === 'lost') h.triggerLost('gone');
+      gate.resolve();
+      await vi.advanceTimersByTimeAsync(10);
+      expect(h.engine.playing, stop).toBe(false);
+      expect(h.playing, stop).not.toContain(true);
+      h.player.destroy();
+    }
+  });
 });
