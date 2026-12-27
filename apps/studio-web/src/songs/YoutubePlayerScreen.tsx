@@ -115,6 +115,7 @@ export function YoutubePlayerScreen({
   const [stalled, setStalled] = useState(false);
   const [splitState, setSplitState] = useState<SplitState | null>(null);
   const [drums, setDrums] = useState(split?.drums ?? false);
+  const [fill, setFill] = useState(false);
   const [prevSplitDrums, setPrevSplitDrums] = useState(split?.drums);
   if (split?.drums !== prevSplitDrums) {
     setPrevSplitDrums(split?.drums);
@@ -163,6 +164,17 @@ export function YoutubePlayerScreen({
   const splitRef = useRef(split);
   splitRef.current = split;
   const hasSplit = Boolean(split);
+  const filling = hasSplit && fill;
+
+  useEffect(() => {
+    if (!filling || speedOpen || optionsOpen || sectionsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      setFill(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filling, speedOpen, optionsOpen, sectionsOpen]);
 
   // The trainer counts passes, so it only owns the speed while something is looping.
   const shownTrainer = current.trainer && youtubeTrainer(current.trainer);
@@ -614,7 +626,7 @@ export function YoutubePlayerScreen({
   const minuteMarks = Array.from({ length: Math.max(0, Math.ceil(clock.duration / 60) - 1) }, (_, i) => (i + 1) * 60);
 
   return (
-    <main className="hud-screen song-screen" data-playing={playing}>
+    <main className="hud-screen song-screen" data-playing={playing} data-fill={filling ? 'true' : undefined}>
       <StatusLine />
 
       <header className="song-head">
@@ -635,6 +647,13 @@ export function YoutubePlayerScreen({
             {loopOn && <span className="in-readout">{`Pass ${trainer.pass + 1}`}</span>}
           </p>
         </div>
+        {split && (
+          <button type="button" className="song-fill" aria-label="Fill screen" onClick={() => setFill(true)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+              <path d="M3 7V3H7M13 3H17V7M17 13V17H13M7 17H3V13" />
+            </svg>
+          </button>
+        )}
         {current.bpm !== null && (
           <p className="song-bpm">
             <span className="song-bpm-value">{Math.round(current.bpm * effectiveRate)}</span>
@@ -737,6 +756,7 @@ export function YoutubePlayerScreen({
         onOptions={() => setOptionsOpen(true)}
         drums={split ? drums : undefined}
         onDrums={split ? handleDrums : undefined}
+        onExitFill={filling ? () => setFill(false) : undefined}
         notice={
           <>
             {note}
