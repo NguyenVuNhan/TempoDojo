@@ -3,6 +3,7 @@ import { WebAudioMetronome } from '@tempodojo/audio-web';
 import type { Exercise } from '@tempodojo/core-ladder';
 import type { PresetRepository } from '@tempodojo/core-metronome';
 import type { Song } from '@tempodojo/core-songlab';
+import { createStemApi, type StemApi } from '@tempodojo/stem-player';
 import {
   createDexieRepositories,
   exportBackup,
@@ -28,6 +29,7 @@ import { UpdateBar } from '../platform/UpdateBar';
 import { useUpdate, type RegisterSW } from '../platform/useUpdate';
 import { usePracticeLog } from '../practice/usePracticeLog';
 import { BackupSection } from '../settings/BackupSection';
+import { CodeSection } from '../settings/CodeSection';
 import { StorageLine } from '../settings/StorageLine';
 import { GpPlayerScreen } from '../songs/GpPlayerScreen';
 import { PdfViewerScreen } from '../songs/PdfViewerScreen';
@@ -35,6 +37,9 @@ import { SongsScreen } from '../songs/SongsScreen';
 import type { PlayerFactories } from '../songs/types';
 import { useSongs } from '../songs/useSongs';
 import { YoutubePlayerScreen } from '../songs/YoutubePlayerScreen';
+import { StemSongScreen } from '../stem/StemSongScreen';
+import { useSplits } from '../stem/useSplits';
+import { useStem } from '../stem/useStem';
 import { TodayScreen } from '../today/TodayScreen';
 import { StatusSlot } from '../hud/StatusLine';
 import { ModeBar } from './ModeBar';
@@ -58,6 +63,7 @@ export interface AppDeps {
   files: FileRepository;
   /** Song players; when absent the real ones load on first use (alphaTab and pdf.js are large). */
   players?: PlayerFactories;
+  stemApi?: StemApi;
   backup?: BackupPort;
   usage?: () => Promise<{ usedBytes: number; quotaBytes: number } | null>;
   /** Service-worker registration; tests inject a fake. */
@@ -79,6 +85,7 @@ function getDefaultDeps(): AppDeps {
       prefs: r.prefs,
       songs: r.songs,
       files: r.files,
+      stemApi: createStemApi(),
       usage: storageUsage,
       backup: {
         exportBackup: () => exportBackup(r),
@@ -131,6 +138,8 @@ export function App({ deps }: { deps?: AppDeps }) {
   );
   const library = useSongs(songRepos, probe);
   const [openSong, setOpenSong] = useState<Song | null>(null);
+  const stem = useStem(resolved.kv, resolved.stemApi ?? null);
+  const splits = useSplits(library, stem, tab === 'songs' && !openSong);
   useEffect(() => {
     if (tab === 'songs' && !players) void loadDefaultPlayers().then(setPlayers);
   }, [tab, players]);
@@ -155,6 +164,7 @@ export function App({ deps }: { deps?: AppDeps }) {
           onImported={() => setGeneration((g) => g + 1)}
         />
       )}
+      {stem && <CodeSection stem={stem} />}
       {resolved.usage && <StorageLine usage={resolved.usage} />}
     </>
   );
@@ -171,7 +181,7 @@ export function App({ deps }: { deps?: AppDeps }) {
     if (!library.loaded || !players) {
       screen = null;
     } else if (!openSong) {
-      screen = <SongsScreen library={library} onOpen={setOpenSong} />;
+      screen = <SongsScreen library={library} onOpen={setOpenSong} splits={stem ? splits : undefined} />;
     } else {
       const common = {
         song: openSong,
@@ -183,7 +193,16 @@ export function App({ deps }: { deps?: AppDeps }) {
       if (openSong.kind === 'gp') {
         screen = <GpPlayerScreen key={openSong.id} {...common} exercises={ladder.catalogue} onOpenExercise={openExerciseFromSong} />;
       } else if (openSong.kind === 'youtube') {
-        screen = (
+        screen = stem ? (
+          <StemSongScreen
+            key={openSong.id}
+            {...common}
+            stem={stem}
+            engine={resolved.engine}
+            exercises={ladder.catalogue}
+            onOpenExercise={openExerciseFromSong}
+          />
+        ) : (
           <YoutubePlayerScreen
             key={openSong.id}
             {...common}
