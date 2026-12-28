@@ -16,7 +16,6 @@ export interface SongBarProps {
   click?: boolean;
   onClickTrack?: (on: boolean) => void;
   onSounds?: () => void;
-  onExitFill?: () => void;
   /** Sound banner and other notices, above the controls. */
   notice?: ReactNode;
 }
@@ -37,7 +36,6 @@ export function SongBar({
   click,
   onClickTrack,
   onSounds,
-  onExitFill,
   notice,
 }: SongBarProps) {
   if (onDrums) {
@@ -121,11 +119,6 @@ export function SongBar({
               </svg>
               <small className="song-dock-label">More</small>
             </button>
-            {onExitFill && (
-              <button type="button" className="song-dock-button song-dock-exit" aria-label="Exit fill screen" onClick={onExitFill}>
-                Exit
-              </button>
-            )}
           </div>
         </div>
       </section>
@@ -152,11 +145,6 @@ export function SongBar({
             <circle cx="8" cy="14" r="2.5" />
           </svg>
         </button>
-        {onExitFill && (
-          <button type="button" className="song-dock-button song-dock-exit" aria-label="Exit fill screen" onClick={onExitFill}>
-            Exit
-          </button>
-        )}
       </div>
     </section>
   );

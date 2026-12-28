@@ -126,7 +126,6 @@ describe('SongBar', () => {
     const onSpeed = vi.fn();
     const onSounds = vi.fn();
     const onOptions = vi.fn();
-    const onExitFill = vi.fn();
 
     const { rerender } = render(
       <SongBar
@@ -142,7 +141,6 @@ describe('SongBar', () => {
           onSpeed,
           onSounds,
           onOptions,
-          onExitFill,
         })}
       />,
     );
@@ -169,12 +167,6 @@ describe('SongBar', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
     expect(onOptions).toHaveBeenCalledTimes(1);
-
-    const exit = screen.getByRole('button', { name: 'Exit fill screen' });
-    expect(exit.textContent).toBe('Exit');
-    expect(exit.className).toBe('song-dock-button song-dock-exit');
-    fireEvent.click(exit);
-    expect(onExitFill).toHaveBeenCalledTimes(1);
 
     rerender(
       <SongBar
