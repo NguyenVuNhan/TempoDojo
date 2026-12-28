@@ -111,7 +111,7 @@ def test_from_the_code_to_playing(api, nas, clock):
     song = person.http.post("/app/v1/songs", json={"link": LINK}).json()
     assert song == {
         "id": song["id"], "video": "aqz-KE-bpKQ", "title": "Tune", "artist": "Band", "status": "waiting", "progress": 0,
-        "error": None, "worker": "away", "duration": 0, "frames": 0, "pieces": 0, "shift": 0,
+        "error": None, "worker": "away", "duration": 0, "frames": 0, "pieces": 0, "beats": [], "shift": 0,
     }
     url = f"/app/v1/songs/{song['id']}"
     early = person.http.get(f"{url}/drums/0000.m4a")

@@ -1,3 +1,4 @@
+import type { SongLevels } from '@tempodojo/core-songlab';
 import type { VideoPlayer } from '@tempodojo/youtube';
 
 export type StemStatus = 'waiting' | 'downloading' | 'splitting' | 'ready' | 'failed';
@@ -17,6 +18,8 @@ export interface StemSong {
   pieces: number;
   /** What is at `t` in the split is at `t + shift` in the video. From -20 to 20 s. */
   shift: number;
+  /** Seconds in the split, and 1 on the first beat of a bar. Missing from an older STEM. */
+  beats?: [t: number, down: 0 | 1][];
 }
 
 /**
@@ -71,6 +74,10 @@ export interface SplitPlayer extends VideoPlayer {
   /** After each complete time through the loop. */
   onLoopPass(cb: () => void): () => void;
   setDrums(on: boolean): void;
+  /** 0–100 for each part; a missing part is 100. Drums stay silent while drums are off. */
+  setLevels(levels: SongLevels): void;
+  /** 0–100; 0 is off. Does nothing for a song without beats. */
+  setClick(volume: number): void;
   playWithoutPicture(): void;
   state(): SplitState;
   onState(cb: (state: SplitState) => void): () => void;

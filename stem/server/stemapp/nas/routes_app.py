@@ -145,6 +145,7 @@ def create_app_api(
             "duration": song["duration"] if ready else 0,
             "frames": frames,
             "pieces": piece_count(frames),
+            "beats": library.app_beats(song["id"]) if ready else [],
             "shift": entry["shift"],
         }
 

@@ -11,6 +11,8 @@ export type SoundEngine = Pick<
   | 'setSpeed'
   | 'setGains'
   | 'setLoop'
+  | 'setBeats'
+  | 'setClick'
   | 'dispose'
   | 'addEventListener'
   | 'removeEventListener'
