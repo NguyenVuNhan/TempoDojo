@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Song, SongStem } from '@tempodojo/core-songlab';
 import { AWAY, patiently, StemError, type StemSong } from '@tempodojo/stem-player';
 import type { StemLibrary } from '../songs/types';
+import { foundIn } from './fill-song';
 import type { Stem } from './types';
 
 export type SplitView =
@@ -324,6 +325,8 @@ export function useSplits(
             markAnswered(now);
             checkedAtRef.current.set(latest.id, now);
             setSongView(latest.id, viewFromStemSong(answer));
+            await libraryRef.current.fill?.(latest.id, foundIn(answer));
+            if (!active || !mountedRef.current) return;
 
             if (answer.status === 'ready') {
               const stillThere = libraryRef.current.songs.find((s) => s.id === latest.id);
@@ -378,6 +381,7 @@ export function useSplits(
                     stem: nextStem,
                   });
                   await libraryRef.current.setStem(latest.id, nextStem);
+                  await libraryRef.current.fill?.(latest.id, foundIn(added));
                   if (!active || !mountedRef.current) return;
                 }
               } catch (addErr) {
@@ -485,6 +489,7 @@ export function useSplits(
         checkedAtRef.current.set(song.id, Date.now());
         setSongView(song.id, viewFromStemSong(result));
         await libraryRef.current.setStem(song.id, nextStem);
+        await libraryRef.current.fill?.(song.id, foundIn(result));
       } catch (err) {
         if (!mountedRef.current) return;
         if (err instanceof StemError && err.kind === 'signed-out') {

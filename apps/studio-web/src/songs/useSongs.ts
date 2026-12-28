@@ -169,10 +169,28 @@ export function useSongs(
     [repos, setSongsNow],
   );
 
+  const fill = useCallback<StemLibrary['fill']>(
+    async (songId, found) => {
+      const existing = songsRef.current.find((s) => s.id === songId);
+      if (!existing) return;
+      const title = existing.title === 'YouTube video' && found.title ? found.title : existing.title;
+      const bpm = existing.bpm ?? found.bpm ?? null;
+      if (title === existing.title && bpm === existing.bpm) return;
+      const updated = { ...existing, title, bpm };
+      setSongsNow((prev) => prev.map((s) => (s.id === songId ? updated : s)));
+      await repos.songs.put(updated);
+    },
+    [repos, setSongsNow],
+  );
+
   const update = useCallback(
     async (song: Song): Promise<void> => {
       const existing = songsRef.current.find((s) => s.id === song.id) ?? (await repos.songs.get(song.id));
       const merged = withoutStem(song);
+      if (existing) {
+        merged.bpm ??= existing.bpm;
+        if (merged.title === 'YouTube video') merged.title = existing.title;
+      }
       if (existing && 'stem' in existing && existing.stem !== undefined) {
         merged.stem = existing.stem;
       }
@@ -219,6 +237,7 @@ export function useSongs(
     songs,
     importFile,
     addYoutube,
+    fill,
     update,
     setStem,
     remove,
