@@ -72,6 +72,8 @@ interface Press {
 /** The song from end to end with a playhead and draggable [A — B] brackets. */
 export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
   const rail = useRef<HTMLDivElement>(null);
+  /** The rail as it lay when the finger came down: a notice that moves it must not move what is being dragged. */
+  const held = useRef<DOMRect | null>(null);
   const press = useRef<Press | null>(null);
   const [offset, setOffset] = useState(0);
   const [carrying, setCarrying] = useState(false);
@@ -102,7 +104,7 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
   const pointerAxis = (e: PointerEvent<HTMLDivElement>) => (turned ? e.clientY : e.clientX);
 
   const valueAt = (axis: number) => {
-    const box = rail.current?.getBoundingClientRect();
+    const box = held.current ?? rail.current?.getBoundingClientRect();
     if (!box) return 0;
     const size = turned ? box.height : box.width;
     const origin = turned ? box.top : box.left;
@@ -148,6 +150,7 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
         e.stopPropagation();
         if (!usable || e.button > 0 || press.current || draftRef.current) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
+        held.current = rail.current?.getBoundingClientRect() ?? null;
         const startAxis = pointerAxis(e);
         setDraft({ edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value, moved: false });
       },
@@ -224,6 +227,7 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
         onPointerDown={(e) => {
           if (!usable || !onSeek || e.button > 0 || press.current || draftRef.current) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
+          held.current = rail.current?.getBoundingClientRect() ?? null;
           const p: Press = { id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0 };
           press.current = p;
           const at = valueAt(p.startAxis);

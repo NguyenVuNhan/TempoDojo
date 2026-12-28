@@ -62,6 +62,20 @@ describe('turned LoopTrack', () => {
     expect(onMark).not.toHaveBeenCalled();
   });
 
+  it('keeps measuring from where the rail lay when something moves it during the drag', () => {
+    const { rail, onChange, onSeek } = setupTurned();
+    const bracket = screen.getByRole('slider', { name: 'Loop end B' });
+    fireEvent.pointerDown(bracket, { pointerId: 1, clientX: 180, clientY: 160 });
+    vi.mocked(rail.getBoundingClientRect).mockReturnValue(new DOMRect(160, 140, 48, 100));
+    fireEvent.pointerMove(bracket, { pointerId: 1, clientX: 180, clientY: 180 });
+    fireEvent.pointerUp(bracket, { pointerId: 1, clientX: 180, clientY: 180 });
+    expect(onChange).toHaveBeenCalledWith(20, 70);
+    // The next touch measures anew.
+    fireEvent.pointerDown(rail, { pointerId: 2, clientX: 180, clientY: 150 });
+    fireEvent.pointerUp(rail, { pointerId: 2, clientX: 180, clientY: 150 });
+    expect(onSeek).toHaveBeenCalledWith(10);
+  });
+
   it('moves a held loop along clientY', () => {
     vi.useFakeTimers();
     try {
