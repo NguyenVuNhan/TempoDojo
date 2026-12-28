@@ -750,3 +750,203 @@
   stroke: currentColor;
   stroke-width: 2;
 }
+
+/* Sections entry button in Song options and All settings. */
+.song-options-links--stack {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.sections-button {
+  width: 100%;
+  min-width: 48px;
+  min-height: 64px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border: 1.5px solid var(--amber-edge);
+  border-radius: var(--radius);
+  background: var(--amber-fill);
+  color: var(--amber);
+  text-align: left;
+  box-shadow: var(--glow-control);
+  cursor: pointer;
+}
+
+.sections-button:active {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: #000;
+}
+
+.sections-button-text {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 4px;
+}
+
+.sections-button-title {
+  font: 700 0.75rem/1.2 var(--font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: var(--glow-amber-soft);
+}
+
+.sections-button-sub {
+  color: var(--fg);
+  font: 500 0.875rem/1.35 var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.sections-button:active .sections-button-title,
+.sections-button:active .sections-button-sub {
+  color: #000;
+  text-shadow: none;
+}
+
+.sections-button-arrow {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Fixed tree slot for the docked Sections sheet; only layout styles change when it opens. */
+.yt-sections-slot {
+  display: none;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.song-screen[data-docked='true'] > .yt-sections-slot {
+  display: block;
+  grid-area: sheet;
+}
+
+@media (orientation: portrait) {
+  .shell:has(.song-screen[data-docked='true']) {
+    grid-template-rows: minmax(0, 1fr);
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
+  }
+
+  .shell:has(.song-screen[data-docked='true']) > :is(.mode-bar, .status-slot) {
+    display: none;
+  }
+
+  .hud-screen.song-screen[data-docked='true'] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas: 'head' 'stage' 'deck' 'sheet' 'dock';
+  }
+
+  .song-screen[data-docked='true'] .yt-stage {
+    container-type: inline-size;
+    align-content: start;
+    gap: 0;
+    padding: 4px var(--gutter) 6px;
+  }
+
+  .song-screen[data-docked='true'] .yt-video-box {
+    width: min(100%, 480px);
+    min-width: 200px;
+    min-height: 200px;
+    aspect-ratio: 16 / 9;
+  }
+
+  .song-screen[data-docked='true'] .yt-readout {
+    display: none;
+  }
+
+  .song-screen[data-docked='true'] .song-head .in-readout {
+    display: inline;
+  }
+
+  .song-screen[data-docked='true'] .song-head .yt-clear-loop.in-readout {
+    display: grid;
+  }
+
+  .song-screen[data-docked='true'] .deck {
+    margin-inline: var(--gutter);
+    padding: 4px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .song-screen[data-docked='true'] .song-dock {
+    padding: 6px var(--gutter) calc(8px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .song-screen[data-docked='true'] .song-dock-actions,
+  .song-screen[data-docked='true'] .song-dock-row:not(.song-dock-row--split) > :not(.dock-play) {
+    display: none;
+  }
+
+  .song-screen[data-docked='true'] .dock-play {
+    width: 100%;
+    min-height: 56px;
+  }
+}
+
+@media (orientation: portrait) and (max-height: 639px) {
+  .song-screen[data-docked='true'] .loop-track {
+    display: none;
+  }
+
+  .song-screen[data-docked='true'] :is(.section-strip-marks, .section-strip-own, .section-clean) {
+    display: none;
+  }
+
+  .song-screen[data-docked='true'] .deck {
+    padding: 4px 0;
+  }
+}
+
+@media (orientation: landscape) {
+  .hud-screen.song-screen[data-docked='true'] {
+    grid-template-columns: minmax(0, 1fr) auto min(300px, calc(100% - 200px));
+    grid-template-rows: auto minmax(200px, 1fr) auto;
+    grid-template-areas:
+      'head head sheet'
+      'stage stage sheet'
+      'deck dock dock';
+  }
+
+  .song-screen[data-docked='true'] .yt-video-box {
+    min-width: 200px;
+    min-height: 200px;
+  }
+
+  .song-screen[data-docked='true'] .deck {
+    margin-left: var(--gutter);
+    margin-right: 0;
+    padding: 4px 0 0;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .song-screen[data-docked='true'] .song-dock {
+    align-content: start;
+    border-top: 1px solid var(--line);
+    border-left: 0;
+  }
+
+  .song-screen[data-docked='true'] > .yt-sections-slot {
+    border-left: 1.5px solid var(--amber);
+  }
+
+  .song-screen[data-docked='true'] > .yt-sections-slot .sheet.sheet-docked {
+    border-top: 0;
+  }
+}
