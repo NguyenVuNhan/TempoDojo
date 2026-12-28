@@ -6,7 +6,7 @@ Test results this builds on: branch `test/section-finding`, `stem/docs/experimen
 ## What the owner gets
 
 A song from STEM shows its parts: Intro, Verse 1, Chorus 1 and so on, with marks where the drums change and where a fill leads into a new part.
-Tapping a part loops it. Whoever hears a mistake corrects it on the phone, and says when a song is right. STEM keeps the corrections. They
+All of that is behind `Sections` in Song options. Tapping a part there loops it. Whoever hears a mistake corrects it on the phone, and says when a song is right. STEM keeps the corrections. They
 show which of the two models works best, and can train one later.
 
 ## Decided by the owner
@@ -15,9 +15,14 @@ show which of the two models works best, and can train one later.
 - Drum marks: changes of pattern, and fills only just before a new part.
 - A model never changes sections that people made themselves.
 - Songs that are already in STEM get sections too, one by one, when the PC has nothing else to do.
+- Everything one does with the parts is behind the `Sections` button that exists today. No new button on the page or in the bar.
+- A corrected song is seen only by the person who corrected it. Nobody notices that others have the same song.
+- Everybody's corrections count in the comparison.
+- Fullscreen shows grey words: this part and the next.
+- Corrections stay when a song is deleted from STEM, without the sound. They still count, and the sound could be fetched again for training.
 - LinkSeg, SCALE, our own comparison B, and A+C are not built. Fine-tuning is not part of this.
 
-Four choices are still open. They are at the end, with the step that waits for each.
+The trial in part 1 still needs the owner's yes.
 
 ## 1. Running the models on the PC
 
@@ -149,7 +154,8 @@ erased from `section_changes`.
 | STEM hasn't looked at the song yet | "STEM hasn't looked for the sections yet. It does that when the PC is free." |
 | New version of the model | People without corrections see the new sections. A corrected list stays as it is |
 | One person, two phones | The latest change wins for the list. The corrections from both are kept |
-| Several people, one song | Everybody has their own list. Nobody can tell that somebody else has the song (open choice 1) |
+| Several people, one song | Everybody has their own list and sees only that. Nobody can tell that somebody else has the song |
+| Song deleted from STEM | Its sound goes. Its model answers, lists and corrections stay, and so do its title, length and beats |
 
 **The person's own sections** stay in the app, in `Song.sections`, where neither STEM nor the new code writes. They are not sent.
 
@@ -160,10 +166,29 @@ typed themselves are stored beside the kind, never instead of it.
 
 See the picture. The existing Sections sheet, its rows, its Edit button and the loop stay.
 
+### The way in: the Sections button
+
+It is the button of today: **More > Song options > Sections** on the normal page, **All settings > Sections** in fullscreen. There is no other way in.
+In Song options it gets a row of its own, 64 px high, above `Clear loop`. Under its name it says what is behind it. All settings uses the same button with the same words:
+
+| Situation | Words |
+|---|---|
+| Found, nothing changed | `STEM found 13 parts · not checked yet` |
+| Corrected, or changed after checking | `13 parts · corrected, not checked yet` |
+| Checked | `13 parts · checked by you` |
+| Not looked yet | `STEM hasn't looked yet` |
+| Nothing found | `STEM couldn't find parts` |
+| Song without STEM, or an older STEM | `2 of your own`, or `Save a loop as a section` if there are none |
+
+In the two rows without found parts, ` · 2 of your own` follows if there are any. One part is `1 part`.
+
+Pressing it closes Song options or All settings and opens the docked list. `Done` or Escape leads back to the page, or to fullscreen, not to Song options. The keyboard's
+focus then goes to `More`, or to `All settings` in fullscreen.
+
 ### The normal page
 
-Above the timeline comes a row with a letter for each part, and below that the drum marks. It is a picture, not a button: at 390 px a part is
-often only 25 px wide. Under the timeline, one 48 px button says `Chorus 2 · next Verse 3` and opens the list.
+Above the timeline comes a row with a letter for each part, and below that the drum marks. It only shows where one is and takes no touch: at 390 px a part is
+often only 25 px wide. The bar stays as it is: a wide Play, and below it Loop, Drums, Click, Speed, Sounds and More.
 
 | | Looks like | In the list |
 |---|---|---|
@@ -175,6 +200,11 @@ often only 25 px wide. Under the timeline, one 48 px button says `Chorus 2 · ne
 | Own section | green line with its name, below the timeline | under the heading `Your sections` |
 
 Shape and words carry the meaning, not colour.
+
+### The list
+
+At the top `Undo` and `Done`, then the found parts, then **This song is right**, then `Your sections`. Tapping a part loops it and **the list stays open**, because it covers
+nothing and the next part is then one tap away. Today the sheet closes after a tap.
 
 ### Correcting
 
@@ -195,7 +225,7 @@ one's own, loop it and press `Save loop`. The name is filled in already. That on
 Today every sheet slides over the page and covers part of the player. For correcting, that is against YouTube's rules and useless as well, since one has to watch and
 listen. So on video pages the Sections sheet becomes **docked**: a part of the page, without the dark layer.
 
-- **Upright:** the video moves up, the timeline stays, the list scrolls below, Play stays at the bottom.
+- **Upright:** the video moves up, the timeline stays, the list scrolls below, Play stays at the bottom. The app's own top bar and the row below Play make room until the list closes.
 - **Sideways and in fullscreen:** the list is 300 px wide beside the video, which gets smaller. The player is never smaller than 200 × 200 px.
 
 The other sheets (Speed, Sounds, Song options) still cover the player, as today. This plan doesn't change them; the docked way is made so that they can follow.
@@ -203,11 +233,11 @@ The other sheets (Speed, Sounds, Song options) still cover the player, as today.
 ### Fullscreen
 
 Only grey words in the left strip: this part, the next one, and `fill` when one comes first. They dim with the icons, but only to `#767c84`, so that they stay readable.
-No row of letters and no colours. Correcting is behind `All settings` > `Sections`. (Open choice 3.)
+No row of letters and no colours. The list is behind `All settings` > `Sections`.
 
 ## 4. Comparing A and C
 
-Only checked songs count. The checked list is the truth, whichever model the person started from. Every version of every model is measured against it, after the same
+Only checked songs count, whoever checked them. A checked list is the truth, whichever model the person started from. Every version of every model is measured against it, after the same
 rules for shown sections:
 
 - **Starts found:** a start within one bar of a right one, each used once. The first part doesn't count. Without beats: within 2 seconds.
@@ -215,12 +245,21 @@ rules for shown sections:
 - **Right name:** the share of the song's time with the right kind. Solo, Instrumental and Break count as the same, because C only knows one of them
 - **Fixes per song:** missed + too many + found starts with a wrong name. This is the number that matters: how much work the model leaves
 
+**Several people, one song:** the models are measured against each person's checked list, and the song gets the average. So every song weighs the same, whether one person checked
+it or five. If two people hear a chorus begin in different places, no model can please both, and that costs both models about the same. A person counts once per song, with
+their latest checked list. A song that was deleted and fetched again is still one song, known by its YouTube video.
+
+**"20 checked songs"** therefore means 20 different songs that at least one person checked, not 20 times somebody pressed the button.
+
 The owner sees it in STEM's own web app, under **People > Sections**: how many songs are checked, started, untouched and still waiting; one line per model and version; and one
 sentence:
 
 - under 20 checked songs: `4 of 20 songs checked. Too early to tell.`
-- after that, a model is called better only if it needs at least one fix fewer per song on average **and** is better in two thirds of the songs where they differ. Otherwise:
+- from 20 on, a model is called better only if it needs at least one fix fewer per song on average **and** is better in two thirds of the songs where they differ. Otherwise:
   `Too close to call.`
+
+A song is `checked` there if anybody checked it, otherwise `started` if anybody corrected it. The page shows **numbers only**: no names, no song titles, no corrections, and not how
+many people checked a song. STEM stores who made a correction only to give people their own list and to count them once.
 
 **A caveat the page also states:** people correct what C shows them. A start that is nearly right often stays, so C has a small advantage.
 
@@ -240,20 +279,3 @@ model files in the code, and on the owner's Sections page.
 ## Not in this plan
 
 Fine-tuning, correcting drum marks, sections in STEM's own player, sections for songs without STEM, sharing own sections.
-
-## Open choices for the owner
-
-The recommendation is what the plan describes. The step named waits for the answer.
-
-1. **Who sees a corrected song?** (step 7)
-   a) Only the person who corrected it. **Recommended:** nobody notices that others have the same song.
-   b) Everyone sees the owner's checked songs, unless they made their own changes.
-2. **Whose corrections count in the comparison?** (step 14)
-   a) Only the owner's. **Recommended:** one pair of ears, one idea of where a chorus begins. Those of others are kept.
-   b) Everybody's.
-3. **What does fullscreen show?** (step 13)
-   a) Grey words: this part and the next. **Recommended.**
-   b) Nothing, as now.
-4. **What happens to the corrections when a song is deleted from STEM?** (step 4)
-   a) They stay, without the sound. **Recommended:** they still count, and the sound could be fetched again for training.
-   b) They are deleted with it.

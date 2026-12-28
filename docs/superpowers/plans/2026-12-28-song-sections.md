@@ -1,12 +1,13 @@
 # STEM finds the sections of a song
 
-**Waits for the owner's yes and four answers** (end of the design). Design: `../specs/2026-12-28-song-sections-design.md`. Picture: `../specs/assets/2026-12-28-song-sections.png`.
+**The trial, step 1, waits for the owner's yes.** All choices are made. Design: `../specs/2026-12-28-song-sections-design.md`. Picture: `../specs/assets/2026-12-28-song-sections.png`.
 
 | The owner asked | What we build | Step |
 |---|---|---|
 | C finds the sections, without disturbing splitting | A trial first, then a task for when no song waits | 1, 3–5 |
 | A runs too, only to compare | Second task, after C has done every song | 3–5, 14 |
 | Drum changes, and fills before a new part | Drum marks | 6, 9, 12 |
+| Everything behind the existing `Sections` button | The button says what is behind it, in Song options and All settings | 12 |
 | Correcting while listening | The Sections sheet, docked under or beside the video | 10–12 |
 | Corrections kept as data | Tables in STEM, sent by the app | 2, 4, 7, 8, 10 |
 | Songs already in STEM | Same task list, one by one | 4, 5 |
@@ -17,7 +18,11 @@
 - **`Song.sections` belongs to the person.** Nothing in this plan writes to it except the sheet's own buttons of today.
 - **Sections never touch splitting.** No sections code sets a song's `status`, `progress` or `error`, or runs while a song waits.
 - **Untouched doesn't mean correct.** Only `checked` songs are compared.
+- **One way in:** the `Sections` button of today, in Song options and in All settings. No new button on the page, in the bar or in the fullscreen strips.
 - **Nothing lies on YouTube's player.** The Sections sheet is docked on video pages.
+- A corrected song is seen only by the person who corrected it.
+- Everybody's checked songs are compared, and each song weighs the same. The owner sees numbers only, never who corrected what.
+- Deleting a song keeps its lists and corrections, without the sound.
 - `PROTOCOL` stays 4. Sections have `SECTIONS_PROTOCOL = 1`.
 - All times in STEM and in stored data are times in the split. Only what draws or seeks on the page adds `shift`.
 - Model files are never put into the image or the repository: MuQ's weights are CC BY-NC 4.0.
@@ -39,23 +44,27 @@
 
 | Step | Branch | Who | Waits for |
 |---|---|---|---|
-| 1 Trial of C and A on the PC | `test/section-trial` | Codex Astra | – |
-| 2 Room for new tables, **released first** | `chore/schema-3-room` | Codex Astra | – |
-| 3 Environments and model files | `feat/section-environments` | Codex Astra | 1 passed |
-| 4 NAS: tables and task list | `feat/section-tasks` | Gemini Neon | 2, choice 4 |
-| 5 Worker: tasks when idle | `feat/section-worker` | Gemini Neon | 3, 4 |
-| 6 Drum marks | `feat/drum-marks` | Gemini Helium | – |
-| 7 NAS: shown sections, answer, corrections | `feat/section-answer` | Gemini Neon | 4, choice 1 |
-| 8 Gateway's new line | `feat/section-gateway` | Gemini Helium | – |
-| 9 Types, rules and call in the app | `feat/section-core` | Gemini Neon | – |
-| 10 Storing and sending corrections | `feat/section-storage` | Gemini Neon | 9 |
-| 11 Docked sheet and correcting | `feat/section-editing` | Gemini Neon | 9 |
-| 12 On the video page | `feat/section-page` | Gemini Neon | 10, 11 |
-| 13 Fullscreen words | `feat/section-fullscreen` | Gemini Helium | 12, choice 3 |
-| 14 Comparison for the owner | `feat/section-scores` | Gemini Neon | 7, choice 2 |
-| 15 Licences | `docs/section-licences` | Gemini Helium | 3 |
-| 16 Old tests, whole check | `test/section-old-tests` | Codex Astra | 5–15 |
-| 17 Release | – | coordinator, owner | 16 |
+| 1 Trial of C and A on the PC | `test/section-trial` | Codex Astra, medium | the owner's yes |
+| 2 Room for new tables, **released first** | `chore/schema-3-room` | Codex Astra, medium | – |
+| 3 Environments and model files | `feat/section-environments` | Codex Astra, medium | 1 passed |
+| 4 NAS: tables and task list | `feat/section-tasks` | Gemini Neon, high | 2 |
+| 5 Worker: tasks when idle | `feat/section-worker` | Gemini Neon, high | 3, 4 |
+| 6 Drum marks | `feat/drum-marks` | Gemini Helium, high | – |
+| 7 NAS: shown sections, answer, corrections | `feat/section-answer` | Gemini Neon, high | 4 |
+| 8 Gateway's new line | `feat/section-gateway` | Gemini Helium, high | – |
+| 9 Types, rules and call in the app | `feat/section-core` | Gemini Neon, high | – |
+| 10 Storing and sending corrections | `feat/section-storage` | Gemini Neon, high | 9 |
+| 11 Docked sheet and correcting | `feat/section-editing` | Gemini Neon, high | 9 |
+| 12 Sections button and video page | `feat/section-page` | Gemini Neon, high | 10, 11 |
+| 13 Fullscreen words | `feat/section-fullscreen` | Gemini Helium, high | 12 |
+| 14 Comparison for the owner | `feat/section-scores` | Gemini Neon, high | 7 |
+| 15 Licences | `docs/section-licences` | Codex Luna, low | 3 |
+| 16 Old tests, whole check, pictures | `test/section-old-tests` | Codex Astra, medium | 5–15 |
+| Final review of everything | – | Claude Opus, medium | 16 |
+| 17 Release | – | coordinator, owner | review |
+
+These are the first choices in `~/.agents/DELEGATION.md` of 28 December. If one is out of quota or failed twice, take the next column there. The coordinator reads every diff and runs the
+tests named under "Done when" for Gemini's steps: Gemini writes new tests but doesn't run whole suites. At most two Codex workers at once.
 
 Steps 6, 8 and 9 don't depend on the trial. Still, start them only after it has passed: without C there is nothing to show.
 
@@ -206,7 +215,7 @@ Files: `stem/server/stemapp/nas/db.py`, new `stem/server/stemapp/nas/sections.py
 - `device` in the answer is `cuda`, or `cpu` after two `memory` failures; a third failure is final. `memory` and `slow` wait an hour, `broken` 10 minutes.
 - `alive` answers `stop: true` when a song waits. It and `claim` tell the queue that the worker was heard (`Queue.heard()`), or STEM shows "away" after a minute.
 - `done` writes the run and, once per song, `section_songs`, in one step. `shown` stays empty until step 7. `raw` may be at most 1 MB and is checked: finite rising times within the song, labels under 40 characters.
-- Deleting a song ends its task. Choice 4a: its rows stay. 4b: they go.
+- Deleting a song ends its task and removes its rows in `section_tries`. All other rows stay: `section_songs`, runs, lists and corrections.
 
 Tests: order, newest first, a song arriving meanwhile, versions, every kind of failure, a lost task, a deleted song, an old worker that never asks, no change to `song.json` by any of it, `worker_state` during a long task.
 
@@ -254,8 +263,7 @@ Files: new `stem/server/stemapp/nas/section_rules.py`, `sections.py`, `routes_ap
 - The answer about a song gets `sections`, from the newest `songformer` run and the newest `drums` run. `state` is `waiting` while a try is still to come, `none` after the last one. Songs that aren't ready: `waiting`, empty.
 - `PUT` checks everything in the interface (422 with a plain sentence), stores new changes, and stores the list if `changedAt` is later than the stored one. A time more than a day ahead becomes now. `checked` becomes the time it was
   saved. It answers with the list that counts.
-- Choice 1a: only the person's own `mine`. 1b: `list` and `run` come from the owner's checked list if there is one.
-- Nothing in the answer says who else has the song.
+- `mine` is only ever the list of the person asking. `list` and `run` always come from the model, never from somebody's corrections. Nothing in the answer says that others have the song.
 
 The fixture: raw segments of C and A, bar starts, length and `shown` for the four songs, taken from `E:/section-test/result2/sections.json`. Starts must be equal except for the first part and silence.
 
@@ -344,6 +352,7 @@ Files: `libs/ui/kit/src/Sheet.tsx`, `sheet.css`, new `Sheet.docked.spec.tsx`; `a
   buttons, with a text field `Own name`.
 - Right: `Heard the whole song, and every start and name is right?` and the button. After pressing: `Checked. Thank you.` After a later change: `You changed something since. Press again when it's right.`
 - One line at the end: `STEM keeps your corrections to find out which of its models works best.`
+- In the docked sheet, tapping a part, found or own, loops it and leaves the sheet open. Undocked, it closes as today.
 - States: `STEM hasn't looked for the sections yet. It does that when the PC is free.` and `STEM couldn't find sections in this song.`
 - When a found part is looping, `Save loop` suggests its name.
 
@@ -351,25 +360,30 @@ Tests: every button, undo, keyboard, the first and the last part, one part only,
 
 **Done when:** new tests, all of `ui-kit` and `LoopTools.spec.tsx` pass.
 
-## 12. On the video page
+## 12. Sections button and video page
 
-Files: new `apps/studio-web/src/songs/SectionStrip.tsx`, new `section-strip.css`, `YoutubePlayerScreen.tsx`, `StemSongScreen.tsx`, `song-player.css`, `fill-screen.css`, new `SectionStrip.spec.tsx`, new `YoutubePlayerScreen.sections.spec.tsx`.
+Files: new `apps/studio-web/src/songs/SectionsButton.tsx`, new `SectionsButton.spec.tsx`, new `SectionStrip.tsx`, new `section-strip.css`, `YoutubePlayerScreen.tsx`, `StemSongScreen.tsx`, `song-player.css`, `fill-screen.css`, new `SectionStrip.spec.tsx`, new `YoutubePlayerScreen.sections.spec.tsx`.
 
 - `YoutubePlayerScreen` gets `finding?: FoundTools`. `SectionStrip` stands above `LoopTrack` with the same 38 px on both sides, so that it lines up. It shows letters, changes, fills and, below, own sections, as in the picture. It is `aria-hidden` and takes no touch.
   Parts under 12 px have no letter.
-- The button: `Chorus 2 · next Verse 3` and `Sections`, 48 px high, `aria-haspopup="dialog"`. In the last part only `Outro`. On screens under 480 px high it is left out; `More` still leads there.
-- Looping a found part does what `handleLoopSection` does. `shift` is added here, and a start before 0:00 in the video becomes 0:00.
-- With Sections open, the page gets `data-docked`. Upright: head, video at the top, timeline, sheet, a 56 px Play. Under 640 px high the timeline goes, the letters stay. Sideways and in fullscreen: a column of 300 px on the right of the video, in fullscreen
+- `SectionsButton` takes `{ found: FoundSections | null; own: number; onOpen(): void }` and replaces the `Sections` button in Song options and in All settings of `YoutubePlayerScreen`. At least 64 px high, full
+  width, `Sections` with the words from the design's table below it, an arrow on the right. Its name stays exactly `Sections` (`aria-label`), the words are its `aria-describedby`, and it has `aria-haspopup="dialog"`.
+  The count is that of `shownList`; `corrected` means that `mine` is there and not `checked`. Long words wrap, never cut.
+- In Song options it stands where `Sections` stands today, in a row of its own, with `Clear loop` below it. Guitar Pro songs keep their button.
+- Pressing it closes Song options or All settings and opens the sheet. Closing the sheet leads to the page or to fullscreen, with the focus on `Song options` (More) or `All settings`. Opening another sheet closes
+  Sections first. Nothing else on the page opens it.
+- Looping a found part does what `handleLoopSection` does, but the docked sheet stays open. `shift` is added here, and a start before 0:00 in the video becomes 0:00.
+- With Sections open, the page gets `data-docked`. Upright: the app's top bar and the row below Play are hidden; head, video at the top, timeline, sheet, a 56 px Play. Under 640 px high the timeline goes, the letters stay. Sideways and in fullscreen: a column of 300 px on the right of the video, in fullscreen
   outside the right strip. The video is never under 200 × 200 px, never covered and never reloaded.
 - The sheet is docked for every video, with or without STEM. In fullscreen the icons don't dim while it is open.
 
-Tests: with and without `finding`, shift, letters while playing, docked in each layout, nothing but the player inside `.yt-video-box`, the player element the same before and after.
+Tests: every line of the button's table in both places, one part, opening and closing from both with the focus, no other button that opens Sections, looping two parts one after the other, with and without `finding`, shift, letters while playing, docked in each layout, nothing but the player inside `.yt-video-box`, the player element the same before and after.
 
 **Done when:** new tests and all of `src/songs` and `src/stem` pass, except ones to report.
 
 ## 13. Fullscreen words
 
-**Only with choice 3a.** Files: `FillBar.tsx`, `fill-screen.css`, `YoutubePlayerScreen.tsx`, new `FillBar.sections.spec.tsx`.
+Files: `FillBar.tsx`, `fill-screen.css`, `YoutubePlayerScreen.tsx`, new `FillBar.sections.spec.tsx`.
 
 - `FillBar` gets `now?: string; next?: string; fill?: boolean`. In the middle of the left strip: the name in bold 13 px, `then` and the next name in 12 px, and `fill` when one comes before it. `#8d939b`, dimmed `#767c84` with the icons. Long names wrap within the strip.
 - Not read out by itself while playing (`aria-live` off). A notice takes its place.
@@ -380,14 +394,18 @@ Tests: with and without `finding`, shift, letters while playing, docked in each 
 
 Files: new `stem/server/stemapp/nas/section_scores.py`, `routes_sections.py`, new `stem/server/tests/nas/test_section_scores.py`; `stem/web/src/accounts.ts`, `App.tsx`, `screens/People.tsx`, new `screens/Sections.tsx`, new `screens/Sections.test.tsx`.
 
-- `GET /api/sections`, owner only: `{songs: {checked, started, untouched, waiting}, models: [{model, version, songs, starts, found, missed, extra, named, fixes}], verdict}`. Measured as in the design, over checked lists; a song checked by several people counts once, the owner's
-  first, then the latest. Choice 2a: only the owner's lists.
-- Verdict from the newest version of each model, only over songs that both have done. The limits (20 songs, one fix, two thirds) are constants at the top.
+- `GET /api/sections`, owner only: `{songs: {checked, started, untouched, waiting}, models: [{model, version, songs, starts, found, missed, extra, named, fixes}], verdict}`. Measured as in the design, over everybody's checked lists, also of people
+  since removed.
+- One song is one YouTube video (`section_songs.video`), or one `song_id` without a video. Of one person's checked lists for it only the latest counts. Each list is measured against the runs of its own `song_id`. The
+  song's `starts`, `found`, `missed`, `extra`, `named` and `fixes` are the averages over its lists. A model's counts are the sums over songs, rounded only for showing; `named` and `fixes` are averages over songs.
+- `songs` counts songs, not lists: `checked` if anybody checked it, otherwise `started` if anybody corrected it. `untouched` and `waiting` count only songs that are still in STEM.
+- The answer holds these numbers and nothing else: no person, no title, no song id, no correction, and not how many people checked a song.
+- Verdict from the newest version of each model, only over songs that both have done. The limits (20 different songs, one fix, two thirds) are constants at the top.
 - The page `Sections`, opened from People beside `Split songs`: the four numbers; a card per model and version (`SongFormer`, `All-in-one`): `Starts found 52 of 57 · 3 too many · right name 88 % of the time · 2.1 fixes per song`; the verdict; then
   `People correct what SongFormer shows them, so it has a small advantage.` and `SongFormer uses MuQ, whose weights may not be used commercially. See LICENCES.md.`
 - A checked song without a run of a model counts for the other model only.
 
-Tests: a list by hand with known numbers, each start used once, no beats, deleted songs, no checked song, each verdict, not for other people.
+Tests: a list by hand with known numbers, one song checked by three people weighs as much as one checked by one, two people who disagree, a song deleted and fetched again, 20 lists of 5 songs are 5 songs, no name or title in the answer, each start used once, no beats, deleted songs, no checked song, each verdict, not for other people.
 
 **Done when:** new tests, `server/tests/nas` and `npm --prefix web test` pass.
 
@@ -404,9 +422,9 @@ The table from the design, with what step 3 found, the authors and links, and in
 Codex Astra updates the reported tests: changed on purpose → new expectation; app wrong → report. Then, one after the other, `npx nx run-many -t lint typecheck`, all tests, `npx nx build studio-web`, STEM's server, web and browser tests, and the image tests in
 `deploy/tests` that need Docker.
 
-Coordinator:
+Also Codex Astra; the coordinator looks at the pictures:
 
-- Pictures at 320, 390, and 844 × 390, normal, docked and fullscreen, with the stand-in STEM (`docs/deploy.md`). No overlap with the player.
+- Pictures at 320, 390, and 844 × 390: normal, Song options, docked, correcting, fullscreen and All settings, with the stand-in STEM (`docs/deploy.md`). No overlap with the player.
 - Try offline, an older STEM (its last image) with the new app, and the old app with the new STEM.
 - On the PC, with a trial NAS and the real worker image: two songs get their sections, a third is added meanwhile and starts splitting within 10 s.
 
@@ -418,6 +436,6 @@ Each part after the owner's yes, in this order:
 2. The pull request with everything else into `master`. Get the new version onto the NAS and check it, before the PC: `docker compose pull; docker compose up -d` in `stem-worker`.
 3. The gateway by hand, as in `stem/docs/cloudflare.md`. The app is published with the pull request, and until the gateway is new, corrections wait on the phone.
 4. The worker installs about 10 GB in the background, then works through the old songs, newest first. In the test, C took 1 to 4 minutes per song, plus 2 for starting.
-5. The owner opens a song, corrects it, presses **This song is right**, and finds it under People > Sections. The phone must use a code made under the owner's own name, or it counts as somebody else.
+5. The owner opens a song, corrects it, presses **This song is right**, and finds it under People > Sections. Any person's code will do, but only that person sees the corrected list.
 
 Going back: put the older version on both machines. The older NAS version must be the one from point 1 or later. Lists and corrections stay.
