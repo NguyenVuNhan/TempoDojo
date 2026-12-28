@@ -5,6 +5,21 @@ import { AddYoutubeSheet } from './AddYoutubeSheet';
 import { IMPORT_MESSAGES, SongImportError, type SongLibrary } from './types';
 import './songs.css';
 
+const YOUTUBE_PROBE: Song = {
+  id: '',
+  title: '',
+  kind: 'youtube',
+  fileId: null,
+  fileName: null,
+  youtubeId: 'aaaaaaaaaaa',
+  bpm: null,
+  sections: [],
+  lastPercent: 100,
+  trainer: null,
+  createdAt: 0,
+  lastOpenedAt: null,
+};
+
 const KIND_LABEL: Record<SongKind, string> = {
   gp: 'Guitar Pro',
   youtube: 'YouTube',
@@ -197,6 +212,7 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
       <AddYoutubeSheet
         open={ytOpen}
         onClose={() => setYtOpen(false)}
+        withStem={Boolean(ytOpen && splits && splits.view(YOUTUBE_PROBE).kind !== 'none')}
         onAdd={async (input) => {
           const song = await library.addYoutube(input);
           if (splits && splits.view(song).kind !== 'none') {
