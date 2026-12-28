@@ -16,6 +16,7 @@ from stemapp.worker.config import load_settings
 from stemapp.worker.fetch_models import have_models
 from stemapp.worker.loop import Worker
 from stemapp.worker.process import run_beats, run_split
+from stemapp.worker.sections import SectionWork
 from stemapp.worker.youtube import Downloader
 
 # These tell the launcher that the trouble isn't this version's fault. The same numbers are in deploy/windows/launcher.py.
@@ -107,8 +108,18 @@ def main() -> int:
                 return UNREACHABLE
             raise SystemExit("Downloading the models failed.")
     fetch = Downloader(home / "youtube", settings.cookies_file).fetch
+    sections = SectionWork(
+        settings.nas, key, home / "sections", drain=home / "drain.json" if args.managed else None
+    )
     worker = Worker(
-        settings.nas, key, settings.work_dir, run_split(models), run_beats(models), fetch, managed=args.managed
+        settings.nas,
+        key,
+        settings.work_dir,
+        run_split(models),
+        run_beats(models),
+        fetch,
+        managed=args.managed,
+        sections=sections,
     )
     for name in (signal.SIGINT, signal.SIGTERM):
         signal.signal(name, lambda *_: worker.stop.set())
