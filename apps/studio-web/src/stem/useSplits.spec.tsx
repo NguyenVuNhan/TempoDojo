@@ -33,6 +33,7 @@ function makeLibrary(initialSongs: Song[] = []) {
     fill: vi.fn().mockResolvedValue(undefined),
     update: vi.fn().mockResolvedValue(undefined),
     setStem,
+    setFound: vi.fn(async () => undefined),
     remove: vi.fn(async (id: string) => {
       songs = songs.filter((s) => s.id !== id);
     }),

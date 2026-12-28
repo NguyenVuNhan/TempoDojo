@@ -7,6 +7,7 @@ import { YoutubePlayerScreen, type YoutubePlayerScreenProps } from '../songs/You
 import type { StemLibrary } from '../songs/types';
 import { foundIn } from './fill-song';
 import type { Stem } from './types';
+import { mergeFound, useFoundSections } from './useFoundSections';
 import '../songs/song-player.css';
 
 const CHECK_LIMIT_MS = 30_000;
@@ -51,6 +52,7 @@ export type StemSongScreenProps = Omit<YoutubePlayerScreenProps, 'library' | 'sp
 export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
   const { song, library, stem, players, onBack, ...rest } = props;
   const latestSong = library.songs.find((s) => s.id === song.id) ?? song;
+  useFoundSections(latestSong, library, stem);
 
   const latestSongRef = useRef(latestSong);
   latestSongRef.current = latestSong;
@@ -105,6 +107,12 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
     const songId = latestSongRef.current.id;
     await libraryRef.current.fill?.(songId, foundIn(answer)).catch(() => undefined); // the song still plays without them
     if (!mountedRef.current || run !== runRef.current || abortRef.current?.signal.aborted) return;
+    if (answer.sections) {
+      await libraryRef.current
+        .setFound?.(songId, (now) => mergeFound(now, answer))
+        .catch(() => undefined);
+      if (!mountedRef.current || run !== runRef.current || abortRef.current?.signal.aborted) return;
+    }
     const current = songStemRef.current;
 
     if (answer.status === 'ready' && answer.frames > 0) {
