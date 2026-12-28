@@ -945,6 +945,15 @@
 }
 
 @media (orientation: portrait) and (max-width: 359px) {
+  .song-head:has(.yt-clear-loop) {
+    gap: 5px;
+  }
+
+  .song-screen .song-head:has(.yt-clear-loop) .song-sub {
+    font-size: 0.75rem;
+    letter-spacing: 0;
+  }
+
   .song-head:has(.yt-clear-loop) .song-sub .in-readout + .in-readout {
     display: none;
   }
