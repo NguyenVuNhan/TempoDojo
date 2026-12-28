@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Song sections on the phone</title>
+<style>
+  :root {
+    --lime: #c8ff00; --lime-edge: #7ea300; --lime-dark: #586e00; --lime-fill: #1b2400;
+    --amber: #ffb000; --amber-edge: #b37b00; --amber-fill: #2a1d00;
+    --fg: #f4f4f4; --soft: #b0b0b0; --line: #2a2416; --quiet: #8d939b;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; width: 1330px; padding: 24px; background: #2b2d33; color: #fff; font: 14px/1.4 'Segoe UI', sans-serif; }
+  h2 { margin: 0 0 10px; font-size: 17px; }
+  p { margin: 0; }
+  .cols { display: flex; gap: 30px; align-items: flex-start; }
+  .phone { width: 390px; height: 844px; border: 3px solid #555; border-radius: 22px; background: #000; overflow: hidden; display: flex; flex-direction: column; }
+  .head { display: flex; align-items: center; justify-content: space-between; padding: 12px 18px 10px; }
+  .head b { font-size: 14px; }
+  .bpm { color: var(--amber); font-weight: 800; font-size: 26px; }
+  .bpm small { font-size: 11px; }
+  .video { height: 216px; flex: none; display: grid; place-items: center; background: linear-gradient(135deg, #1f3a5c, #6b2f45); }
+  .readout { flex: 1; display: grid; place-items: center; color: var(--lime); font-size: 28px; font-weight: 800; }
+  .readout small { color: var(--soft); font-size: 13px; margin-right: 5px; }
+  .deck { padding: 4px 38px 8px; }
+  .strip { position: relative; height: 24px; }
+  .strip i { position: absolute; top: 0; height: 22px; border: 1.5px dashed #8b8b8b; border-radius: 4px; color: var(--fg); font: 700 12px/19px 'Segoe UI'; text-align: center; font-style: normal; }
+  .strip i.mine { border-style: solid; border-color: #e8e8e8; }
+  .strip i.now { background: #e8e8e8; color: #000; border-color: #e8e8e8; }
+  .drums { position: relative; height: 16px; }
+  .drums u { position: absolute; top: 2px; width: 9px; height: 9px; margin-left: -5px; background: var(--amber); transform: rotate(45deg); }
+  .drums s { position: absolute; top: 1px; height: 11px; width: 9px; margin-left: -9px; background: repeating-linear-gradient(90deg, var(--amber) 0 2px, transparent 2px 3.5px); }
+  .rail { position: relative; height: 46px; background: linear-gradient(var(--lime-dark), var(--lime-dark)) center / 100% 1.5px no-repeat; }
+  .rail .in { position: absolute; top: 0; bottom: 0; border: 2px solid var(--lime); border-width: 0 2px; background: rgba(200,255,0,.18); }
+  .rail .head2 { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; }
+  .own { position: relative; height: 18px; }
+  .own b { position: absolute; top: 0; height: 18px; border-top: 3px solid var(--lime); color: var(--lime); font: 600 11px/16px 'Segoe UI'; white-space: nowrap; }
+  .nowrow { margin: 4px 18px 10px; min-height: 48px; border: 1.5px solid var(--lime-edge); border-radius: 6px; background: var(--lime-fill); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font-weight: 700; }
+  .nowrow span { color: var(--soft); font-weight: 400; }
+  .play { margin: 0 18px 8px; height: 64px; border-radius: 6px; background: var(--lime); color: #000; display: grid; place-items: center; font-size: 26px; flex: none; }
+  .tiles { display: flex; gap: 7px; padding: 0 18px 16px; }
+  .tiles div { flex: 1; height: 58px; border: 1.5px solid var(--lime-edge); border-radius: 6px; background: var(--lime-fill); color: var(--lime); font-size: 11px; display: grid; place-items: center; }
+  .panel { flex: 1; min-height: 0; overflow: hidden; border-top: 1.5px solid var(--amber); padding: 0 16px; }
+  .ptitle { display: flex; justify-content: space-between; align-items: center; height: 54px; color: var(--amber); font-weight: 800; font-size: 16px; }
+  .btn { display: inline-grid; place-items: center; min-height: 48px; padding: 0 12px; border: 1.5px solid var(--amber-edge); border-radius: 6px; background: var(--amber-fill); color: var(--amber); font-weight: 700; font-size: 13px; }
+  .btn.on { background: var(--amber); color: #000; }
+  .row { display: flex; justify-content: space-between; align-items: center; border-top: 1px solid var(--line); min-height: 56px; }
+  .row small { color: var(--soft); display: block; }
+  .four { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 6px; }
+  .label { color: var(--soft); font-size: 12px; margin: 8px 0 4px; }
+  .notes { color: #dadde2; }
+  .notes li { margin-bottom: 7px; }
+  .notes ul { padding-left: 18px; margin: 8px 0 0; }
+  .wide { width: 844px; height: 390px; border: 3px solid #555; border-radius: 22px; background: #000; display: grid; grid-template-columns: 76px 1fr 76px; overflow: hidden; color: var(--quiet); }
+  .side { display: flex; flex-direction: column; justify-content: space-between; align-items: center; padding: 16px 0; text-align: center; font-size: 22px; }
+  .side .txt { font-size: 12px; line-height: 1.35; }
+  .side .txt b { display: block; font-size: 13px; }
+  .mid { background: linear-gradient(135deg, #6db0ea, #fff); color: #222; display: grid; place-items: center; }
+</style>
+<div class="cols">
+  <div>
+    <h2>1 · The normal page</h2>
+    <div class="phone">
+      <div class="head"><b>THE FATE OF OPHELIA</b><span class="bpm">124 <small>BPM</small></span></div>
+      <div class="video">video</div>
+      <div class="readout"><span><small>A</small>0:47 &nbsp; <small>B</small>1:07</span></div>
+      <div class="deck" data-track data-now="4"></div>
+      <div class="nowrow"><div>Chorus 2 <span>· next Verse 3</span></div><div>Sections ›</div></div>
+      <div class="play">▶</div>
+      <div class="tiles"><div>Loop</div><div>Drums</div><div>Click</div><div>100 %</div><div>Sounds</div><div>More</div></div>
+    </div>
+  </div>
+  <div>
+    <h2>2 · Correcting, under the video</h2>
+    <div class="phone">
+      <div class="head"><b>THE FATE OF OPHELIA</b><span class="bpm">124 <small>BPM</small></span></div>
+      <div class="video">video, keeps playing</div>
+      <div class="deck" style="padding-top:8px" data-track data-now="4" data-short></div>
+      <div class="panel">
+        <div class="ptitle">SECTIONS <span><span class="btn">Undo</span> <span class="btn">Done</span></span></div>
+        <div class="row" style="border-top:0"><div><b>Chorus 2</b><small>1:07–1:26 · found by STEM</small></div><span class="btn on">Close</span></div>
+        <p class="label">Start 1:07</p>
+        <div class="four"><span class="btn">− bar</span><span class="btn">− beat</span><span class="btn">+ beat</span><span class="btn">+ bar</span></div>
+        <div class="two"><span class="btn">Start it here (1:09)</span><span class="btn">Split here (1:09)</span></div>
+        <div class="two"><span class="btn">Merge with next</span><span class="btn">Delete</span></div>
+        <p class="label">Name: Intro · Verse · Pre-chorus · <b style="color:var(--amber)">Chorus</b> · Bridge · …</p>
+      </div>
+      <div class="play" style="height:56px;margin:8px 18px 14px">❚❚</div>
+    </div>
+  </div>
+  <div class="notes" style="width:430px">
+    <h2>What the marks mean</h2>
+    <div class="deck" style="padding:12px 0;background:#000;border-radius:8px;padding:12px" data-legend>
+      <div class="strip"><i style="left:0;width:56px">V</i><i class="mine" style="left:140px;width:56px">V</i><i class="now" style="left:280px;width:56px">V</i></div>
+      <div style="display:flex;font-size:12px;color:#ddd;margin-top:4px"><span style="width:140px">Found by STEM</span><span style="width:140px">Changed by you</span><span>Playing now</span></div>
+      <div class="drums" style="margin-top:16px"><u style="left:10px"></u><s style="left:150px"></s></div>
+      <div style="display:flex;font-size:12px;color:#ddd"><span style="width:140px">The drums change</span><span style="width:140px">A fill, new part next</span></div>
+      <div class="own" style="margin-top:14px"><b style="left:0;width:130px">My hard part</b></div>
+      <div style="font-size:12px;color:#ddd">Your own section. STEM never changes it.</div>
+    </div>
+    <ul>
+      <li>The row of letters is a picture. The button below it opens the list.</li>
+      <li>In the list, a tap on a section loops it, as it does today. <b>Edit</b> opens the buttons in picture 2.</li>
+      <li>After each step the song plays from just before the new start, so you hear whether it's right.</li>
+      <li>Below the list: <b>This song is right</b>, for when you have heard the whole song. Only those songs count when the two models are compared.</li>
+      <li>Then come your own sections, as today.</li>
+      <li>Nothing lies on the video. While correcting, it moves up and the list gets the room below.</li>
+    </ul>
+  </div>
+</div>
+<div class="cols" style="margin-top:26px">
+  <div>
+    <h2>3 · Fullscreen stays quiet</h2>
+    <div class="wide">
+      <div class="side"><span>⤢</span><span class="txt"><b>Chorus 1</b>then<br>Chorus 2<br><br>fill</span><span>☰</span></div>
+      <div class="mid">video</div>
+      <div class="side" style="justify-content:center;gap:52px"><span>⟲</span><span style="font-size:30px">❚❚</span><span>◍</span></div>
+    </div>
+  </div>
+  <div class="notes" style="width:400px;padding-top:34px">
+    <ul>
+      <li>Grey words in the left strip: this part, the next one, and “fill” if one comes first. They dim with the buttons.</li>
+      <li>No bar, no colours, no correcting buttons.</li>
+      <li>☰ then <b>Sections</b> opens the same list beside the video. The video gets smaller, and nothing covers it.</li>
+    </ul>
+  </div>
+</div>
+<script>
+  // SongFormer's own answer for this song, from the test.
+  const end = 226.2;
+  const parts = [[0,'I'],[11,'V'],[28.9,'V'],[47.8,'C'],[67.1,'C'],[86.4,'V'],[106.1,'P'],[122.2,'C'],[142.6,'C'],[160,'B'],[178.3,'C'],[198.7,'C'],[216.2,'O']];
+  const at = (t) => (t / end * 100).toFixed(2) + '%';
+  for (const el of document.querySelectorAll('[data-track]')) {
+    const now = Number(el.dataset.now);
+    const strip = parts.map(([t, l], i) => {
+      const to = i + 1 < parts.length ? parts[i + 1][0] : end;
+      const cls = i === now ? 'now' : i === 6 ? 'mine' : '';
+      return `<i class="${cls}" style="left:${at(t)};width:calc(${at(to - t)} - 2px)">${l}</i>`;
+    }).join('');
+    const drums = [11, 162, 180].map((t) => `<u style="left:${at(t)}"></u>`).join('') + [47.8, 67.1, 142.6, 198.7].map((t) => `<s style="left:${at(t)}"></s>`).join('');
+    const loop = `<div class="in" style="left:${at(47.8)};width:${at(19.3)}"></div><div class="head2" style="left:${at(69)}"></div>`;
+    const own = `<div class="own"><b style="left:${at(122.2)};width:${at(37)}">My hard part</b></div>`;
+    el.innerHTML = `<div class="strip">${strip}</div><div class="drums">${drums}</div><div class="rail"${'short' in el.dataset ? ' style="height:34px"' : ''}>${loop}</div>${'short' in el.dataset ? '' : own}`;
+  }
+</script>
+</html>
