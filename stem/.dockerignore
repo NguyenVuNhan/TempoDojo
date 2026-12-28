@@ -5,6 +5,10 @@
 !server/stemapp/*.py
 !server/stemapp/nas/*.py
 !server/stemapp/worker/*.py
+!sections/songformer/pyproject.toml
+!sections/songformer/uv.lock
+!sections/allinone/pyproject.toml
+!sections/allinone/uv.lock
 !web/package*.json
 !web/index.html
 !web/tsconfig.json
