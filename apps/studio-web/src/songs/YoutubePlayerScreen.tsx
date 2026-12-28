@@ -15,14 +15,17 @@ import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { SoundBanner } from '../platform/SoundBanner';
 import { useSoundState } from '../platform/useSoundState';
 import { useWakeLock } from '../platform/useWakeLock';
+import { FillBar } from './FillBar';
 import { SectionClean } from './SectionClean';
 import { SectionsSheet } from './SectionsSheet';
 import { SongBar } from './SongBar';
 import { SoundsSheet } from './SoundsSheet';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
+import { useFillScreen } from './useFillScreen';
 import { useLoopTrainer } from './useLoopTrainer';
 import './song-player.css';
+import './fill-screen.css';
 
 export interface YoutubePlayerScreenProps {
   song: Song;
@@ -119,11 +122,11 @@ export function YoutubePlayerScreen({
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
   const [soundsOpen, setSoundsOpen] = useState(false);
+  const [allSettingsOpen, setAllSettingsOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [splitState, setSplitState] = useState<SplitState | null>(null);
   const [drums, setDrums] = useState(split?.drums ?? false);
-  const [fill, setFill] = useState(false);
   const [prevSplitDrums, setPrevSplitDrums] = useState(split?.drums);
   if (split?.drums !== prevSplitDrums) {
     setPrevSplitDrums(split?.drums);
@@ -174,17 +177,13 @@ export function YoutubePlayerScreen({
   const splitRef = useRef(split);
   splitRef.current = split;
   const hasSplit = Boolean(split);
-  const filling = hasSplit && fill;
+  const anySheetOpen = speedOpen || optionsOpen || sectionsOpen || soundsOpen || allSettingsOpen;
+  const fill = useFillScreen({ enabled: hasSplit, sheetOpen: anySheetOpen });
+  const filling = fill.active;
 
   useEffect(() => {
-    if (!filling || speedOpen || optionsOpen || sectionsOpen || soundsOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
-      setFill(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [filling, speedOpen, optionsOpen, sectionsOpen, soundsOpen]);
+    if (!filling) setAllSettingsOpen(false);
+  }, [filling]);
 
   // The trainer counts passes, so it only owns the speed while something is looping.
   const shownTrainer = current.trainer && youtubeTrainer(current.trainer);
@@ -683,8 +682,29 @@ export function YoutubePlayerScreen({
     </svg>
   );
 
+  const splitNotice = renderSplitNotice();
+  const hasNotice = Boolean(note || splitNotice || sound.blocked || stalled);
+  const noticeContent = hasNotice ? (
+    <>
+      {note}
+      {splitNotice}
+      <SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />
+      {stalled && (
+        <p role="alert" className="deck-hint">
+          The video didn&apos;t start. Check your connection, then press Play again.
+        </p>
+      )}
+    </>
+  ) : null;
+
   return (
-    <main ref={screenRef} className="hud-screen song-screen" data-playing={playing} data-fill={filling ? 'true' : undefined}>
+    <main
+      ref={screenRef}
+      className="hud-screen song-screen"
+      data-playing={playing}
+      data-fill={filling ? 'true' : undefined}
+      data-turned={fill.turned ? 'true' : undefined}
+    >
       <StatusLine />
 
       <header className="song-head">
@@ -716,7 +736,7 @@ export function YoutubePlayerScreen({
           </p>
         )}
         {split && (
-          <button type="button" className="song-fill" aria-label="Fill screen" onClick={() => setFill(true)}>
+          <button type="button" className="song-fill" aria-label="Fill screen" onClick={fill.enter}>
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
               <path d="M3 7V3H7M13 3H17V7M17 13V17H13M7 17H3V13" />
             </svg>
@@ -822,35 +842,104 @@ export function YoutubePlayerScreen({
 
       </section>
 
-      <SongBar
-        playing={playing}
-        onToggle={togglePlay}
-        playDisabled={unavailable || !allowedRates}
-        loopOn={loopOn}
-        loopDisabled={!abReady}
-        onLoop={handleLoop}
-        percent={Math.round(effectiveRate * 100)}
-        onSpeed={() => setSpeedOpen(true)}
-        onOptions={() => setOptionsOpen(true)}
-        drums={split ? drums : undefined}
-        onDrums={split ? handleDrums : undefined}
-        click={hasBeats ? clickOn : undefined}
-        onClickTrack={hasBeats ? handleClickTrack : undefined}
-        onSounds={split ? () => setSoundsOpen(true) : undefined}
-        onExitFill={filling ? () => setFill(false) : undefined}
-        notice={
-          <>
-            {note}
-            {renderSplitNotice()}
-            <SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />
-            {stalled && (
-              <p role="alert" className="deck-hint">
-                The video didn&apos;t start. Check your connection, then press Play again.
-              </p>
-            )}
-          </>
-        }
-      />
+      {filling ? (
+        <FillBar
+          playing={playing}
+          onToggle={togglePlay}
+          playDisabled={unavailable || !allowedRates}
+          loopOn={loopOn}
+          loopDisabled={!abReady}
+          onLoop={handleLoop}
+          drums={drums}
+          onDrums={handleDrums}
+          onExit={fill.exit}
+          onSettings={() => setAllSettingsOpen(true)}
+          count={count}
+          notice={noticeContent}
+          sheetOpen={anySheetOpen}
+        />
+      ) : (
+        <SongBar
+          playing={playing}
+          onToggle={togglePlay}
+          playDisabled={unavailable || !allowedRates}
+          loopOn={loopOn}
+          loopDisabled={!abReady}
+          onLoop={handleLoop}
+          percent={Math.round(effectiveRate * 100)}
+          onSpeed={() => setSpeedOpen(true)}
+          onOptions={() => setOptionsOpen(true)}
+          drums={split ? drums : undefined}
+          onDrums={split ? handleDrums : undefined}
+          click={hasBeats ? clickOn : undefined}
+          onClickTrack={hasBeats ? handleClickTrack : undefined}
+          onSounds={split ? () => setSoundsOpen(true) : undefined}
+          notice={noticeContent}
+        />
+      )}
+
+      <Sheet open={filling && allSettingsOpen} title="All settings" onClose={() => setAllSettingsOpen(false)}>
+        <div className="fill-settings">
+          <button
+            type="button"
+            className="text-button fill-settings-item"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setAllSettingsOpen(false);
+              setSpeedOpen(true);
+            }}
+          >
+            <span>Speed and trainer</span>
+            <span className="fill-settings-state" aria-hidden="true">{`${Math.round(effectiveRate * 100)} %`}</span>
+          </button>
+          {hasBeats && (
+            <button
+              type="button"
+              className="text-button fill-settings-item"
+              aria-pressed={clickOn}
+              onClick={() => handleClickTrack(!clickOn)}
+            >
+              <span>Click</span>
+              <span className="fill-settings-state" aria-hidden="true">{clickOn ? 'On' : 'Off'}</span>
+            </button>
+          )}
+          {split && (
+            <button
+              type="button"
+              className="text-button fill-settings-item"
+              aria-haspopup="dialog"
+              onClick={() => {
+                setAllSettingsOpen(false);
+                setSoundsOpen(true);
+              }}
+            >
+              <span>Sounds</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className="text-button fill-settings-item"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setAllSettingsOpen(false);
+              setSectionsOpen(true);
+            }}
+          >
+            <span>Sections</span>
+          </button>
+          <button
+            type="button"
+            className="text-button fill-settings-item"
+            aria-haspopup="dialog"
+            onClick={() => {
+              setAllSettingsOpen(false);
+              setOptionsOpen(true);
+            }}
+          >
+            <span>Song options</span>
+          </button>
+        </div>
+      </Sheet>
 
       <Sheet open={speedOpen} title="Speed" onClose={() => setSpeedOpen(false)}>
         {allowedRates && (
