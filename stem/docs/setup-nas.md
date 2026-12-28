@@ -32,8 +32,31 @@ package can't be made private again.
    if it offers one.
 6. The log of the container `app` shows a **set-up code**. If there are several, use the last one.
 
-**New versions:** the project has no updater of its own. A Watchtower that runs with `--label-enable`, in any project, follows the label on
-`app`. Without one, do it by hand, see below.
+**New versions:** the project has no updater of its own. A second project with [Watchtower](https://watchtower.nickfedor.com) looks for one
+every hour and replaces only the container `app`, because of its label. Make a folder `docker/watchtower` and a project `watchtower` with it:
+
+```yaml
+name: watchtower
+services:
+  watchtower:
+    image: nickfedor/watchtower:1.26.0
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      TZ: Asia/Ho_Chi_Minh
+      WATCHTOWER_LABEL_ENABLE: "true"
+      WATCHTOWER_UPDATE_ON_START: "true"
+      WATCHTOWER_POLL_INTERVAL: "3600"
+      WATCHTOWER_CLEANUP: "true"
+```
+
+It needs Docker 24 or newer. `STEM_TAG` in `.env` has to be `latest`. Watchtower controls Docker, and with it the whole NAS, so its version is
+fixed and it has no port. To look for a new version at once, restart its project. Without Watchtower, do it by hand, see below.
 
 ## 3. Opening it at home
 
@@ -101,7 +124,8 @@ only runs then. Its log: `docker compose logs -f`. To stop it: `docker compose d
 
 ## Later
 
-- **Update by hand:** on the NAS, in Container Manager, get the new `latest` image and **Project > Build**. On the PC, in `deploy\pc`:
+- **Update by hand:** on the NAS, in Container Manager, get the new `latest` image and **Project > Build**. Build alone keeps the image that is
+  already there; a full commit id as `STEM_TAG` always fetches that version. On the PC, in `deploy\pc`:
   `docker compose pull; docker compose up -d`. If the two don't match, songs show "The PC needs updating" and nothing is lost.
 - **Go back:** on GitHub, open the release before and copy its full commit id. Put it in `.env` as `STEM_TAG`, then **Project > Build**.
   STEM stays on it until you put `latest` back. If it then says that the database is newer, tell whoever maintains this.
