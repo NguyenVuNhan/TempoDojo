@@ -21,7 +21,7 @@ from stemapp.nas.queue import BadFile, Gone, Missing, Queue, WrongVersion
 from stemapp.nas.routes_app import create_app_api
 from stemapp.nas.routes_deploy import deploy_routes
 from stemapp.nas.routes_people import people_routes
-from stemapp.nas.routes_sections import section_worker_routes
+from stemapp.nas.routes_sections import section_scores_routes, section_worker_routes
 from stemapp.nas.routes_songs import songs_routes, usage_routes
 from stemapp.nas.routes_worker import worker_routes
 from stemapp.nas.sections import Sections
@@ -86,6 +86,7 @@ def create_app(
     app.include_router(usage_routes(library, entries))
     app.include_router(worker_routes(queue))
     app.include_router(section_worker_routes(sections))
+    app.include_router(section_scores_routes(database, library))
     app.include_router(deploy_routes(config.data_dir))
 
     if config.web_dir is not None:
