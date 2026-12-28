@@ -28,6 +28,12 @@ export interface LoopTrainer {
 /** The split of a YouTube song. Only this device's activation can play it. */
 export interface SongStem { id: string; drums: boolean; ready: boolean }
 
+export type SongPart = 'vocals' | 'drums' | 'bass' | 'guitar' | 'piano' | 'other';
+export type SongLevels = Partial<Record<SongPart, number>>;
+export interface SongMix { levels: SongLevels; click: boolean; clickLevel: number }
+
+export const DEFAULT_MIX: SongMix = { levels: {}, click: false, clickLevel: 60 };
+
 export interface Song {
   id: string;
   title: string;
@@ -46,6 +52,8 @@ export interface Song {
   /** The last loop set, kept for the next visit. Songs stored before this have none. */
   loop?: LoopRange | null;
   stem?: SongStem | null;
+  /** Volumes and click of a split song. Missing: every part 100, click off at 60. */
+  mix?: SongMix | null;
   createdAt: number;
   lastOpenedAt: number | null;
 }
