@@ -1,0 +1,254 @@
+/* Fullscreen playback: black frame, full-height 16:9 video in the middle, quiet strips left and right. */
+.song-screen[data-fill='true'],
+.fill-strip {
+  --fill-icon: #8d939b;
+  --fill-icon-dim: #5f656d;
+  --fill-on: #b9c98a;
+  --fill-on-dim: #75804f;
+  --fill-safe-top: env(safe-area-inset-top, 0px);
+  --fill-safe-right: env(safe-area-inset-right, 0px);
+  --fill-safe-bottom: env(safe-area-inset-bottom, 0px);
+  --fill-safe-left: env(safe-area-inset-left, 0px);
+}
+
+/* When CSS turns a portrait viewport 90° clockwise, physical safe areas map to the rotated edges. */
+.song-screen[data-fill='true'][data-turned='true'] {
+  --fill-safe-top: env(safe-area-inset-right, 0px);
+  --fill-safe-right: env(safe-area-inset-bottom, 0px);
+  --fill-safe-bottom: env(safe-area-inset-left, 0px);
+  --fill-safe-left: env(safe-area-inset-top, 0px);
+}
+
+.shell:has(.song-screen[data-fill='true']) {
+  grid-template-rows: minmax(0, 1fr);
+  padding: 0;
+  background: #000;
+}
+
+.shell:has(.song-screen[data-fill='true']) > :is(.mode-bar, .status-slot) {
+  display: none;
+}
+
+.shell:has(.song-screen[data-fill='true'][data-turned='true']) {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100dvh;
+  height: 100dvw;
+  transform-origin: top left;
+  transform: translateX(100dvw) rotate(90deg);
+}
+
+.hud-screen.song-screen[data-fill='true'] {
+  grid-template-columns:
+    minmax(calc(64px + var(--fill-safe-left)), auto)
+    minmax(0, 1fr)
+    minmax(calc(64px + var(--fill-safe-right)), auto);
+  grid-template-rows: minmax(0, 1fr);
+  grid-template-areas: 'fill-left stage fill-right';
+  padding: 0;
+  background: #000;
+}
+
+.song-screen[data-fill='true'] :is(.song-head, .deck, .yt-readout) {
+  display: none;
+}
+
+.song-screen[data-fill='true'] .yt-stage {
+  border-top: 0;
+  gap: 0;
+  align-content: stretch;
+  background: #000;
+}
+
+.song-screen[data-fill='true'] .yt-video-box {
+  place-self: center;
+  width: min(100cqw, 100cqh * 16 / 9);
+  aspect-ratio: 16 / 9;
+}
+
+/* Sheets inside a rotated shell follow the shell's height rather than the portrait dvh. */
+.song-screen[data-fill='true'] .sheet {
+  max-height: min(92%, 720px);
+}
+
+.fill-strip {
+  min-height: 0;
+  background: #000;
+}
+
+.fill-left {
+  grid-area: fill-left;
+  min-width: calc(64px + var(--fill-safe-left));
+  padding: calc(8px + var(--fill-safe-top)) 4px calc(8px + var(--fill-safe-bottom)) calc(4px + var(--fill-safe-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+/* When a notice appears, the left side widens to fit a 160 px panel beside the video so the video makes room. */
+.fill-left--notice {
+  min-width: calc(168px + var(--fill-safe-left));
+  max-width: calc(228px + var(--fill-safe-left));
+  align-items: stretch;
+}
+
+.fill-left--notice .fill-btn {
+  align-self: flex-start;
+}
+
+.fill-notice {
+  margin-top: auto;
+  min-width: 160px;
+  max-height: 55%;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-top: 1.5px solid var(--amber-edge);
+  border-radius: var(--radius);
+  background: var(--panel);
+  display: grid;
+  gap: 8px;
+}
+
+.fill-right {
+  grid-area: fill-right;
+  min-width: calc(64px + var(--fill-safe-right));
+  padding: calc(8px + var(--fill-safe-top)) calc(4px + var(--fill-safe-right)) calc(8px + var(--fill-safe-bottom)) 4px;
+  display: grid;
+  grid-template-rows: 1fr auto 1fr;
+  justify-items: center;
+  align-items: center;
+}
+
+.fill-count {
+  grid-row: 1;
+  align-self: start;
+  margin: 4px 0 0;
+  color: var(--amber);
+  font: 800 2rem / 1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--glow-amber);
+}
+
+.fill-transport {
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.fill-btn {
+  flex: none;
+  min-width: 48px;
+  min-height: 48px;
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border: 0;
+  border-radius: var(--radius);
+  background: transparent;
+  color: var(--fill-icon);
+  box-shadow: none;
+  text-shadow: none;
+  cursor: pointer;
+  transition: color 300ms ease;
+}
+
+.fill-btn svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fill-btn--play svg {
+  width: 34px;
+  height: 34px;
+  fill: currentColor;
+  stroke: none;
+}
+
+.fill-dot {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0;
+}
+
+.fill-btn--toggle[aria-pressed='true'] {
+  color: var(--fill-on);
+}
+
+.fill-btn--toggle[aria-pressed='true'] .fill-dot {
+  opacity: 1;
+}
+
+.fill-strip[data-dimmed='true'] .fill-btn {
+  color: var(--fill-icon-dim);
+}
+
+.fill-strip[data-dimmed='true'] .fill-btn--toggle[aria-pressed='true'] {
+  color: var(--fill-on-dim);
+}
+
+.fill-btn:disabled {
+  color: var(--fill-icon-dim);
+  opacity: 0.45;
+  cursor: default;
+}
+
+.fill-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill-btn {
+    transition: none;
+  }
+}
+
+.fill-settings {
+  display: grid;
+  gap: 8px;
+  padding: 6px 0;
+}
+
+.fill-settings-item {
+  width: 100%;
+  justify-self: stretch;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 48px;
+  padding: 0 14px;
+}
+
+.fill-settings-item[aria-pressed='true'] {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+}
+
+.fill-settings-state {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
