@@ -420,3 +420,16 @@
   flex: 1 1 auto;
   min-height: 0;
 }
+
+/* The docked column is 240 px on the smallest phone turned sideways. */
+@media (max-width: 359px), (max-height: 359px) {
+  .sheet.sheet-docked .sheet-head {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+
+  .sheet.sheet-docked .sheet-head h2 {
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+  }
+}

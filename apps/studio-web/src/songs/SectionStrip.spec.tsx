@@ -161,6 +161,31 @@ describe('SectionStrip', () => {
     expect(ownItem.style.width).toBe('20%');
   });
 
+  it('puts neighbouring own sections on separate lines when their names would touch', () => {
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockReturnValue(new DOMRect(0, 0, 200, 20));
+    const at = (id: string, startSec: number, endSec: number): Section => ({
+      ...ownSection,
+      id,
+      range: { kind: 'time', startSec, endSec },
+    });
+    const lanes = (own: Section[]) => {
+      const { container, unmount } = render(<SectionStrip found={null} own={own} time={0} duration={200} />);
+      const count = container.querySelectorAll('.section-strip-own-lane').length;
+      unmount();
+      return count;
+    };
+
+    try {
+      // "My hard part" is 84 px wide, its bar 10 px.
+      expect(lanes([at('a', 50, 60), at('b', 60, 70)])).toBe(2);
+      expect(lanes([at('a', 50, 60), at('b', 150, 160)])).toBe(1);
+    } finally {
+      rectSpy.mockRestore();
+    }
+  });
+
   it('renders nothing extra when found is absent or not ready and there are no own sections', () => {
     const { container, rerender } = render(<SectionStrip found={null} own={[]} time={0} duration={120} />);
     expect(container.querySelector('.section-strip')).toBeNull();

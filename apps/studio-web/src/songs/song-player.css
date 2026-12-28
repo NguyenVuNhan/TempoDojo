@@ -226,6 +226,8 @@
   place-self: center;
   width: min(100cqw - 2 * var(--gutter), 100cqh * 16 / 9);
   aspect-ratio: 16 / 9;
+  /* YouTube asks for 200 px; a phone's width gives 16:9 a little less. */
+  min-height: min(200px, 100cqh);
   overflow: hidden;
 }
 
@@ -833,7 +835,27 @@
   grid-area: sheet;
 }
 
+/* The loop's times stay on one line, or the head grows and takes the video's room. */
+.song-screen[data-docked='true'] .song-sub {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+}
+
+.song-screen[data-docked='true'] .song-sub > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 @media (orientation: portrait) {
+  .song-screen[data-docked='true'] .song-bpm {
+    display: none;
+  }
+
+  .song-screen[data-docked='true'] .song-sub {
+    font-size: 0.8125rem;
+  }
+
   .shell:has(.song-screen[data-docked='true']) {
     grid-template-rows: minmax(0, 1fr);
     padding: env(safe-area-inset-top) env(safe-area-inset-right) 0 env(safe-area-inset-left);
@@ -899,6 +921,33 @@
   }
 }
 
+@media (orientation: portrait) and (max-height: 599px) {
+  .song-head:has(.yt-clear-loop) .song-bpm {
+    display: none;
+  }
+
+  .song-head:has(.yt-clear-loop) .song-sub {
+    flex-wrap: nowrap;
+    font-size: 0.8125rem;
+    white-space: nowrap;
+  }
+
+  /* No room for names under the timeline: the bars stay. */
+  .song-screen .section-strip-own-name {
+    display: none;
+  }
+
+  .song-screen .section-strip-own-lane {
+    height: 4px;
+  }
+}
+
+@media (orientation: portrait) and (max-width: 359px) {
+  .song-head:has(.yt-clear-loop) .song-sub .in-readout + .in-readout {
+    display: none;
+  }
+}
+
 @media (orientation: portrait) and (max-height: 639px) {
   .song-screen[data-docked='true'] .loop-track {
     display: none;
@@ -916,7 +965,8 @@
 @media (orientation: landscape) {
   .hud-screen.song-screen[data-docked='true'] {
     grid-template-columns: minmax(0, 1fr) auto min(300px, calc(100% - 200px));
-    grid-template-rows: auto minmax(200px, 1fr) auto;
+    /* 200 px of video and the stage's 1 px line. */
+    grid-template-rows: auto minmax(201px, 1fr) auto;
     grid-template-areas:
       'head head sheet'
       'stage stage sheet'
@@ -948,5 +998,12 @@
 
   .song-screen[data-docked='true'] > .yt-sections-slot .sheet.sheet-docked {
     border-top: 0;
+  }
+}
+
+/* The open list names your own sections; on a low screen the video needs their rows. */
+@media (orientation: landscape) and (max-height: 480px) {
+  .song-screen[data-docked='true'] .section-strip-own {
+    display: none;
   }
 }
