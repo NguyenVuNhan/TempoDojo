@@ -344,7 +344,7 @@ Tests: offline and back, closing halfway, sent twice, an older STEM, an older ga
 Files: `libs/ui/kit/src/Sheet.tsx`, `sheet.css`, new `Sheet.docked.spec.tsx`; `apps/studio-web/src/songs/SectionsSheet.tsx`, `sections.css`, new `FoundSections.tsx`, new `FoundSections.spec.tsx`.
 
 - `Sheet` gets `docked?: boolean`: no dark layer, not `aria-modal`, no focus trap, the page beside it stays usable. Title, `Done`, Escape and focus as today. It fills the place it is given.
-- `SectionsSheet` gets `docked?: boolean` and `finding?: { tools: FoundTools; time(): number; onHear(at: number): void }`. Times go in and out as times in the split. Without `finding`, nothing changes, so Guitar Pro songs stay as they are.
+- `SectionsSheet` gets `docked?: boolean` and `finding?: { tools: FoundTools; time(): number; onHear(at: number): void; onLoop(start: number, end: number): void }`. Times go in and out as times in the split. Without `finding`, nothing changes, so Guitar Pro songs stay as they are.
 - Order: `Undo` and `Done`, found parts, `This song is right`, then `Your sections` with everything of today.
 - A found row is like today's rows: loop button and `Edit`. Below the name: the times, `Found by STEM` or `Changed by you`, `Drums change at 1:03`, `Fill at the end`, `Looping`.
 - `Edit` as in the design. Presses on the four steps within 1.5 s are one change. After a step, `onHear` gets the start minus 2 s. `Start it here` and `Split here` show the time they would use, and are off when that isn't possible. Names are radio
