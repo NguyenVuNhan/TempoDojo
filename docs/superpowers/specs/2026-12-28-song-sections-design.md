@@ -22,7 +22,7 @@ show which of the two models works best, and can train one later.
 - Corrections stay when a song is deleted from STEM, without the sound. They still count, and the sound could be fetched again for training.
 - LinkSeg, SCALE, our own comparison B, and A+C are not built. Fine-tuning is not part of this.
 
-The trial in part 1 still needs the owner's yes.
+The trial in part 1 passed on 28 December: at most 5,070 MiB on the card, and 57 of 57 starts the same.
 
 ## 1. Running the models on the PC
 
@@ -55,8 +55,8 @@ the card. The desktop, subtitles and photo recognition on this PC use the card t
 | It starts only with 5.75 GB free on the card, 4.5 GB of free normal memory, and the card under 30 % busy in two looks 10 s apart | A game or another program comes first. Otherwise the worker looks again after 10 minutes |
 | Own process with the lowest priority and two processor threads. At most 30 minutes | |
 
-**Out of memory:** the process ends with its own exit code, so the card is empty again. The task waits an hour. After the second time, this song runs on
-the **processor** (at most 90 minutes, still stopping for a waiting song). If that fails too, the song gets no sections from this version. It plays as
+**Out of memory:** the process ends with its own exit code, so the card is empty again. The task waits an hour. After the third time the song
+gets no sections from this version. The trial showed that C doesn't fit the processor way first planned here: it ran out of memory at 5.5 GB. It plays as
 always, and a new version of the model tries again. Other errors are tried three times in all.
 
 A has the same limit and the same rules. It reserved up to 5.5 GB in the test, partly memory it no longer needed.

@@ -1,6 +1,6 @@
 # STEM finds the sections of a song
 
-**The trial, step 1, waits for the owner's yes.** All choices are made. Design: `../specs/2026-12-28-song-sections-design.md`. Picture: `../specs/assets/2026-12-28-song-sections.png`.
+**Step 1 passed on 28 December and step 2 is released.** The trial (`stem/docs/experiments/2026-12-28-sections/trial.md`): C fits the card, but not the processor, where it ran out of memory. So there is no processor way: every model runs on the card, and a song that fails three times gets no sections from that version. All choices are made. Design: `../specs/2026-12-28-song-sections-design.md`. Picture: `../specs/assets/2026-12-28-song-sections.png`.
 
 | The owner asked | What we build | Step |
 |---|---|---|
@@ -76,7 +76,7 @@ Under `/worker/sections`, with the worker's key. Step 4 makes the NAS side, step
 
 | Call | Body | Answer |
 |---|---|---|
-| `POST /claim` | `{protocol: 1, models: {"drums": "1", "songformer": "…"}}` | 204, or `{task, song, model, version, pieces, frames, device, beats: [{t, down}]}` |
+| `POST /claim` | `{protocol: 1, models: {"drums": "1", "songformer": "…"}}` | 204, or `{task, song, model, version, pieces, frames, beats: [{t, down}]}` |
 | `GET /{task}/parts/{part}/{index}` | | one FLAC piece |
 | `POST /{task}/alive` | | `{stop: boolean}` |
 | `POST /{task}/done` | `{raw, seconds, device: "cuda" or "cpu", peakMiB}` | 204 |
@@ -203,7 +203,7 @@ Files: `stem/server/stemapp/nas/db.py`, new `stem/server/stemapp/nas/sections.py
   CREATE TABLE section_runs (id TEXT PRIMARY KEY, song_id TEXT NOT NULL, model TEXT NOT NULL, version TEXT NOT NULL, raw TEXT NOT NULL, shown TEXT,
       rules INTEGER, made REAL NOT NULL, seconds REAL NOT NULL, device TEXT NOT NULL, peak_mib INTEGER NOT NULL, UNIQUE (song_id, model, version));
   CREATE TABLE section_tries (song_id TEXT NOT NULL, model TEXT NOT NULL, version TEXT NOT NULL, task TEXT UNIQUE, last_seen REAL NOT NULL,
-      tries INTEGER NOT NULL DEFAULT 0, memory INTEGER NOT NULL DEFAULT 0, not_before REAL NOT NULL DEFAULT 0, reason TEXT, PRIMARY KEY (song_id, model, version));
+      tries INTEGER NOT NULL DEFAULT 0, not_before REAL NOT NULL DEFAULT 0, reason TEXT, PRIMARY KEY (song_id, model, version));
   CREATE TABLE section_lists (person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, song_id TEXT NOT NULL, base TEXT NOT NULL, list TEXT NOT NULL,
       checked REAL, changed_at REAL NOT NULL, saved REAL NOT NULL, UNIQUE (person_id, song_id));
   CREATE TABLE section_changes (id TEXT PRIMARY KEY, person_id INTEGER REFERENCES people(id) ON DELETE SET NULL, song_id TEXT NOT NULL, base TEXT NOT NULL,
@@ -212,7 +212,7 @@ Files: `stem/server/stemapp/nas/db.py`, new `stem/server/stemapp/nas/sections.py
 
 - `Sections.claim`: 204 while a song is `waiting`, `downloading` or `splitting`. Otherwise the first ready song, newest first, without a run of `drums` or `songformer` in the version offered; when none is left, `allinone`. Skip what isn't due, and what has
   failed three times. A claim ends the task before it: there is one worker. A task not heard of for 300 s has ended and counts as a try.
-- `device` in the answer is `cuda`, or `cpu` after two `memory` failures; a third failure is final. `memory` and `slow` wait an hour, `broken` 10 minutes.
+- A third failure of any kind is final for that version. `memory` and `slow` wait an hour, `broken` 10 minutes. There is no processor way.
 - `alive` answers `stop: true` when a song waits. It and `claim` tell the queue that the worker was heard (`Queue.heard()`), or STEM shows "away" after a minute.
 - `done` writes the run and, once per song, `section_songs`, in one step. `shown` stays empty until step 7. `raw` may be at most 1 MB and is checked: finite rising times within the song, labels under 40 characters.
 - Deleting a song ends its task and removes its rows in `section_tries`. All other rows stay: `section_songs`, runs, lists and corrections.
@@ -227,9 +227,8 @@ Files: new `stem/server/stemapp/worker/sections.py`, `loop.py`, `client.py`, `pr
 `stem/server/tests/worker/test_sections.py`.
 
 - `Worker` gets `sections: SectionWork | None = None`. When `run_once` finds no song and nothing is being drained, it calls `sections.run_once(stop)`, which claims and finishes **one** task.
-- Before a claim for a model it checks room as in the design (5.75 GB on the card, 4.5 GB of memory, under 30 % in two looks 10 s apart). If there isn't any, it offers only `drums`, and looks again after 10 minutes. For `cpu`: 5 GB of
-  memory, no look at the card.
-- The pieces go to `<work>/sections/audio/<song>`; only the last song's are kept. The program runs with `OMP_NUM_THREADS=2`, priority 19, the limit of 5120 MiB, and 30 minutes, or 90 on the processor.
+- Before a claim for a model it checks room as in the design (5.75 GB on the card, 4.5 GB of memory, under 30 % in two looks 10 s apart). If there isn't any, it offers only `drums`, and looks again after 10 minutes.
+- The pieces go to `<work>/sections/audio/<song>`; only the last song's are kept. The program runs with `OMP_NUM_THREADS=2`, priority 19, the limit of 5120 MiB, and 30 minutes. The models always get `cuda`, the drum marks `cpu`; `done` says which.
 - `alive` is asked every 5 s from a second thread, from the claim until the end, so also while the pieces are fetched. On `stop`, a drain or closing: kill the program, wait until it's gone, say `stopped`. If the NAS can't be reached, the program goes on, and the
   result is delivered later as long as the task counts.
 - Exit code 3 is `memory`, too long is `slow`, everything else is `broken`. The end of the program's messages goes to the log.
@@ -426,7 +425,7 @@ Also Codex Astra; the coordinator looks at the pictures:
 
 - Pictures at 320, 390, and 844 × 390: normal, Song options, docked, correcting, fullscreen and All settings, with the stand-in STEM (`docs/deploy.md`). No overlap with the player.
 - Try offline, an older STEM (its last image) with the new app, and the old app with the new STEM.
-- On the PC, with a trial NAS and the real worker image: two songs get their sections, a third is added meanwhile and starts splitting within 10 s.
+- On the PC, with a trial NAS and the real worker image: two songs that were in STEM before the update get their sections without being imported again, a third is added meanwhile and starts splitting within 10 s.
 
 ## 17. Release
 
