@@ -37,15 +37,15 @@
 
 | Step | Branch | Who | Waits for |
 |---|---|---|---|
-| 1 Beats in the answer | `video-song-beats` | Codex Astra | – |
-| 2 Levels and click in the player | `video-split-mix` | Gemini Neon | – |
-| 3 Title from YouTube | `video-title` | Gemini Helium | – |
-| 4 BPM and title from STEM | `video-fill-bpm` | Gemini Neon | 2 |
-| 5 Controls, loop ✕, count | `video-controls` | Gemini Neon | – |
-| 6 Sounds sheet | `video-sounds-sheet` | Gemini Helium | 2 |
-| 7 Click and sounds on the page | `video-click` | Gemini Neon | 4, 5, 6 |
-| 8 Fullscreen | `video-fullscreen` | Gemini Neon | 7 |
-| 9 Old tests, whole check | `video-old-tests` | Codex Astra | 8 |
+| 1 Beats in the answer | `feat/video-song-beats` | Codex Astra | – |
+| 2 Levels and click in the player | `feat/video-split-mix` | Gemini Neon | – |
+| 3 Title from YouTube | `feat/video-title` | Gemini Helium | – |
+| 4 BPM and title from STEM | `feat/video-fill-bpm` | Gemini Neon | 2 |
+| 5 Controls, loop ✕, count | `feat/video-controls` | Gemini Neon | – |
+| 6 Sounds sheet | `feat/video-sounds-sheet` | Gemini Helium | 2 |
+| 7 Click and sounds on the page | `feat/video-click` | Gemini Neon | 4, 5, 6 |
+| 8 Fullscreen | `feat/video-fullscreen` | Gemini Neon | 7 |
+| 9 Old tests, whole check | `test/video-old-tests` | Codex Astra | 8 |
 | 10 Release | – | coordinator, owner | 9 |
 
 ## Shared interfaces
