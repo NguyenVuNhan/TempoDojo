@@ -138,6 +138,16 @@ class Queue:
                 return "outdated"
             return "ok" if silence <= AWAY_AFTER else "away"
 
+    def heard(self) -> None:
+        """Notes that the worker is alive while it is doing something other than splitting."""
+        with self._lock:
+            self._heard = self._now()
+
+    def busy(self) -> bool:
+        """Whether any song is waiting to be split or being split right now."""
+        with self._lock:
+            return any(song["status"] in ("waiting", *_BUSY) for song in self._library.list())
+
     def check_silence(self, *, background: bool = False) -> None:
         """Gives up on a job whose worker has gone quiet."""
         if self._library.deployed and not (background and self.coordinator):

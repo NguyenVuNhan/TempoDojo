@@ -9,7 +9,7 @@ from pathlib import Path
 from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
 
 # Raise this with every change to the tables, and teach `expand` the step from the version before.
-SCHEMA = 2
+SCHEMA = 3
 # The newest tables this version can live with. While switching, the old version runs on the new version's
 # tables, so raise this one release before SCHEMA. See docs/deployment.md.
 NEWEST_SCHEMA = 3
@@ -107,6 +107,62 @@ CREATE TABLE plays (
 );
 CREATE INDEX plays_by_person ON plays (person_id, at);
 """,
+    3: """
+CREATE TABLE section_songs (
+    song_id TEXT PRIMARY KEY,
+    video TEXT,
+    title TEXT NOT NULL,
+    artist TEXT NOT NULL,
+    duration REAL NOT NULL,
+    beats TEXT NOT NULL
+);
+CREATE TABLE section_runs (
+    id TEXT PRIMARY KEY,
+    song_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    version TEXT NOT NULL,
+    raw TEXT NOT NULL,
+    shown TEXT,
+    rules INTEGER,
+    made REAL NOT NULL,
+    seconds REAL NOT NULL,
+    device TEXT NOT NULL,
+    peak_mib INTEGER NOT NULL,
+    UNIQUE (song_id, model, version)
+);
+CREATE TABLE section_tries (
+    song_id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    version TEXT NOT NULL,
+    task TEXT UNIQUE,
+    last_seen REAL NOT NULL,
+    tries INTEGER NOT NULL DEFAULT 0,
+    not_before REAL NOT NULL DEFAULT 0,
+    reason TEXT,
+    PRIMARY KEY (song_id, model, version)
+);
+CREATE TABLE section_lists (
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    song_id TEXT NOT NULL,
+    base TEXT NOT NULL,
+    list TEXT NOT NULL,
+    checked REAL,
+    changed_at REAL NOT NULL,
+    saved REAL NOT NULL,
+    UNIQUE (person_id, song_id)
+);
+CREATE TABLE section_changes (
+    id TEXT PRIMARY KEY,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    song_id TEXT NOT NULL,
+    base TEXT NOT NULL,
+    op TEXT NOT NULL,
+    before TEXT NOT NULL,
+    after TEXT NOT NULL,
+    at REAL NOT NULL,
+    saved REAL NOT NULL
+);
+""",
 }
 
 
@@ -155,6 +211,11 @@ class Database:
             db.execute("SELECT id,person_id,video,title,artist,song_id,shift,added FROM entries LIMIT 0")
             db.execute("SELECT video,song_id,shift FROM known LIMIT 0")
             db.execute("SELECT person_id,song_id,at FROM plays LIMIT 0")
+            db.execute("SELECT song_id,video,title,artist,duration,beats FROM section_songs LIMIT 0")
+            db.execute("SELECT id,song_id,model,version,raw,shown,rules,made,seconds,device,peak_mib FROM section_runs LIMIT 0")
+            db.execute("SELECT song_id,model,version,task,last_seen,tries,not_before,reason FROM section_tries LIMIT 0")
+            db.execute("SELECT person_id,song_id,base,list,checked,changed_at,saved FROM section_lists LIMIT 0")
+            db.execute("SELECT id,person_id,song_id,base,op,before,after,at,saved FROM section_changes LIMIT 0")
             if db.execute(
                 "SELECT j.id,p.completed FROM jobs j LEFT JOIN job_protocol p ON j.id=p.job "
                 "WHERE j.active=1 AND COALESCE(p.protocol,?) NOT BETWEEN ? AND ? LIMIT 1",
