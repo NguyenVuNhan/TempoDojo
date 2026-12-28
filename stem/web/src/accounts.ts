@@ -27,6 +27,19 @@ export type PersonSong = {
 };
 export type PersonDetail = { person: PersonRow; devices: Device[]; songs: PersonSong[] };
 export type Split = { id: string; title: string; artist: string; status: SongStatus; people: string[]; bytes: number };
+export type SectionCounts = { checked: number; started: number; untouched: number; waiting: number };
+export type SectionModelScore = {
+  model: string;
+  version: string;
+  songs: number;
+  starts: number;
+  found: number;
+  missed: number;
+  extra: number;
+  named: number;
+  fixes: number;
+};
+export type SectionScores = { songs: SectionCounts; models: SectionModelScore[]; verdict: string };
 
 function messageFromJson(text: string): string | null {
   try {
@@ -114,6 +127,10 @@ export const accounts = {
 
   splits(): Promise<Split[]> {
     return requestJson<Split[]>('/api/usage/songs');
+  },
+
+  sections(): Promise<SectionScores> {
+    return requestJson<SectionScores>('/api/sections');
   },
 
   addPerson(name: string): Promise<{ person: PersonRow; code: string }> {

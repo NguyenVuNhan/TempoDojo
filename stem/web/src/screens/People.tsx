@@ -25,10 +25,12 @@ export function People({
   onBack,
   onOpen,
   onSplits,
+  onSections,
 }: {
   onBack: () => void;
   onOpen: (id: number) => void;
   onSplits: () => void;
+  onSections: () => void;
 }) {
   const [people, setPeople] = useState<PersonRow[] | null>(null);
   const [name, setName] = useState('');
@@ -70,6 +72,9 @@ export function People({
       <header className="people-header">
         <IconButton icon="back" label="Back to library" onClick={onBack} />
         <h1>People</h1>
+        <button type="button" onClick={onSections}>
+          Sections
+        </button>
         <button type="button" onClick={onSplits}>
           Split songs
         </button>

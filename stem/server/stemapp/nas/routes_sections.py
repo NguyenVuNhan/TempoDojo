@@ -1,11 +1,15 @@
-"""What the PC worker asks for when finding sections. The guard has already checked its key."""
+"""Section routes: PC worker tasks under /worker/sections and the owner's comparison under /api/sections."""
 
 from typing import Any, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, Depends, HTTPException, Response
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_validator
 
+from stemapp.nas.db import Database
+from stemapp.nas.library import Library
+from stemapp.nas.routes_people import owner_only
+from stemapp.nas.section_scores import read_scores
 from stemapp.nas.sections import Sections
 
 
@@ -63,5 +67,15 @@ def section_worker_routes(sections: Sections) -> APIRouter:
     @router.post("/{task}/failed", status_code=204)
     def failed(task: str, form: SectionFailed) -> None:
         sections.failed(task, form.reason)
+
+    return router
+
+
+def section_scores_routes(database: Database, library: Library) -> APIRouter:
+    router = APIRouter(prefix="/api/sections", dependencies=[Depends(owner_only)])
+
+    @router.get("")
+    def scores() -> dict[str, Any]:
+        return read_scores(database, library)
 
     return router

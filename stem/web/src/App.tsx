@@ -8,6 +8,7 @@ import { People } from './screens/People';
 import { Person } from './screens/Person';
 import { PlayerPc } from './screens/PlayerPc';
 import { PlayerPhone } from './screens/PlayerPhone';
+import { Sections } from './screens/Sections';
 import { SignIn } from './screens/SignIn';
 import { Splits } from './screens/Splits';
 import { useSession, type Me } from './session';
@@ -17,15 +18,15 @@ import { createUploads } from './uploads';
 const PHONE_QUERY = '(max-width: 800px), (pointer: coarse) and (max-height: 500px)';
 
 type Place =
-  | { screen: 'library' | 'people' | 'splits' }
+  | { screen: 'library' | 'people' | 'splits' | 'sections' }
   | { screen: 'person'; id: number }
   | { screen: 'song'; id: string }
   | { screen: 'join'; secret: string };
 
 function placeFrom(hash: string): Place {
-  const [, screen, value] = /^#\/(song|join|people|splits)(?:\/([^/?#]+))?$/.exec(hash) ?? [];
+  const [, screen, value] = /^#\/(song|join|people|splits|sections)(?:\/([^/?#]+))?$/.exec(hash) ?? [];
   if (screen === 'people' && value) return /^\d+$/.test(value) ? { screen: 'person', id: Number(value) } : { screen };
-  if (screen === 'people' || screen === 'splits') return { screen };
+  if (screen === 'people' || screen === 'splits' || screen === 'sections') return { screen };
   if (screen === 'join' && value) return { screen, secret: value };
   if (screen === 'song' && value) {
     try {
@@ -172,11 +173,13 @@ export function App() {
         onBack={() => goBack()}
         onOpen={(id) => open(`#/people/${id}`)}
         onSplits={() => open('#/splits')}
+        onSections={() => open('#/sections')}
       />
     );
   }
   if (place.screen === 'person' && me.owner) screen = <Person key={attempt} id={place.id} onBack={() => goBack('#/people')} />;
   if (place.screen === 'splits' && me.owner) screen = <Splits key={attempt} onBack={() => goBack('#/people')} />;
+  if (place.screen === 'sections' && me.owner) screen = <Sections key={attempt} onBack={() => goBack('#/people')} />;
   if (place.screen === 'song') {
     screen = isPhone ? <PlayerPhone id={place.id} {...player} /> : <PlayerPc id={place.id} {...player} />;
   }
