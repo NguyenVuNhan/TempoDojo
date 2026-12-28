@@ -6,12 +6,14 @@ import contextlib
 import filecmp
 import json
 import logging
+import math
 import os
 import re
 import secrets
 import shutil
 import tempfile
 import threading
+from collections import OrderedDict
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, BinaryIO
@@ -24,6 +26,8 @@ from stemapp.nas.deployment import SharedLock
 from stemapp.shared import PARTS
 
 logger = logging.getLogger(__name__)
+
+AppBeats = list[list[float]]
 
 _ID_RE = re.compile(r"[0-9a-f]{12}")
 _EXT_RE = re.compile(r"\.[a-z0-9]{1,10}")
@@ -152,6 +156,8 @@ class Library:
         self.songs_dir.mkdir(parents=True, exist_ok=True)
         self.deployed = deployed
         self.lock = SharedLock(self.root / ".songs.lock") if deployed else threading.RLock()
+        self._beats_lock = threading.Lock()
+        self._beats: OrderedDict[str, tuple[int, int, AppBeats]] = OrderedDict()
         if not deployed:
             self.cleanup()
 
@@ -296,6 +302,32 @@ class Library:
             doomed = self.songs_dir / f"{_DELETING}{song_id}"
             os.replace(song_dir, doomed)
             shutil.rmtree(doomed, ignore_errors=True)
+
+    def app_beats(self, song_id: str) -> AppBeats:
+        path = self.folder(song_id) / "beats.json"
+        with self._beats_lock:
+            try:
+                stat = path.stat()
+                cached = self._beats.get(song_id)
+                if cached and cached[:2] == (stat.st_mtime_ns, stat.st_size):
+                    self._beats.move_to_end(song_id)
+                    return cached[2]
+
+                raw = _read_json(path)
+                if not isinstance(raw, list) or not all(
+                    isinstance(b, dict) and type(b.get("t")) in (int, float)
+                    and math.isfinite(b["t"]) and isinstance(b.get("down"), bool) for b in raw
+                ):
+                    return []
+                beats = [[round(b["t"], 3), int(b["down"])] for b in repair_beats(raw)]
+            except (OSError, ValueError, ArithmeticError, RecursionError):
+                return []
+
+            self._beats[song_id] = (stat.st_mtime_ns, stat.st_size, beats)
+            self._beats.move_to_end(song_id)
+            if len(self._beats) > 32:
+                self._beats.popitem(last=False)
+            return beats
 
     def detail(self, song_id: str) -> dict[str, Any]:
         with self.lock:
