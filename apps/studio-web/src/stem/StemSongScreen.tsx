@@ -272,6 +272,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
         return openSplitPlayer(el, splitSong, drumsRef.current, stemRef.current.api);
       },
       drums,
+      hasBeats: Boolean(splitSong.beats?.length),
       onDrums: handleDrums,
       onNormal: handleNormal,
       onLost: handleLost,
