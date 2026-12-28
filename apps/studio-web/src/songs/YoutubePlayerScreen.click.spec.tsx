@@ -340,6 +340,7 @@ describe('YoutubePlayerScreen click and sounds', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
     expect(main.getAttribute('data-fill')).toBe('true');
 
+    fireEvent.click(screen.getByRole('button', { name: 'All settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sounds' }));
     const dialog = screen.getByRole('dialog', { name: 'Sounds' });
     fireEvent.keyDown(dialog, { key: 'Escape' });

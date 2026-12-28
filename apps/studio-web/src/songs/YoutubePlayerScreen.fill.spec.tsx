@@ -104,8 +104,8 @@ describe('YoutubePlayerScreen fill screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
     expect(main.getAttribute('data-fill')).toBe('true');
     const exit = screen.getByRole('button', { name: 'Exit fill screen' });
-    expect(exit.textContent).toBe('Exit');
-    expect(exit.className).toBe('song-dock-button song-dock-exit');
+    expect(exit.closest('.yt-stage')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Song options' })).toBeNull();
     expect(document.querySelector('.yt-video-slot')).toBe(slot);
     expect(split?.open).toHaveBeenCalledTimes(1);
 
@@ -138,6 +138,7 @@ describe('YoutubePlayerScreen fill screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
     expect(main.getAttribute('data-fill')).toBe('true');
 
+    fireEvent.click(screen.getByRole('button', { name: 'All settings' }));
     fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
     const dialog = screen.getByRole('dialog', { name: 'Song options' });
     fireEvent.keyDown(dialog, { key: 'Escape' });
