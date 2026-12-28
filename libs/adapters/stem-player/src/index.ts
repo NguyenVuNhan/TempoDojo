@@ -3,3 +3,4 @@ export * from './api';
 export { openSound } from './open-sound';
 export { createSplitPlayer, type SplitPlayerDeps } from './split-player';
 export { openSplit } from './open-split';
+export { songBpm } from './song-bpm';

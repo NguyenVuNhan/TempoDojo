@@ -1,6 +1,6 @@
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { SoundEngine } from './sound-engine';
-import type { Part, Range } from './types';
+import type { Beat, Part, Range } from './types';
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -154,6 +154,10 @@ export class FakeEngine extends EventTarget implements SoundEngine {
     other: 1,
   };
   loop: Range | null = null;
+  beats: Beat[] | null = null;
+  beatsCalls: Beat[][] = [];
+  click = 0;
+  clickCalls: number[] = [];
   disposed = false;
   resumes = 0;
   seeks: number[] = [];
@@ -216,6 +220,17 @@ export class FakeEngine extends EventTarget implements SoundEngine {
 
   setLoop(range: Range | null): void {
     this.loop = range ? { ...range } : null;
+  }
+
+  setBeats(beats: Beat[]): void {
+    const copy = beats.map((b) => ({ ...b }));
+    this.beats = copy;
+    this.beatsCalls.push(copy);
+  }
+
+  setClick(volume: number): void {
+    this.click = volume;
+    this.clickCalls.push(volume);
   }
 
   dispose(): void {

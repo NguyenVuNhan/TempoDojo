@@ -1,8 +1,9 @@
+import type { SongLevels } from '@tempodojo/core-songlab';
 import { VideoError, type VideoPlayer } from '@tempodojo/youtube';
 import type { SplitPlayer, SplitState, StemSong } from './contract';
 import { PictureFollower } from './picture-follower';
 import type { SoundEngine } from './sound-engine';
-import type { Part, Range } from './types';
+import type { Beat, Part, Range } from './types';
 
 export interface SplitPlayerDeps {
   openSound(onLost: (why: 'signed-out' | 'gone') => void): Promise<SoundEngine>;
@@ -28,13 +29,24 @@ const USED_GAP_MS = 30 * 60 * 1000;
 const DEFAULT_RATES = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
 
 const clamp = (v: number, min: number, max: number) => Math.min(max, Math.max(min, v));
-const gainsFor = (drums: boolean): Record<Part, number> => ({
-  vocals: 1,
-  drums: drums ? 1 : 0,
-  bass: 1,
-  guitar: 1,
-  piano: 1,
-  other: 1,
+const normalizeLevel = (v: number | undefined, fallback: number): number =>
+  typeof v === 'number' && Number.isFinite(v) ? clamp(v, 0, 100) : fallback;
+const levelToGain = (level: number): number => (level / 100) ** 2;
+const normalizeLevels = (levels: SongLevels): Record<Part, number> => ({
+  vocals: normalizeLevel(levels.vocals, 100),
+  drums: normalizeLevel(levels.drums, 100),
+  bass: normalizeLevel(levels.bass, 100),
+  guitar: normalizeLevel(levels.guitar, 100),
+  piano: normalizeLevel(levels.piano, 100),
+  other: normalizeLevel(levels.other, 100),
+});
+const gainsFor = (levels: Record<Part, number>, drums: boolean): Record<Part, number> => ({
+  vocals: levelToGain(levels.vocals),
+  drums: drums ? levelToGain(levels.drums) : 0,
+  bass: levelToGain(levels.bass),
+  guitar: levelToGain(levels.guitar),
+  piano: levelToGain(levels.piano),
+  other: levelToGain(levels.other),
 });
 
 export function createSplitPlayer(
@@ -50,6 +62,8 @@ export function createSplitPlayer(
   const clampVideo = (sec: number) => clamp(sec, start, end);
   const toSound = (sec: number) => clamp(sec - shift, 0, song.duration);
   const toVideo = (sec: number) => clampVideo(sec + shift);
+  const songBeats: Beat[] = (song.beats ?? []).map(([t, down]) => ({ t, down: down === 1 }));
+  const hasBeats = songBeats.length > 0;
 
   let engine: SoundEngine | null = null;
   let pictureReady = false;
@@ -62,6 +76,8 @@ export function createSplitPlayer(
   let pos = start;
   let rate = 1;
   let drumsOn = drums;
+  let levels: Record<Part, number> = normalizeLevels({});
+  let clickGain = 0;
   let lastUsedAt = -Infinity;
   let prevPicTime: number | null = null;
   let picRises = 0;
@@ -584,7 +600,11 @@ export function createSplitPlayer(
       }
       engine = eng;
       clearSeekTimer();
-      engine.setGains(gainsFor(drumsOn));
+      engine.setGains(gainsFor(levels, drumsOn));
+      if (hasBeats) {
+        engine.setBeats(songBeats);
+        if (clickGain > 0) engine.setClick(clickGain);
+      }
       if (rate !== 1) engine.setSpeed(rate * 100);
       if (soundLoop) engine.setLoop(soundLoop);
       const initialSound = toSound(pos);
@@ -690,7 +710,17 @@ export function createSplitPlayer(
     setDrums(on: boolean) {
       if (destroyed) return;
       drumsOn = on;
-      engine?.setGains(gainsFor(on));
+      engine?.setGains(gainsFor(levels, drumsOn));
+    },
+    setLevels(next: SongLevels) {
+      if (destroyed) return;
+      levels = normalizeLevels(next);
+      engine?.setGains(gainsFor(levels, drumsOn));
+    },
+    setClick(volume: number) {
+      if (destroyed || !hasBeats) return;
+      clickGain = levelToGain(normalizeLevel(volume, 0));
+      engine?.setClick(clickGain);
     },
     playWithoutPicture() {
       if (destroyed || state.lost || !engine) return;
