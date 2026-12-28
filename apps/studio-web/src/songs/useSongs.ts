@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { parseYoutubeId, sectionsFromMarkers, type ScoreInfo, type Song, type SongKind, type SongStem } from '@tempodojo/core-songlab';
+import {
+  parseYoutubeId,
+  sectionsFromMarkers,
+  type FoundSections,
+  type ScoreInfo,
+  type Song,
+  type SongKind,
+  type SongStem,
+} from '@tempodojo/core-songlab';
 import { readBytes } from '../platform/readBytes';
 import { SongImportError, type PlayerFactories, type SongRepos, type StemLibrary } from './types';
 
@@ -29,9 +37,10 @@ function isPdfHeader(bytes: Uint8Array): boolean {
   return bytes.length >= 4 && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70;
 }
 
-function withoutStem(song: Song): Song {
+function withoutProtected(song: Song): Song {
   const copy = { ...song };
   delete copy.stem;
+  delete copy.found;
   return copy;
 }
 
@@ -186,13 +195,16 @@ export function useSongs(
   const update = useCallback(
     async (song: Song): Promise<void> => {
       const existing = songsRef.current.find((s) => s.id === song.id) ?? (await repos.songs.get(song.id));
-      const merged = withoutStem(song);
+      const merged = withoutProtected(song);
       if (existing) {
         merged.bpm ??= existing.bpm;
         if (merged.title === 'YouTube video') merged.title = existing.title;
       }
       if (existing && 'stem' in existing && existing.stem !== undefined) {
         merged.stem = existing.stem;
+      }
+      if (existing && 'found' in existing && existing.found !== undefined) {
+        merged.found = existing.found;
       }
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === merged.id ? merged : s))));
       await repos.songs.put(merged);
@@ -205,6 +217,23 @@ export function useSongs(
       const existing = songsRef.current.find((s) => s.id === songId) ?? (await repos.songs.get(songId));
       if (!existing) return;
       const updated: Song = { ...existing, stem };
+      setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === songId ? updated : s))));
+      await repos.songs.put(updated);
+    },
+    [repos, setSongsNow],
+  );
+
+  const setFound = useCallback(
+    async (
+      songId: string,
+      make: (now: FoundSections | null) => FoundSections | null,
+    ): Promise<void> => {
+      const existing = songsRef.current.find((s) => s.id === songId) ?? (await repos.songs.get(songId));
+      if (!existing) return;
+      const now = existing.found ?? null;
+      const next = make(now);
+      if (next === now) return;
+      const updated: Song = { ...existing, found: next };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === songId ? updated : s))));
       await repos.songs.put(updated);
     },
@@ -240,6 +269,7 @@ export function useSongs(
     fill,
     update,
     setStem,
+    setFound,
     remove,
     touch,
     file,

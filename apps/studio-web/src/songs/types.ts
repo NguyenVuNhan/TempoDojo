@@ -1,4 +1,4 @@
-import type { ScoreInfo, Song, SongStem } from '@tempodojo/core-songlab';
+import type { FoundSections, ScoreInfo, Song, SongStem } from '@tempodojo/core-songlab';
 import type { NotationOptions, NotationPlayer } from '@tempodojo/notation';
 import type { PdfDoc } from '@tempodojo/pdf';
 import type { SplitPlayer, StemApi, StemSong } from '@tempodojo/stem-player';
@@ -57,4 +57,6 @@ export interface StemLibrary extends SongLibrary {
   fill(songId: string, found: { title?: string; bpm?: number | null }): Promise<void>;
   /** The only way to change a song's stem part. `update` keeps what is stored. */
   setStem(songId: string, stem: SongStem | null): Promise<void>;
+  /** The only way to change `found`. `make` gets what is stored now. */
+  setFound(songId: string, make: (now: FoundSections | null) => FoundSections | null): Promise<void>;
 }
