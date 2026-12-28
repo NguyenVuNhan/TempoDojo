@@ -24,6 +24,8 @@ from stemapp.shared import OLDEST_PROTOCOL, PARTS, PROTOCOL, SAMPLE_RATE, expect
 logger = logging.getLogger(__name__)
 
 SILENCE_LIMIT = 300
+# Writing to the database can take a NAS a second, so signs of life are only noted this often.
+NOTED_EVERY = 5
 MOST_LOSSES = 3
 AWAY_AFTER = 60
 # Two files of one recording may differ this much in length, in seconds.
@@ -305,9 +307,11 @@ class Queue:
                 self._library.update(song_id, progress=value)
 
     def received(self, job: str) -> dict[str, str]:
-        with self._lock, self._database.use() as db:
-            rows = db.execute("SELECT path, sha256 FROM received WHERE song_id = ?", (self._touch(job),)).fetchall()
-        return {row["path"]: row["sha256"] for row in rows}
+        """What an earlier try has sent, judged by the files themselves. Noting each one in the database is slow on a NAS."""
+        incoming = self._library.folder(self._touch(job)) / _INCOMING
+        paths = [path.relative_to(incoming).as_posix() for path in incoming.rglob("*")]
+        digests = {path: _digest(incoming / path) for path in paths if _PATH.fullmatch(path)}
+        return {path: digest for path, digest in digests.items() if digest}
 
     def put(self, job: str, path: str, content: bytes, sha256: str) -> None:
         if not _PATH.fullmatch(path):
@@ -324,8 +328,6 @@ class Queue:
             target = incoming / path
             target.parent.mkdir(parents=True, exist_ok=True)
             _publish(target, content)
-            with self._database.use() as db:
-                db.execute("INSERT OR REPLACE INTO received VALUES (?, ?, ?)", (song_id, path, sha256.lower()))
 
     def finish(self, job: str, frames: int, files: dict[str, str]) -> None:
         with self._lock:
@@ -375,7 +377,7 @@ class Queue:
             self._heard = self._now()
             self.check_silence()
             with self._database.use() as db:
-                row = db.execute("SELECT song_id, active FROM jobs WHERE id = ?", (job,)).fetchone()
+                row = db.execute("SELECT song_id, active, last_seen, used FROM jobs WHERE id = ?", (job,)).fetchone()
                 if row is None:
                     raise Gone("lost")
                 try:
@@ -384,7 +386,8 @@ class Queue:
                     raise Gone("deleted") from None
                 if not row["active"]:
                     raise Gone("lost")
-                db.execute("UPDATE jobs SET last_seen = ?, used = 1 WHERE id = ? AND active=1", (self._now(), job))
+                if not row["used"] or abs(self._now() - row["last_seen"]) >= NOTED_EVERY:
+                    db.execute("UPDATE jobs SET last_seen = ?, used = 1 WHERE id = ? AND active=1", (self._now(), job))
             return row["song_id"]
 
     def _end(self, job: str, *, completed: bool = False) -> None:
@@ -435,7 +438,7 @@ class Queue:
 
     def _clear_incoming(self, song_id: str) -> None:
         with self._database.use() as db:
-            db.execute("DELETE FROM received WHERE song_id = ?", (song_id,))
+            db.execute("DELETE FROM received WHERE song_id = ?", (song_id,))  # only older versions write there
         shutil.rmtree(self._library.folder(song_id) / _INCOMING, ignore_errors=True)
 
     def _forget(self, song_id: str) -> None:

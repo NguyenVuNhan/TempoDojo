@@ -383,3 +383,58 @@ def test_an_unfinished_song_from_before_there_were_pictures_gets_one(nas, q):
     path.write_text(json.dumps(old | {"youtube": "dQw4w9WgXcQ", "step": None}), encoding="utf-8")
     claim = q.claim()
     assert (claim["youtube"], claim["video"], nas.library.get(song)["hasVideo"]) == ("dQw4w9WgXcQ", True, True)
+
+
+def saves(nas, do):
+    """How often the database is written while `do` runs. On the NAS each time takes about a second."""
+    seen = []
+    nas.database._connection.set_trace_callback(seen.append)
+    try:
+        do()
+    finally:
+        nas.database._connection.set_trace_callback(None)
+    return sum(line.startswith(("INSERT", "UPDATE", "DELETE")) for line in seen)
+
+
+def test_sending_a_song_hardly_touches_the_database(nas, clock):
+    nas.song()
+    job = nas.queue.claim(PROTOCOL, None)["job"]
+    data, sha = b"piece", hashlib.sha256(b"piece").hexdigest()
+
+    def send(numbers):
+        for number in numbers:
+            nas.queue.put(job, f"parts/drums/{number:04}.flac", data, sha)
+
+    send([0])
+    assert saves(nas, lambda: send(range(1, 100))) == 0
+    clock.wait(10)
+    assert saves(nas, lambda: send(range(100, 200))) == 1
+    assert len(nas.queue.received(job)) == 200
+
+
+def test_a_worker_that_only_sends_is_not_given_up(nas, clock):
+    song = nas.song()
+    job = nas.queue.claim(PROTOCOL, None)["job"]
+    for number in range(20):
+        clock.wait(200)
+        nas.queue.put(job, f"parts/drums/{number:04}.flac", b"x", hashlib.sha256(b"x").hexdigest())
+        nas.queue.check_silence()
+    assert nas.library.get(song["id"])["status"] == "splitting"
+    clock.wait(301)
+    nas.queue.check_silence()
+    assert nas.library.get(song["id"])["status"] == "waiting"
+
+
+def test_only_what_is_really_there_counts_as_received(nas):
+    song = nas.song()
+    job = nas.queue.claim(PROTOCOL, None)["job"]
+    for name in ("0000", "0001", "0002"):
+        nas.queue.put(job, f"parts/drums/{name}.flac", b"whole", hashlib.sha256(b"whole").hexdigest())
+    folder = nas.library.folder(song["id"]) / ".incoming" / "parts/drums"
+    (folder / "0001.flac").write_bytes(b"")  # a power cut can leave a file without its content
+    (folder / "0002.flac").unlink()
+    (folder / "tmpabc").write_bytes(b"half")
+    received = nas.queue.received(job)
+    assert received["parts/drums/0000.flac"] == hashlib.sha256(b"whole").hexdigest()
+    assert received.get("parts/drums/0001.flac") != hashlib.sha256(b"whole").hexdigest()
+    assert set(received) <= {"parts/drums/0000.flac", "parts/drums/0001.flac"}
