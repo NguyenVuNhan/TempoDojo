@@ -16,6 +16,7 @@ from stemapp.shared import SAMPLE_RATE
 from stemapp.worker.audio import UnreadableAudio, decode_to_wav
 from stemapp.worker.fingerprint import fingerprint, same, shift
 from stemapp.worker.process import Failed, RunBeats, RunSplit, Same, Stopped, make_result
+from stemapp.worker.sections import SectionWork
 from stemapp.worker.video import PrepareVideo, prepare_video
 from stemapp.worker.youtube import RunFetch
 
@@ -51,30 +52,39 @@ class Worker:
     prepare_video: PrepareVideo = prepare_video
     stop: threading.Event = field(default_factory=threading.Event)
     managed: bool = False
+    sections: SectionWork | None = None
 
     def __post_init__(self) -> None:
         self.work_dir.mkdir(parents=True, exist_ok=True)
         self.nas = Nas(self.address, self.key)
         self.active = self.work_dir.parent / "active.json"
         self.drain = self.work_dir.parent / "drain.json"
+        if self.sections is not None and self.managed and self.sections.drain is None:
+            self.sections.drain = self.drain
 
     def run(self) -> int:
         logger.info("Asking %s for songs", self.address)
-        while not self.stop.is_set():
-            if self.managed and self.drain.exists() and not self.active.exists():
-                return 42
-            wait: float = ASK_EVERY
-            try:
-                if self.run_once():
-                    wait = 0
-            except Refused as error:
-                logger.error("The NAS refused this worker: %s", error)
-                wait = ASK_AGAIN_AFTER_REFUSAL
-            except Exception:
-                logger.exception("Something unexpected went wrong")
-                wait = ASK_AGAIN_AFTER_REFUSAL
-            self.stop.wait(wait)
-        return 0
+        if self.sections is not None:
+            self.sections.start_install(self.stop)
+        try:
+            while not self.stop.is_set():
+                if self.managed and self.drain.exists() and not self.active.exists():
+                    return 42
+                wait: float = ASK_EVERY
+                try:
+                    if self.run_once():
+                        wait = 0
+                except Refused as error:
+                    logger.error("The NAS refused this worker: %s", error)
+                    wait = ASK_AGAIN_AFTER_REFUSAL
+                except Exception:
+                    logger.exception("Something unexpected went wrong")
+                    wait = ASK_AGAIN_AFTER_REFUSAL
+                self.stop.wait(wait)
+            return 0
+        finally:
+            if self.sections is not None:
+                self.sections.close()
 
     def run_once(self) -> bool:
         """Returns whether there was a song to work on."""
@@ -102,6 +112,8 @@ class Worker:
             logger.info("The NAS no longer needs the result for %s", have)
             shutil.rmtree(self.work_dir / have, ignore_errors=True)
         if claim is None:
+            if self.sections is not None and not (self.managed and self.drain.exists()) and not self.stop.is_set():
+                return self.sections.run_once(self.stop)
             return False
         folder = self.work_dir / claim["song"]
         try:

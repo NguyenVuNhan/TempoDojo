@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { DEFAULT_MIX, YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
+import { DEFAULT_MIX, YOUTUBE_RATES, fillsBefore, normalizeRange, sectionEnd, sectionTitles, shownList, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
 import type { LostReason, SplitPlayer, SplitState } from '@tempodojo/stem-player';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
@@ -15,9 +15,12 @@ import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { SoundBanner } from '../platform/SoundBanner';
 import { useSoundState } from '../platform/useSoundState';
 import { useWakeLock } from '../platform/useWakeLock';
+import type { FoundTools } from '../stem/useFoundSections';
 import { FillBar } from './FillBar';
 import { SectionClean } from './SectionClean';
-import { SectionsSheet } from './SectionsSheet';
+import { SectionsButton } from './SectionsButton';
+import { SectionsSheet, type FoundFinding } from './SectionsSheet';
+import { SectionStrip } from './SectionStrip';
 import { SongBar } from './SongBar';
 import { SoundsSheet } from './SoundsSheet';
 import { TrainerControls } from './TrainerControls';
@@ -48,6 +51,7 @@ export interface YoutubePlayerScreenProps {
   };
   /** Shown above the controls. */
   note?: ReactNode;
+  finding?: FoundTools;
 }
 
 /** Shortest A–B loop. */
@@ -103,6 +107,7 @@ export function YoutubePlayerScreen({
   pollMs = 250,
   split,
   note,
+  finding,
 }: YoutubePlayerScreenProps) {
   const [current, setCurrent] = useState<Song>(song);
   const currentRef = useRef(current);
@@ -137,11 +142,20 @@ export function YoutubePlayerScreen({
   const [clock, setClock] = useState({ time: 0, duration: 0 });
 
   const screenRef = useRef<HTMLElement>(null);
+  const dockedSlotRef = useRef<HTMLDivElement>(null);
+  const restoreSectionsFocusRef = useRef(false);
   const videoSlotRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<VideoPlayer | null>(null);
   const splitPlayerRef = useRef<SplitPlayer | null>(null);
   const drumsRef = useRef(drums);
   drumsRef.current = drums;
+  const unavailableRef = useRef(unavailable);
+  unavailableRef.current = unavailable;
+  const allowedRatesRef = useRef(allowedRates);
+  allowedRatesRef.current = allowedRates;
+  const found = finding?.found ?? null;
+  const shiftRef = useRef(found?.shift ?? 0);
+  shiftRef.current = found?.shift ?? 0;
   const playingRef = useRef(false);
   const previewing = useRef(false);
   const previewingMixRef = useRef(false);
@@ -180,10 +194,35 @@ export function YoutubePlayerScreen({
   const anySheetOpen = speedOpen || optionsOpen || sectionsOpen || soundsOpen || allSettingsOpen;
   const fill = useFillScreen({ enabled: hasSplit, sheetOpen: anySheetOpen });
   const filling = fill.active;
+  const fillingRef = useRef(filling);
+  fillingRef.current = filling;
 
   useEffect(() => {
     if (!filling) setAllSettingsOpen(false);
   }, [filling]);
+
+  // Restore focus to More or All settings after closing the docked sheet via Done or Escape.
+  useEffect(() => {
+    if (sectionsOpen || !restoreSectionsFocusRef.current) return;
+    restoreSectionsFocusRef.current = false;
+    const selector = fillingRef.current ? '.fill-btn--settings' : '.song-dock-options';
+    screenRef.current?.querySelector<HTMLButtonElement>(selector)?.focus({ preventScroll: true });
+  }, [sectionsOpen]);
+
+  // Escape outside the docked sheet also closes it; inside, React handles inputs before Sheet.
+  useEffect(() => {
+    if (!sectionsOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (e.target instanceof Node && dockedSlotRef.current?.contains(e.target)) return;
+      e.preventDefault();
+      restoreSectionsFocusRef.current = true;
+      setSectionsOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [sectionsOpen]);
 
   // The trainer counts passes, so it only owns the speed while something is looping.
   const shownTrainer = current.trainer && youtubeTrainer(current.trainer);
@@ -560,6 +599,67 @@ export function YoutubePlayerScreen({
     setLoopPoints(start, end);
     setLoopOn(true);
     videoRef.current?.seek(start);
+  };
+
+  const setLoopPointsRef = useRef(setLoopPoints);
+  setLoopPointsRef.current = setLoopPoints;
+  const stopCountInRef = useRef(stopCountIn);
+  stopCountInRef.current = stopCountIn;
+  const showPlayingRef = useRef(showPlaying);
+  showPlayingRef.current = showPlaying;
+
+  // Keeps one identity per `finding` so the open part editor does not restart its polling timer.
+  const sheetFinding = useMemo<FoundFinding | undefined>(() => {
+    if (!finding) return undefined;
+    return {
+      tools: finding,
+      time() {
+        return (videoRef.current?.time() ?? 0) - shiftRef.current;
+      },
+      onHear(at: number) {
+        const video = videoRef.current;
+        if (!video || unavailableRef.current || !allowedRatesRef.current) return;
+        const target = Math.max(0, at + shiftRef.current);
+        // A loop elsewhere would jump back before the new start, 2 s from here, is heard.
+        const { pointA: a, pointB: b } = loopStateRef.current;
+        if (a !== null && b !== null && (target < a || target + 2 >= b)) setLoopOn(false);
+        stopCountInRef.current();
+        setStalled(false);
+        if (!playingRef.current) {
+          showPlayingRef.current(true);
+          if (!splitPlayerRef.current) {
+            startTimer.current = window.setTimeout(() => {
+              if (logged.current) return;
+              video.pause();
+              showPlayingRef.current(false);
+              setStalled(true);
+            }, START_TIMEOUT_MS);
+          }
+        }
+        video.seek(target);
+        video.play();
+      },
+      onLoop(start: number, end: number) {
+        const shift = shiftRef.current;
+        const a = roundTenth(Math.max(0, start + shift));
+        const b = roundTenth(Math.max(0, end + shift));
+        const loopStart = Math.min(a, b);
+        const loopEnd = Math.max(a, b);
+        if (loopEnd <= loopStart) return;
+        setLoopPointsRef.current(loopStart, loopEnd);
+        setLoopOn(true);
+        videoRef.current?.seek(loopStart);
+      },
+    };
+  }, [finding]);
+
+  const closeSectionsForSheet = () => {
+    restoreSectionsFocusRef.current = false;
+    setSectionsOpen(false);
+  };
+
+  const handleSectionsClose = () => {
+    restoreSectionsFocusRef.current = true;
     setSectionsOpen(false);
   };
 
@@ -666,6 +766,38 @@ export function YoutubePlayerScreen({
     return null;
   };
 
+  const fillWords = useMemo<{ now?: string; next?: string; fill?: boolean }>(() => {
+    if (!filling || !found || found.state !== 'ready' || clock.duration <= 0) return {};
+    const list = shownList(found);
+    if (list.length === 0) return {};
+
+    const titles = sectionTitles(list);
+    const shift = found.shift;
+    const parts: { id: string; title: string; videoStart: number; videoEnd: number }[] = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const end = sectionEnd(list, i, found.duration);
+      const videoStart = Math.max(0, Math.min(clock.duration, list[i].start + shift));
+      const videoEnd = Math.max(0, Math.min(clock.duration, end + shift));
+      if (videoEnd <= videoStart) continue;
+      parts.push({ id: list[i].id, title: titles[i], videoStart, videoEnd });
+    }
+
+    const idx = parts.findIndex((p, i) => {
+      const isLast = i + 1 === parts.length;
+      return clock.time >= p.videoStart && (isLast ? clock.time <= p.videoEnd : clock.time < p.videoEnd);
+    });
+    if (idx < 0) return {};
+
+    const nextPart = parts[idx + 1];
+    const fill = nextPart ? fillsBefore(found).some((f) => f.section === nextPart.id) : false;
+
+    return {
+      now: parts[idx].title,
+      next: nextPart?.title,
+      fill,
+    };
+  }, [filling, found, clock.time, clock.duration]);
+
   const abReady = pointA !== null && pointB !== null;
   const setRange: LoopRange | null = abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
   const currentRange = loopOn ? setRange : null;
@@ -704,6 +836,7 @@ export function YoutubePlayerScreen({
       data-playing={playing}
       data-fill={filling ? 'true' : undefined}
       data-turned={fill.turned ? 'true' : undefined}
+      data-docked={sectionsOpen ? 'true' : undefined}
     >
       <StatusLine />
 
@@ -806,37 +939,39 @@ export function YoutubePlayerScreen({
       </div>
 
       <section className="deck" aria-label="Loop">
-        <LoopTrack
-          length={clock.duration}
-          a={pointA}
-          b={pointB}
-          loopOn={loopOn}
-          position={clock.time}
-          step={0.5}
-          minGap={MIN_LOOP_SEC}
-          marks={minuteMarks}
-          describe={(_, v) => formatTime(v)}
-          onChange={handleBracketChange}
-          onDraft={setDraft}
-          onSeek={(time) => {
-            if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
-            videoRef.current?.seek(time);
-          }}
-          onPreview={(time) => {
-            previewing.current = time !== null;
-            // Avoid restarting YouTube buffering on every pointer event. Flush on release.
-            if (time !== null) pendingSeek.current = time;
-            const delay = 120 - (performance.now() - lastSeek.current);
-            if (time === null || delay <= 0) {
-              flushSeek();
-              if (time === null) lastSeek.current = -Infinity;
-            } else {
-              window.clearTimeout(seekTimer.current);
-              seekTimer.current = window.setTimeout(flushSeek, delay);
-            }
-          }}
-          onMark={handleMark}
-        />
+        <SectionStrip found={found} own={current.sections} time={clock.time} duration={clock.duration}>
+          <LoopTrack
+            length={clock.duration}
+            a={pointA}
+            b={pointB}
+            loopOn={loopOn}
+            position={clock.time}
+            step={0.5}
+            minGap={MIN_LOOP_SEC}
+            marks={minuteMarks}
+            describe={(_, v) => formatTime(v)}
+            onChange={handleBracketChange}
+            onDraft={setDraft}
+            onSeek={(time) => {
+              if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
+              videoRef.current?.seek(time);
+            }}
+            onPreview={(time) => {
+              previewing.current = time !== null;
+              // Avoid restarting YouTube buffering on every pointer event. Flush on release.
+              if (time !== null) pendingSeek.current = time;
+              const delay = 120 - (performance.now() - lastSeek.current);
+              if (time === null || delay <= 0) {
+                flushSeek();
+                if (time === null) lastSeek.current = -Infinity;
+              } else {
+                window.clearTimeout(seekTimer.current);
+                seekTimer.current = window.setTimeout(flushSeek, delay);
+              }
+            }}
+            onMark={handleMark}
+          />
+        </SectionStrip>
 
         <SectionClean sections={current.sections} range={currentRange} percent={Math.round(effectiveRate * 100)} onChange={(sections) => persist({ sections })} />
 
@@ -853,9 +988,15 @@ export function YoutubePlayerScreen({
           drums={drums}
           onDrums={handleDrums}
           onExit={fill.exit}
-          onSettings={() => setAllSettingsOpen(true)}
+          onSettings={() => {
+            closeSectionsForSheet();
+            setAllSettingsOpen(true);
+          }}
           count={count}
           notice={noticeContent}
+          now={fillWords.now}
+          next={fillWords.next}
+          fill={fillWords.fill}
           sheetOpen={anySheetOpen}
         />
       ) : (
@@ -867,13 +1008,26 @@ export function YoutubePlayerScreen({
           loopDisabled={!abReady}
           onLoop={handleLoop}
           percent={Math.round(effectiveRate * 100)}
-          onSpeed={() => setSpeedOpen(true)}
-          onOptions={() => setOptionsOpen(true)}
+          onSpeed={() => {
+            closeSectionsForSheet();
+            setSpeedOpen(true);
+          }}
+          onOptions={() => {
+            closeSectionsForSheet();
+            setOptionsOpen(true);
+          }}
           drums={split ? drums : undefined}
           onDrums={split ? handleDrums : undefined}
           click={hasBeats ? clickOn : undefined}
           onClickTrack={hasBeats ? handleClickTrack : undefined}
-          onSounds={split ? () => setSoundsOpen(true) : undefined}
+          onSounds={
+            split
+              ? () => {
+                  closeSectionsForSheet();
+                  setSoundsOpen(true);
+                }
+              : undefined
+          }
           notice={noticeContent}
         />
       )}
@@ -916,17 +1070,14 @@ export function YoutubePlayerScreen({
               <span>Sounds</span>
             </button>
           )}
-          <button
-            type="button"
-            className="text-button fill-settings-item"
-            aria-haspopup="dialog"
-            onClick={() => {
+          <SectionsButton
+            found={found}
+            own={current.sections.length}
+            onOpen={() => {
               setAllSettingsOpen(false);
               setSectionsOpen(true);
             }}
-          >
-            <span>Sections</span>
-          </button>
+          />
           <button
             type="button"
             className="text-button fill-settings-item"
@@ -1008,17 +1159,15 @@ export function YoutubePlayerScreen({
           </label>
           {current.bpm === null && <p className="deck-hint">Add the song&apos;s BPM to count in.</p>}
         </section>
-        <section className="field song-options-links">
-          <button
-            type="button"
-            className="text-button"
-            onClick={() => {
+        <section className="field song-options-links song-options-links--stack">
+          <SectionsButton
+            found={found}
+            own={current.sections.length}
+            onOpen={() => {
               setOptionsOpen(false);
               setSectionsOpen(true);
             }}
-          >
-            Sections
-          </button>
+          />
           {pointA !== null && (
             <button type="button" className="text-button" onClick={clearLoop}>
               Clear loop
@@ -1027,17 +1176,21 @@ export function YoutubePlayerScreen({
         </section>
       </Sheet>
 
-      <SectionsSheet
-        open={sectionsOpen}
-        song={current}
-        currentRange={setRange}
-        looping={loopOn}
-        exercises={exercises}
-        onChange={(sections: Section[]) => persist({ sections })}
-        onLoop={handleLoopSection}
-        onOpenExercise={onOpenExercise}
-        onClose={() => setSectionsOpen(false)}
-      />
+      <div ref={dockedSlotRef} className="yt-sections-slot">
+        <SectionsSheet
+          open={sectionsOpen}
+          docked
+          song={current}
+          currentRange={setRange}
+          looping={loopOn}
+          exercises={exercises}
+          onChange={(sections: Section[]) => persist({ sections })}
+          onLoop={handleLoopSection}
+          onOpenExercise={onOpenExercise}
+          onClose={handleSectionsClose}
+          finding={sheetFinding}
+        />
+      </div>
 
       {split && (
         <SoundsSheet

@@ -7,10 +7,22 @@ export interface SheetProps {
   onClose: () => void;
   children: ReactNode;
   doneLabel?: string;
+  /** Render inline inside the container without a backdrop, modal state, or focus trap. */
+  docked?: boolean;
+  /** Optional controls shown in the header before Done. */
+  actions?: ReactNode;
 }
 
-/** Bottom sheet (side panel on wide screens): a labelled modal dialog that closes on Done, Escape or the backdrop. */
-export function Sheet({ open, title, onClose, children, doneLabel = 'Done' }: SheetProps) {
+/** Bottom sheet (side panel on wide screens, or docked inline): a labelled dialog that closes on Done or Escape. */
+export function Sheet({
+  open,
+  title,
+  onClose,
+  children,
+  doneLabel = 'Done',
+  docked = false,
+  actions,
+}: SheetProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
 
@@ -18,7 +30,7 @@ export function Sheet({ open, title, onClose, children, doneLabel = 'Done' }: Sh
   useEffect(() => {
     if (!open) return;
     const opener = document.activeElement;
-    panel.current?.focus();
+    panel.current?.focus({ preventScroll: true });
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
     };
@@ -49,29 +61,45 @@ export function Sheet({ open, title, onClose, children, doneLabel = 'Done' }: Sh
   };
 
   if (!open) return null;
-  return (
-    <div className="sheet-backdrop" onClick={onClose}>
-      <div
-        ref={panel}
-        className="sheet"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        onClick={(e) => e.stopPropagation()}
-        onKeyDown={(e) => {
-          if (e.key === 'Escape') onClose();
-          if (e.key === 'Tab') keepFocusInside(e);
-        }}
-      >
-        <header className="sheet-head">
-          <h2 id={titleId}>{title}</h2>
+
+  const dialog = (
+    <div
+      ref={panel}
+      className={docked ? 'sheet sheet-docked' : 'sheet'}
+      data-docked={docked ? 'true' : undefined}
+      role="dialog"
+      aria-modal={docked ? undefined : 'true'}
+      aria-labelledby={titleId}
+      tabIndex={-1}
+      onClick={docked ? undefined : (e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') onClose();
+        if (!docked && e.key === 'Tab') keepFocusInside(e);
+      }}
+    >
+      <header className="sheet-head">
+        <h2 id={titleId}>{title}</h2>
+        {actions ? (
+          <div className="sheet-head-actions">
+            {actions}
+            <button type="button" className="sheet-done" onClick={onClose}>
+              {doneLabel}
+            </button>
+          </div>
+        ) : (
           <button type="button" className="sheet-done" onClick={onClose}>
             {doneLabel}
           </button>
-        </header>
-        <div className="sheet-body">{children}</div>
-      </div>
+        )}
+      </header>
+      <div className="sheet-body">{children}</div>
+    </div>
+  );
+
+  if (docked) return dialog;
+  return (
+    <div className="sheet-backdrop" onClick={onClose}>
+      {dialog}
     </div>
   );
 }

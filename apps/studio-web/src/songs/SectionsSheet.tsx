@@ -1,17 +1,27 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { TRACKS, type Exercise } from '@tempodojo/core-ladder';
 import {
   newSection,
   normalizeRange,
   rangeLabel,
+  sectionEnd,
+  sectionTitles,
   type LoopRange,
   type Section,
   type Song,
 } from '@tempodojo/core-songlab';
 import { Sheet } from '@tempodojo/ui-kit';
 import { TRACK_LABEL } from '../ladder/labels';
+import {
+  FoundSections,
+  matchesFoundRange,
+  useStepBatch,
+  type FoundFinding,
+} from './FoundSections';
 import { sameRange } from './SectionClean';
 import './sections.css';
+
+export type { FoundFinding };
 
 export interface SectionsSheetProps {
   open: boolean;
@@ -26,6 +36,8 @@ export interface SectionsSheetProps {
   onClose: () => void;
   confirm?: (m: string) => boolean;
   makeId?: () => string;
+  docked?: boolean;
+  finding?: FoundFinding;
 }
 
 const defaultConfirm = (m: string) => window.confirm(m);
@@ -138,22 +150,54 @@ export function SectionsSheet({
   onClose,
   confirm = defaultConfirm,
   makeId = defaultMakeId,
+  docked = false,
+  finding,
 }: SectionsSheetProps) {
-  const defaultName = `Section ${song.sections.length + 1}`;
+  const ownHeadingId = useId();
+  const found = finding?.tools.found ?? null;
+  const readyFound = found?.state === 'ready' ? found : null;
+  const batch = useStepBatch(readyFound, finding?.tools, open);
+  const foundTitles = useMemo(() => sectionTitles(batch.list), [batch.list]);
+
+  let loopingFoundTitle: string | null = null;
+  if (readyFound && looping && currentRange) {
+    const idx = batch.list.findIndex((part, i) =>
+      matchesFoundRange(
+        currentRange,
+        part.start,
+        sectionEnd(batch.list, i, readyFound.duration),
+        readyFound.shift,
+      ),
+    );
+    if (idx >= 0) loopingFoundTitle = foundTitles[idx];
+  }
+
+  const defaultName = loopingFoundTitle ?? `Section ${song.sections.length + 1}`;
   const [newName, setNewName] = useState(defaultName);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [editingFoundId, setEditingFoundId] = useState<string | null>(null);
+
+  const findingToolsRef = useRef(finding?.tools);
+  findingToolsRef.current = finding?.tools;
 
   useEffect(() => {
     if (open) {
-      setNewName(`Section ${song.sections.length + 1}`);
+      setNewName(defaultName);
     }
-  }, [open, song.sections.length]);
+  }, [open, defaultName]);
 
   useEffect(() => {
     if (open) {
       setEditingId(null);
+      setEditingFoundId(null);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (open && found?.state === 'waiting') {
+      findingToolsRef.current?.look();
+    }
+  }, [open, found?.state]);
 
   const matchingSection = currentRange
     ? song.sections.find((s) => sameRange(s.range, currentRange)) ?? null
@@ -170,9 +214,54 @@ export function SectionsSheet({
     onChange([...song.sections, section]);
   };
 
+  const handleClose = () => {
+    batch.flush();
+    onClose();
+  };
+
+  const showFound = Boolean(finding && found);
+  const headerActions = readyFound ? (
+    <button
+      type="button"
+      className="sheet-done sheet-undo"
+      disabled={!batch.canUndo}
+      onClick={batch.undo}
+    >
+      Undo
+    </button>
+  ) : undefined;
+
   return (
-    <Sheet open={open} title="Sections" onClose={onClose}>
-      <section className="field">
+    <Sheet
+      open={open}
+      docked={docked}
+      title="Sections"
+      actions={headerActions}
+      onClose={handleClose}
+    >
+      {finding && found && (
+        <FoundSections
+          songId={song.id}
+          found={found}
+          finding={finding}
+          batch={batch}
+          currentRange={currentRange}
+          looping={looping}
+          editingId={editingFoundId}
+          onEditChange={(id) => {
+            if (id) setEditingId(null);
+            setEditingFoundId(id);
+          }}
+          makeId={makeId}
+        />
+      )}
+
+      <section className="field" aria-labelledby={showFound ? ownHeadingId : undefined}>
+        {showFound && (
+          <h3 id={ownHeadingId} className="field-label">
+            Your sections
+          </h3>
+        )}
         {!currentRange ? (
           <p className="empty-note">
             Set a loop first, then save it here as a section.
@@ -243,9 +332,13 @@ export function SectionsSheet({
                     className="section-edit"
                     aria-expanded={editing}
                     aria-label={`Edit ${section.name}`}
-                    onClick={() =>
-                      setEditingId(editing ? null : section.id)
-                    }
+                    onClick={() => {
+                      if (!editing) {
+                        batch.flush();
+                        setEditingFoundId(null);
+                      }
+                      setEditingId(editing ? null : section.id);
+                    }}
                   >
                     {editing ? 'Close' : 'Edit'}
                   </button>
@@ -295,6 +388,12 @@ export function SectionsSheet({
           })}
         </ul>
       </section>
+
+      {readyFound && (
+        <p className="found-footer">
+          STEM keeps your corrections to find out which of its models works best.
+        </p>
+      )}
     </Sheet>
   );
 }

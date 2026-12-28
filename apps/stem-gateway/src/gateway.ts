@@ -16,6 +16,7 @@ const ROUTES: [string, RegExp][] = [
   ['GET', /^songs\/[0-9a-f]{16}$/],
   ['DELETE', /^songs\/[0-9a-f]{16}$/],
   ['POST', /^songs\/[0-9a-f]{16}\/used$/],
+  ['PUT', /^songs\/[0-9a-f]{16}\/sections$/],
   ['GET', /^songs\/[0-9a-f]{16}\/[a-z]+\/[0-9]{4}\.m4a$/],
 ];
 const HERE = '/api/stem/';

@@ -1,3 +1,5 @@
+import type { FoundSections } from './found';
+
 export type SongKind = 'gp' | 'youtube' | 'pdf';
 
 /** Bars are 1-based and inclusive; times are seconds. */
@@ -54,6 +56,8 @@ export interface Song {
   stem?: SongStem | null;
   /** Volumes and click of a split song. Missing: every part 100, click off at 60. */
   mix?: SongMix | null;
+  /** Sections found by STEM, with the person's own corrections and undo stack. */
+  found?: FoundSections | null;
   createdAt: number;
   lastOpenedAt: number | null;
 }

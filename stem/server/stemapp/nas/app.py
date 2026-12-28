@@ -21,16 +21,19 @@ from stemapp.nas.queue import BadFile, Gone, Missing, Queue, WrongVersion
 from stemapp.nas.routes_app import create_app_api
 from stemapp.nas.routes_deploy import deploy_routes
 from stemapp.nas.routes_people import people_routes
+from stemapp.nas.routes_sections import section_scores_routes, section_worker_routes
 from stemapp.nas.routes_songs import songs_routes, usage_routes
 from stemapp.nas.routes_worker import worker_routes
+from stemapp.nas.sections import Sections
 from stemapp.nas.settings import Settings
 from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
 
 
 def create_app(
     config: Config, database: Database, library: Library, people: People, settings: Settings, queue: Queue,
-    passes: Passes, entries: Entries, busy: Busy,
+    passes: Passes, entries: Entries, busy: Busy, sections: Sections | None = None,
 ) -> FastAPI:
+    sections = sections or Sections(database, library, queue)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
     @app.get("/internal/requests")
@@ -79,9 +82,11 @@ def create_app(
                 "coordinator": queue.coordinator}
 
     app.include_router(people_routes(people, passes, entries, config.sign_in))
-    app.include_router(songs_routes(library, settings, queue, entries))
+    app.include_router(songs_routes(library, settings, queue, entries, sections))
     app.include_router(usage_routes(library, entries))
     app.include_router(worker_routes(queue))
+    app.include_router(section_worker_routes(sections))
+    app.include_router(section_scores_routes(database, library))
     app.include_router(deploy_routes(config.data_dir))
 
     if config.web_dir is not None:
@@ -113,6 +118,7 @@ class Parts(NamedTuple):
     app_api: FastAPI
     passes: Passes
     entries: Entries
+    sections: Sections
 
 
 def build(config: Config) -> Parts:
@@ -122,11 +128,12 @@ def build(config: Config) -> Parts:
     queue = Queue(database, library)
     settings = Settings(database)
     entries = Entries(database, library, queue)
+    sections = Sections(database, library, queue)
     queue.on_same, queue.on_named = entries.moved, entries.named
     passes, busy = Passes(database), Busy()
     if not config.sign_in:
         people.ensure_owner()
-    app = create_app(config, database, library, people, settings, queue, passes, entries, busy)
-    app_api = create_app_api(database, library, queue, passes, entries, busy)
+    app = create_app(config, database, library, people, settings, queue, passes, entries, busy, sections)
+    app_api = create_app_api(database, library, queue, passes, entries, busy, sections)
     importer = Importer(config.data_dir / "import", library, people, settings)
-    return Parts(app, database, people, queue, importer, app_api, passes, entries)
+    return Parts(app, database, people, queue, importer, app_api, passes, entries, sections)

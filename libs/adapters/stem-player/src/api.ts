@@ -1,3 +1,10 @@
+import type {
+  DrumMarks,
+  FoundSection,
+  MySections,
+  SectionKind,
+  SectionsAnswer,
+} from '@tempodojo/core-songlab';
 import type { StemApi, StemSong } from './contract';
 import { StemError } from './contract';
 
@@ -6,6 +13,19 @@ export const AWAY = "STEM can't be reached right now.";
 const BASE = '/api/stem';
 const DEFAULT_LIMIT_MS = 25_000;
 const RETRY_DELAYS_MS = [1_000, 2_000, 4_000, 5_000];
+const SECTION_KINDS = new Set<SectionKind>([
+  'intro',
+  'verse',
+  'prechorus',
+  'chorus',
+  'bridge',
+  'solo',
+  'inst',
+  'break',
+  'outro',
+  'other',
+]);
+const SECTION_STATES = new Set<SectionsAnswer['state']>(['waiting', 'ready', 'none']);
 
 function away(): StemError {
   return new StemError('away', AWAY);
@@ -13,6 +33,83 @@ function away(): StemError {
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === 'number' && Number.isFinite(value);
+}
+
+function parseFoundSection(value: unknown): FoundSection | null {
+  if (!isObject(value)) return null;
+  if (typeof value.id !== 'string' || value.id.length === 0) return null;
+  if (!isFiniteNumber(value.start) || value.start < 0) return null;
+  if (typeof value.kind !== 'string' || !SECTION_KINDS.has(value.kind as SectionKind)) return null;
+  if (value.name !== undefined && typeof value.name !== 'string') return null;
+
+  const section: FoundSection = {
+    id: value.id,
+    start: value.start,
+    kind: value.kind as SectionKind,
+  };
+  if (value.name !== undefined) section.name = value.name;
+  return section;
+}
+
+function parseFoundList(value: unknown): FoundSection[] | null {
+  if (!Array.isArray(value)) return null;
+  const list: FoundSection[] = [];
+  for (const item of value) {
+    const parsed = parseFoundSection(item);
+    if (!parsed) return null;
+    list.push(parsed);
+  }
+  return list;
+}
+
+function parseDrumMarks(value: unknown): DrumMarks | null {
+  if (!isObject(value)) return null;
+  if (!Array.isArray(value.changes) || !value.changes.every(isFiniteNumber)) return null;
+  if (!Array.isArray(value.fills)) return null;
+  const fills: [number, number][] = [];
+  for (const item of value.fills) {
+    if (!Array.isArray(item) || item.length !== 2 || !isFiniteNumber(item[0]) || !isFiniteNumber(item[1])) {
+      return null;
+    }
+    fills.push([item[0], item[1]]);
+  }
+  return { changes: [...value.changes], fills };
+}
+
+function parseMySections(value: unknown): MySections | null {
+  if (!isObject(value)) return null;
+  if (typeof value.base !== 'string') return null;
+  const list = parseFoundList(value.list);
+  if (!list) return null;
+  if (typeof value.checked !== 'boolean') return null;
+  if (!isFiniteNumber(value.changedAt)) return null;
+  return { base: value.base, list, checked: value.checked, changedAt: value.changedAt };
+}
+
+function parseSectionsAnswer(value: unknown): SectionsAnswer | null {
+  if (!isObject(value)) return null;
+  if (typeof value.state !== 'string' || !SECTION_STATES.has(value.state as SectionsAnswer['state'])) {
+    return null;
+  }
+  if (value.run !== null && typeof value.run !== 'string') return null;
+  const list = parseFoundList(value.list);
+  if (!list) return null;
+  const drums = parseDrumMarks(value.drums);
+  if (!drums) return null;
+  const mine = value.mine === null ? null : parseMySections(value.mine);
+  if (value.mine !== null && !mine) return null;
+
+  return {
+    state: value.state as SectionsAnswer['state'],
+    run: value.run,
+    list,
+    drums,
+    mine,
+  };
 }
 
 async function readJsonObject(response: Response): Promise<Record<string, unknown> | null> {
@@ -112,7 +209,19 @@ export function createStemApi(
 
   function parseSong(data: Record<string, unknown>): StemSong {
     if (typeof data.id !== 'string' || typeof data.status !== 'string') throw away();
-    return data as unknown as StemSong;
+    if (!('sections' in data)) return data as unknown as StemSong;
+    const sections = parseSectionsAnswer(data.sections);
+    const { sections: ignored, ...rest } = data;
+    void ignored;
+    return (sections ? { ...rest, sections } : rest) as unknown as StemSong;
+  }
+
+  function parseSaveSections(data: Record<string, unknown>): { mine: MySections; kept: string[] } {
+    const mine = parseMySections(data.mine);
+    if (!mine || !Array.isArray(data.kept) || !data.kept.every((x): x is string => typeof x === 'string')) {
+      throw away();
+    }
+    return { mine, kept: [...data.kept] };
   }
 
   return {
@@ -145,6 +254,9 @@ export function createStemApi(
     },
     async used(id) {
       await requestEmpty('POST', `/songs/${encode(id)}/used`);
+    },
+    async saveSections(id, body) {
+      return parseSaveSections(await requestJson('PUT', `/songs/${encode(id)}/sections`, body));
     },
     pieceUrl(id, part, index) {
       return `${BASE}/songs/${encode(id)}/${encode(part)}/${String(index).padStart(4, '0')}.m4a`;

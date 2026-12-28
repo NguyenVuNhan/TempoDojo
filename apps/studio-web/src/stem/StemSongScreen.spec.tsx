@@ -34,6 +34,7 @@ function makeLibrary(initialSong: Song) {
     update: vi.fn(async (next: Song) => {
       songs = songs.map((s) => (s.id === next.id ? next : s));
     }),
+    setFound: vi.fn(async () => undefined),
     setStem: vi.fn(async (songId: string, stem: SongStem | null) => {
       songs = songs.map((s) => (s.id === songId ? { ...s, stem } : s));
     }),

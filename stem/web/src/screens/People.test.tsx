@@ -24,7 +24,7 @@ const BUSY = row({ id: 3, name: 'Pat', devices: 2, songs: 4, plays7: 1, plays30:
 const OFF = row({ id: 4, name: 'Kim', devices: 1, off: true });
 
 const show = (props: Partial<Parameters<typeof People>[0]> = {}) =>
-  render(<People onBack={vi.fn()} onOpen={vi.fn()} onSplits={vi.fn()} {...props} />);
+  render(<People onBack={vi.fn()} onOpen={vi.fn()} onSplits={vi.fn()} onSections={vi.fn()} {...props} />);
 
 function setClipboard(writeText: ((text: string) => Promise<void>) | undefined) {
   Object.defineProperty(navigator, 'clipboard', {

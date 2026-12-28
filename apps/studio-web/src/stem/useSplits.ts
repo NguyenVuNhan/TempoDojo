@@ -4,6 +4,7 @@ import { AWAY, patiently, StemError, type StemSong } from '@tempodojo/stem-playe
 import type { StemLibrary } from '../songs/types';
 import { foundIn } from './fill-song';
 import type { Stem } from './types';
+import { mergeFound } from './useFoundSections';
 
 export type SplitView =
   | { kind: 'none' }
@@ -327,6 +328,10 @@ export function useSplits(
             setSongView(latest.id, viewFromStemSong(answer));
             await libraryRef.current.fill?.(latest.id, foundIn(answer));
             if (!active || !mountedRef.current) return;
+            if (answer.sections) {
+              await libraryRef.current.setFound?.(latest.id, (cur) => mergeFound(cur, answer));
+              if (!active || !mountedRef.current) return;
+            }
 
             if (answer.status === 'ready') {
               const stillThere = libraryRef.current.songs.find((s) => s.id === latest.id);
@@ -383,6 +388,10 @@ export function useSplits(
                   await libraryRef.current.setStem(latest.id, nextStem);
                   await libraryRef.current.fill?.(latest.id, foundIn(added));
                   if (!active || !mountedRef.current) return;
+                  if (added.sections) {
+                    await libraryRef.current.setFound?.(latest.id, (cur) => mergeFound(cur, added));
+                    if (!active || !mountedRef.current) return;
+                  }
                 }
               } catch (addErr) {
                 if (!active || !mountedRef.current) return;
@@ -490,6 +499,9 @@ export function useSplits(
         setSongView(song.id, viewFromStemSong(result));
         await libraryRef.current.setStem(song.id, nextStem);
         await libraryRef.current.fill?.(song.id, foundIn(result));
+        if (result.sections && mountedRef.current) {
+          await libraryRef.current.setFound?.(song.id, (cur) => mergeFound(cur, result));
+        }
       } catch (err) {
         if (!mountedRef.current) return;
         if (err instanceof StemError && err.kind === 'signed-out') {

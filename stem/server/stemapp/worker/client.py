@@ -5,12 +5,13 @@ import json
 import logging
 import ssl
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any, BinaryIO, TypeVar
 from urllib.parse import quote, urlsplit
 
-from stemapp.shared import PROTOCOL
+from stemapp.shared import PROTOCOL, SECTIONS_PROTOCOL
 
 logger = logging.getLogger(__name__)
 
@@ -33,6 +34,10 @@ class DiskError(Exception):
 
 class Rejected(Exception):
     """The NAS will never accept this, so trying again is pointless."""
+
+    def __init__(self, message: str, status: int = 0) -> None:
+        super().__init__(message)
+        self.status = status
 
 
 class Refused(Exception):
@@ -143,7 +148,7 @@ class Nas:
             raise NasFull(detail)
         if status >= 500 or status in (408, 429):
             raise Offline(detail)
-        raise Rejected(f"The NAS refused {method} {path}: {detail}")
+        raise Rejected(f"The NAS refused {method} {path}: {detail}", status=status)
 
     @staticmethod
     def _save(response: http.client.HTTPResponse, target: Path) -> None:
@@ -200,14 +205,43 @@ class Nas:
     def fail(self, job: str, reason: str) -> None:
         self._call("POST", f"/jobs/{job}/fail", {"reason": reason})
 
+    def section_claim(self, models: dict[str, str]) -> dict[str, Any] | None:
+        return self._call("POST", "/sections/claim", {"protocol": SECTIONS_PROTOCOL, "models": models})
 
-def patiently(call: Callable[[], T], stop: threading.Event) -> T | None:
-    """Keeps trying while the NAS is out of reach. Returns None if told to stop."""
+    def section_part(self, task: str, part: str, index: int, target: Path) -> None:
+        self._call("GET", f"/sections/{task}/parts/{part}/{index:04d}", save_to=target)
+
+    def section_alive(self, task: str) -> bool:
+        return bool(self._call("POST", f"/sections/{task}/alive")["stop"])
+
+    def section_done(self, task: str, raw: dict[str, Any], seconds: float, device: str, peak_mib: int) -> None:
+        self._call(
+            "POST",
+            f"/sections/{task}/done",
+            {"raw": raw, "seconds": seconds, "device": device, "peakMiB": peak_mib},
+        )
+
+    def section_stopped(self, task: str) -> None:
+        self._call("POST", f"/sections/{task}/stopped")
+
+    def section_failed(self, task: str, reason: str) -> None:
+        self._call("POST", f"/sections/{task}/failed", {"reason": reason})
+
+
+def patiently(call: Callable[[], T], stop: threading.Event, limit: float | None = None) -> T | None:
+    """Keeps trying while the NAS is out of reach. Returns None if told to stop or past `limit` seconds."""
     wait: float = FIRST_WAIT
+    deadline = None if limit is None else time.monotonic() + limit
     while True:
         try:
             return call()
         except Offline as error:
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    logger.warning("Can't reach the NAS (%s). Giving up.", error)
+                    return None
+                wait = min(wait, remaining)
             logger.warning("Can't reach the NAS (%s). Trying again in %.0f s.", error, wait)
         if stop.wait(wait):
             return None

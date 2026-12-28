@@ -41,12 +41,20 @@
 }
 
 .sheet-head {
+  flex: none;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   padding: 12px 16px;
   border-bottom: 1px solid var(--line);
+}
+
+.sheet-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
 }
 
 .sheet-head h2 {
@@ -391,4 +399,37 @@
   color: var(--fg-soft);
   box-shadow: none;
   text-shadow: none;
+}
+
+/* Placed after the landscape sheet query so docked sheets always fill their slot. */
+.sheet.sheet-docked {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-height: none;
+  border: 0;
+  border-top: 1.5px solid var(--amber);
+  border-radius: 0;
+  box-shadow: none;
+  padding-bottom: 0;
+  animation: none;
+}
+
+.sheet.sheet-docked .sheet-body {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+/* The docked column is 240 px on the smallest phone turned sideways. */
+@media (max-width: 359px), (max-height: 359px) {
+  .sheet.sheet-docked .sheet-head {
+    gap: 6px;
+    padding-inline: 10px;
+  }
+
+  .sheet.sheet-docked .sheet-head h2 {
+    font-size: 1rem;
+    letter-spacing: 0.02em;
+  }
 }
