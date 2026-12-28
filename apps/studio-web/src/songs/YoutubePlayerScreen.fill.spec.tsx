@@ -116,6 +116,49 @@ describe('YoutubePlayerScreen fill screen', () => {
     expect(split?.open).toHaveBeenCalledTimes(1);
   });
 
+  it('shows elapsed time and duration on the track once the video is ready', async () => {
+    const { video } = await setup({ withSplit: false });
+    video.length = 0;
+    await waitFor(() => expect(document.querySelector('.loop-time')).toBeNull());
+    video.t = 32;
+    video.length = 314;
+    const time = await screen.findByText('0:32 / 5:14');
+    expect(time.getAttribute('aria-hidden')).toBe('true');
+    expect(time.parentElement).toBe(screen.getByRole('slider', { name: 'Position' }).parentElement);
+  });
+
+  it('keeps the bar under the video in fullscreen and sets the loop by dragging B', async () => {
+    vi.stubGlobal('innerWidth', 320);
+    vi.stubGlobal('innerHeight', 568);
+    try {
+      const { library } = await setup({ song: { loop: { kind: 'time', startSec: 29, endSec: 40 } } });
+      fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+
+      const main = screen.getByRole('main');
+      expect(main.getAttribute('data-turned')).toBe('true');
+      const b = screen.getByRole('slider', { name: 'Loop end B' });
+      const deck = b.closest('.deck');
+      expect(deck?.previousElementSibling).toBe(main.querySelector('.yt-stage'));
+      vi.spyOn(b.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 48, 240));
+      expect(screen.getByText('0:00 / 4:00')).toBeTruthy();
+
+      fireEvent.pointerDown(b, { pointerId: 1, clientX: 20, clientY: 140 });
+      fireEvent.pointerMove(b, { pointerId: 1, clientX: 20, clientY: 148 });
+      expect(screen.getByText('A 0:29 – B 0:48').closest('.deck')).toBe(deck);
+      expect(screen.queryByText('0:00 / 4:00')).toBeNull();
+      fireEvent.pointerUp(b, { pointerId: 1, clientX: 20, clientY: 148 });
+
+      expect(screen.queryByText('A 0:29 – B 0:48')).toBeNull();
+      expect(b.getAttribute('aria-valuetext')).toBe('0:48');
+      expect(screen.getByRole('button', { name: 'Loop' }).getAttribute('aria-pressed')).toBe('true');
+      expect(library.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ loop: { kind: 'time', startSec: 29, endSec: 48 } }),
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('exits fill screen on Escape while keeping the same video slot node', async () => {
     const { split } = await setup();
     const main = screen.getByRole('main');

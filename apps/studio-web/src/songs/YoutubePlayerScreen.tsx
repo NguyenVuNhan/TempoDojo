@@ -803,6 +803,9 @@ export function YoutubePlayerScreen({
   const currentRange = loopOn ? setRange : null;
   const shownA = draft?.a ?? pointA;
   const shownB = draft?.b ?? pointB;
+  let trackTime: string | undefined;
+  if (draft) trackTime = `A ${formatTime(draft.a)} – B ${formatTime(draft.b)}`;
+  else if (clock.duration > 0) trackTime = `${formatTime(clock.time)} / ${formatTime(clock.duration)}`;
   const mix = current.mix ?? DEFAULT_MIX;
   const hasBeats = Boolean(split?.hasBeats);
   const clickOn = mix.click && mix.clickLevel > 0;
@@ -946,6 +949,8 @@ export function YoutubePlayerScreen({
             b={pointB}
             loopOn={loopOn}
             position={clock.time}
+            time={trackTime}
+            turned={fill.turned}
             step={0.5}
             minGap={MIN_LOOP_SEC}
             marks={minuteMarks}
