@@ -50,6 +50,7 @@ RUN --mount=type=bind,from=compiled,source=/wheels,target=/wheels \
 RUN useradd --create-home worker && mkdir -p /work /models && chown worker /work /models
 COPY server/stemapp/*.py stemapp/
 COPY server/stemapp/worker stemapp/worker
+COPY sections /app/sections
 USER worker
 ENV STEMAPP_WORK=/work STEMAPP_MODELS=/models
 VOLUME ["/work", "/models"]
