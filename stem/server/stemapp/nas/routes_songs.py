@@ -16,6 +16,7 @@ from stemapp.nas.library import Library, has_room
 from stemapp.nas.people import Person
 from stemapp.nas.queue import Queue
 from stemapp.nas.routes_people import owner_only, signed_in
+from stemapp.nas.sections import Sections
 from stemapp.nas.settings import Settings
 from stemapp.nas.youtube import look_up, video_id
 from stemapp.shared import PARTS
@@ -79,7 +80,9 @@ def _allowed(filename: str) -> bool:
     return Path(filename.replace("\\", "/").rsplit("/", 1)[-1]).suffix.lower() in ALLOWED_EXTENSIONS
 
 
-def songs_routes(library: Library, settings: Settings, queue: Queue, entries: Entries) -> APIRouter:
+def songs_routes(
+    library: Library, settings: Settings, queue: Queue, entries: Entries, sections: Sections | None = None,
+) -> APIRouter:
     router = APIRouter(prefix="/api/songs")
 
     def find(song_id: str) -> dict[str, Any]:
@@ -162,6 +165,8 @@ def songs_routes(library: Library, settings: Settings, queue: Queue, entries: En
             raise HTTPException(409, "This song is in use. Try again in a moment.") from error
         settings.forget_song(song_id)
         entries.forget_song(song_id)
+        if sections is not None:
+            sections.forget_song(song_id)
 
     @router.post("/{song_id}/retry")
     def retry(song_id: str, person: Person = Depends(owner_only)) -> dict[str, Any]:

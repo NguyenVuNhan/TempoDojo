@@ -115,7 +115,7 @@ def test_private_readiness_and_authenticated_version(config):
         parts.database.set(WORKER_KEY, fingerprint("secret"))
         client = TestClient(parts.app, base_url=config.address, client=("127.0.0.1", 123))
         assert client.get("/internal/ready").json() == {
-            "build": 2, "schema": 2, "protocol": [OLDEST_PROTOCOL, PROTOCOL], "coordinator": False,
+            "build": 2, "schema": 3, "protocol": [OLDEST_PROTOCOL, PROTOCOL], "coordinator": False,
         }
         remote = TestClient(parts.app, base_url=config.address, client=("192.168.0.2", 123))
         assert remote.get("/internal/ready").status_code == 401
@@ -293,7 +293,7 @@ def test_codes_and_lists_are_added_without_losing_anything(before_codes):
 
     migrate(before_codes.parent)
     with closing(sqlite3.connect(before_codes)) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
         assert db.execute("SELECT name, owner, password, off FROM people").fetchall() == [("Olive", 1, "hash", 0)]
         assert db.execute("SELECT * FROM sessions").fetchall() == [("session", 1, 5)]
         assert db.execute("SELECT * FROM settings").fetchall() == [(1, "song", "{}")]

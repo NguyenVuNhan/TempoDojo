@@ -9,6 +9,8 @@ PROTOCOL = 4
 # The oldest worker the NAS still understands. The two update at different moments, so when PROTOCOL goes up,
 # this stays behind for one release. See docs/deployment.md.
 OLDEST_PROTOCOL = 3
+# Section tasks have their own version so updating them never stops splitting.
+SECTIONS_PROTOCOL = 1
 
 
 def piece_count(frames: int) -> int:
