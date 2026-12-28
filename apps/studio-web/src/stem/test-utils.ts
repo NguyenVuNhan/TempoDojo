@@ -64,6 +64,7 @@ export class FakeSplitPlayer extends FakeVideoPlayer implements SplitPlayer {
   setDrums = vi.fn<SplitPlayer['setDrums']>();
   setLevels = vi.fn<SplitPlayer['setLevels']>();
   setClick = vi.fn<SplitPlayer['setClick']>();
+  setDouble = vi.fn<SplitPlayer['setDouble']>();
   playWithoutPicture = vi.fn<SplitPlayer['playWithoutPicture']>();
   state = () => this.current;
 

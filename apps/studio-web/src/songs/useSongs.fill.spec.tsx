@@ -1,6 +1,7 @@
 import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { StemError } from '@tempodojo/stem-player';
 import { FakeEngine } from '../metronome/test-utils';
+import { foundIn } from '../stem/fill-song';
 import { StemSongScreen } from '../stem/StemSongScreen';
 import { FakeSplitPlayer, fakeStem, fakeStemApi, stemSong } from '../stem/test-utils';
 import { useSplits } from '../stem/useSplits';
@@ -122,5 +123,46 @@ describe('filling a song', () => {
     render(<Page />);
     expect(await screen.findByText('120')).toBeTruthy();
     expect(await repos.songs.get(song.id)).toMatchObject(found);
+  });
+
+  it('replaces the old counted BPM (214 -> 105) but keeps a manually typed BPM', async () => {
+    const fastBeats: [number, 0 | 1][] = [];
+    let t = 1;
+    for (let i = 0; i < 240; i++) {
+      fastBeats.push([Math.round(t * 50) / 50, i % 6 === 0 ? 1 : 0]);
+      t += 60 / 210;
+    }
+    const fastFound = foundIn(stemSong({ artist: 'Band', title: 'Fast', beats: fastBeats }));
+    expect(fastFound).toMatchObject({ bpm: 105, countedBpm: 214 });
+
+    const oldWrong = songRow('old', {
+      title: 'Band - Fast',
+      bpm: 214,
+      kind: 'youtube',
+      youtubeId: answer.video,
+    });
+    const typed = songRow('typed', {
+      title: 'Band - Fast',
+      bpm: 132,
+      kind: 'youtube',
+      youtubeId: answer.video,
+    });
+    const { repos } = memorySongRepos([oldWrong, typed]);
+    const { result } = renderHook(() => useSongs(repos, factories.probeScore));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+
+    await act(async () => {
+      await result.current.fill(oldWrong.id, fastFound);
+      await result.current.fill(typed.id, fastFound);
+    });
+
+    expect((await repos.songs.get(oldWrong.id))?.bpm).toBe(105);
+    expect((await repos.songs.get(typed.id))?.bpm).toBe(132);
+
+    // A null detected bpm never wipes an existing bpm, even if it matches countedBpm.
+    await act(async () => {
+      await result.current.fill(oldWrong.id, { bpm: null, countedBpm: 105 });
+    });
+    expect((await repos.songs.get(oldWrong.id))?.bpm).toBe(105);
   });
 });

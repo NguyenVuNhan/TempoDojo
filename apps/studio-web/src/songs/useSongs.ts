@@ -183,7 +183,10 @@ export function useSongs(
       const existing = songsRef.current.find((s) => s.id === songId);
       if (!existing) return;
       const title = existing.title === 'YouTube video' && found.title ? found.title : existing.title;
-      const bpm = existing.bpm ?? found.bpm ?? null;
+      const bpm =
+        found.bpm != null && (existing.bpm === null || existing.bpm === found.countedBpm)
+          ? found.bpm
+          : existing.bpm;
       if (title === existing.title && bpm === existing.bpm) return;
       const updated = { ...existing, title, bpm };
       setSongsNow((prev) => prev.map((s) => (s.id === songId ? updated : s)));

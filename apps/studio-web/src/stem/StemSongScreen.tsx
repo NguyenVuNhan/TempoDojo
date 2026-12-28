@@ -281,6 +281,8 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
       },
       drums,
       hasBeats: Boolean(splitSong.beats?.length),
+      beats: splitSong.beats,
+      shift: splitSong.shift,
       onDrums: handleDrums,
       onNormal: handleNormal,
       onLost: handleLost,
