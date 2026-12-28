@@ -5,6 +5,7 @@ People only ever see their own list. Nothing here may tell them whether a split 
 
 import hmac
 import ipaddress
+import json
 import re
 from typing import Any
 
@@ -21,7 +22,8 @@ from stemapp.nas.guard import APP_KEY, Busy
 from stemapp.nas.library import Library, has_room
 from stemapp.nas.passes import DevicesFull, Passes
 from stemapp.nas.people import Refused, fingerprint
-from stemapp.nas.queue import Queue
+from stemapp.nas.queue import BadFile, Queue
+from stemapp.nas.sections import MAX_SECTIONS_BYTES, Sections
 from stemapp.nas.youtube import look_up, video_id
 from stemapp.shared import PARTS, piece_count
 
@@ -106,7 +108,9 @@ class AppGuard:
 
 def create_app_api(
     database: Database, library: Library, queue: Queue, passes: Passes, entries: Entries, busy: Busy,
+    sections: Sections | None = None,
 ) -> FastAPI:
+    sections = sections or Sections(database, library, queue)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     tell_errors(app)
 
@@ -117,6 +121,10 @@ def create_app_api(
     @app.exception_handler(TooMany)
     async def too_many(_request: Request, error: TooMany) -> JSONResponse:
         return answer(429, str(error))
+
+    @app.exception_handler(BadFile)
+    async def bad_file(_request: Request, error: BadFile) -> JSONResponse:
+        return answer(422, str(error))
 
     def find(request: Request, entry_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
         try:
@@ -130,7 +138,7 @@ def create_app_api(
         # Files can only be added in the admin site.
         return song["error"] and song["error"].replace(", or add a file", "")
 
-    def shown(entry: dict[str, Any], song: dict[str, Any]) -> dict[str, Any]:
+    def shown(person_id: int, entry: dict[str, Any], song: dict[str, Any]) -> dict[str, Any]:
         ready = song["status"] == "ready"
         frames = song["frames"] if ready else 0
         return {
@@ -147,6 +155,7 @@ def create_app_api(
             "pieces": piece_count(frames),
             "beats": library.app_beats(song["id"]) if ready else [],
             "shift": entry["shift"],
+            "sections": sections.answer(person_id, song),
         }
 
     @app.post(ACTIVATE)
@@ -174,12 +183,24 @@ def create_app_api(
         if not has_room(library.root, 0):
             raise HTTPException(507, "Not enough disk space.")
         entry = entries.add(request.state.person.id, video, look_up(video))
-        return shown(*find(request, entry["id"]))
+        return shown(request.state.person.id, *find(request, entry["id"]))
 
     @app.get("/app/v1/songs/{entry_id}")
     def song(entry_id: str, request: Request) -> dict[str, Any]:
         queue.check_silence()
-        return shown(*find(request, entry_id))
+        return shown(request.state.person.id, *find(request, entry_id))
+
+    @app.put("/app/v1/songs/{entry_id}/sections")
+    async def save_sections(entry_id: str, request: Request) -> dict[str, Any]:
+        _, song = await run_in_threadpool(find, request, entry_id)
+        raw = await request.body()
+        if len(raw) > MAX_SECTIONS_BYTES:
+            raise HTTPException(422, "This sections update is too big.")
+        try:
+            body = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
+        except ValueError:
+            raise HTTPException(422, "The sections update must be valid JSON.") from None
+        return await run_in_threadpool(sections.save, request.state.person.id, song, body)
 
     @app.delete("/app/v1/songs/{entry_id}", status_code=204)
     def remove(entry_id: str, request: Request) -> None:

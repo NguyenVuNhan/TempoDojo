@@ -478,7 +478,7 @@ def test_parts_download_done_storage_and_raw_validation(sec):
         )
         assert res.status_code == 422, bad_raw
 
-    # Valid drums done writes section_songs and section_runs (with shown and rules NULL).
+    # Valid drums done writes section_songs and section_runs (without shown, which only the models have).
     assert client.post(
         f"/worker/sections/{drums['task']}/done",
         json={"raw": RAW_DRUMS, "seconds": 0.7, "device": "cpu", "peakMiB": 12},
@@ -548,9 +548,10 @@ def test_parts_download_done_storage_and_raw_validation(sec):
             "drums", "1", None, None, "cpu", 12,
         )
         assert json.loads(runs[0]["raw"]) == RAW_DRUMS
-        assert (runs[1]["model"], runs[1]["version"], runs[1]["shown"], runs[1]["rules"], runs[1]["device"], runs[1]["peak_mib"]) == (
-            "songformer", "sf-v1", None, None, "cuda", 4800,
+        assert (runs[1]["model"], runs[1]["version"], runs[1]["rules"], runs[1]["device"], runs[1]["peak_mib"]) == (
+            "songformer", "sf-v1", 1, "cuda", 4800,
         )
+        assert json.loads(runs[1]["shown"])[0]["start"] == 0
         assert json.loads(runs[1]["raw"]) == RAW_SEGMENTS
 
 
