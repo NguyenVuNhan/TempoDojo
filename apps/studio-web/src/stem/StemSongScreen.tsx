@@ -103,7 +103,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
 
   const applyAnswer = useCallback(async (answer: StemSong, run: number, fromAdd: boolean) => {
     const songId = latestSongRef.current.id;
-    await libraryRef.current.fill?.(songId, foundIn(answer));
+    await libraryRef.current.fill?.(songId, foundIn(answer)).catch(() => undefined); // the song still plays without them
     if (!mountedRef.current || run !== runRef.current || abortRef.current?.signal.aborted) return;
     const current = songStemRef.current;
 
