@@ -5,7 +5,7 @@ class FakeYT {
   static last: FakeYT;
   calls: string[] = [];
   muted = false;
-  constructor(_el: unknown, readonly options: { events: { onReady(): void; onStateChange(e: { data: number }): void } }) {
+  constructor(_el: unknown, readonly options: { playerVars?: { controls?: 0 | 1 }; events: { onReady(): void; onStateChange(e: { data: number }): void } }) {
     FakeYT.last = this;
   }
   playVideo = () => this.calls.push('play');
@@ -52,6 +52,11 @@ const open = async () => {
 };
 
 describe('createYouTubePlayer', () => {
+  it("opens without YouTube's own controls", async () => {
+    const { yt } = await open();
+    expect(yt.options.playerVars?.controls).toBe(0);
+  });
+
   it('reports the end before the stop', async () => {
     const { yt, heard } = await open();
     yt.state(1);

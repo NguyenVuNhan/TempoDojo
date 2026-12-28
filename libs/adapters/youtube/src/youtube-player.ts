@@ -21,7 +21,6 @@ interface YTPlayerOptions {
   playerVars?: {
     playsinline?: 0 | 1;
     rel?: 0 | 1;
-    modestbranding?: 0 | 1;
     controls?: 0 | 1;
   };
   events?: {
@@ -119,8 +118,8 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
           playerVars: {
             playsinline: 1,
             rel: 0,
-            modestbranding: 1,
-            controls: 1,
+            // TempoDojo has its own controls; a second progress bar would only confuse.
+            controls: 0,
           },
           events: {
             onReady: () => {
