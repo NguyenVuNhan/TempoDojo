@@ -1,0 +1,41 @@
+# C (SongFormer), run by stemapp/worker/find_songformer.py in an environment of its own.
+# Versions as in the test of 28 December (round2/setup.ps1), for Linux.
+[project]
+name = "section-songformer"
+version = "0"
+requires-python = "==3.12.*"
+dependencies = [
+  "torch==2.7.1",
+  "torchaudio==2.7.1",
+  "torchvision==0.22.1",
+  "muq==0.1.0",
+  "transformers==4.51.1",
+  "x-transformers==2.4.14",
+  "x-clip==0.16.2",
+  "ema-pytorch==0.8.6",
+  "omegaconf==2.4.0",
+  "easydict==1.15",
+  "nnaudio==0.3.4",
+  "loguru==0.8.0",
+  "librosa==0.11.0",
+  "numpy==1.26.4",
+  "scipy==1.17.1",
+  "soundfile==0.14.0",
+  "soxr==1.2.0",
+  "safetensors==0.8.0",
+  "huggingface-hub==0.36.2",
+]
+
+[tool.uv]
+package = false
+environments = ["sys_platform == 'linux' and platform_machine == 'x86_64'"]
+
+[[tool.uv.index]]
+name = "pytorch-cu126"
+url = "https://download.pytorch.org/whl/cu126"
+explicit = true
+
+[tool.uv.sources]
+torch = { index = "pytorch-cu126" }
+torchaudio = { index = "pytorch-cu126" }
+torchvision = { index = "pytorch-cu126" }
