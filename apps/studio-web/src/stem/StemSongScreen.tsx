@@ -43,7 +43,7 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export type StemSongScreenProps = Omit<YoutubePlayerScreenProps, 'library' | 'split' | 'note'> & {
+export type StemSongScreenProps = Omit<YoutubePlayerScreenProps, 'library' | 'split' | 'note' | 'finding'> & {
   library: StemLibrary;
   stem: Stem;
 };
@@ -52,7 +52,7 @@ export type StemSongScreenProps = Omit<YoutubePlayerScreenProps, 'library' | 'sp
 export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
   const { song, library, stem, players, onBack, ...rest } = props;
   const latestSong = library.songs.find((s) => s.id === song.id) ?? song;
-  useFoundSections(latestSong, library, stem);
+  const finding = useFoundSections(latestSong, library, stem);
 
   const latestSongRef = useRef(latestSong);
   latestSongRef.current = latestSong;
@@ -374,6 +374,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
           players={players}
           onBack={handleBack}
           split={splitProp}
+          finding={finding}
           note={mode.kind === 'normal' && mode.note ? renderNote(mode.note) : undefined}
         />
       )}
