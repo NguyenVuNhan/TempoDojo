@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song } from '@tempodojo/core-songlab';
+import { DEFAULT_MIX, YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
 import type { LostReason, SplitPlayer, SplitState } from '@tempodojo/stem-player';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
@@ -18,6 +18,7 @@ import { useWakeLock } from '../platform/useWakeLock';
 import { SectionClean } from './SectionClean';
 import { SectionsSheet } from './SectionsSheet';
 import { SongBar } from './SongBar';
+import { SoundsSheet } from './SoundsSheet';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
 import { useLoopTrainer } from './useLoopTrainer';
@@ -36,6 +37,7 @@ export interface YoutubePlayerScreenProps {
   split?: {
     open(el: HTMLElement): SplitPlayer;
     drums: boolean;
+    hasBeats?: boolean;
     onDrums(on: boolean): void;
     onNormal(): void;
     onLost(why: LostReason): void;
@@ -63,6 +65,11 @@ function formatTime(sec: number): string {
 
 function roundTenth(sec: number): number {
   return Math.round(sec * 10) / 10;
+}
+
+function applyMix(player: SplitPlayer, mix: SongMix, hasBeats: boolean): void {
+  player.setLevels(mix.levels);
+  player.setClick(hasBeats && mix.click ? mix.clickLevel : 0);
 }
 
 function pickAllowedRate(percent: number, allowed: number[]): number {
@@ -111,6 +118,7 @@ export function YoutubePlayerScreen({
   const [speedOpen, setSpeedOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
+  const [soundsOpen, setSoundsOpen] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [stalled, setStalled] = useState(false);
   const [splitState, setSplitState] = useState<SplitState | null>(null);
@@ -133,6 +141,7 @@ export function YoutubePlayerScreen({
   drumsRef.current = drums;
   const playingRef = useRef(false);
   const previewing = useRef(false);
+  const previewingMixRef = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const lastSeek = useRef(-Infinity);
   const seekTimer = useRef<number | undefined>(undefined);
@@ -168,14 +177,14 @@ export function YoutubePlayerScreen({
   const filling = hasSplit && fill;
 
   useEffect(() => {
-    if (!filling || speedOpen || optionsOpen || sectionsOpen) return;
+    if (!filling || speedOpen || optionsOpen || sectionsOpen || soundsOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
       setFill(false);
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [filling, speedOpen, optionsOpen, sectionsOpen]);
+  }, [filling, speedOpen, optionsOpen, sectionsOpen, soundsOpen]);
 
   // The trainer counts passes, so it only owns the speed while something is looping.
   const shownTrainer = current.trainer && youtubeTrainer(current.trainer);
@@ -252,6 +261,7 @@ export function YoutubePlayerScreen({
     let offLoopPass: (() => void) | undefined;
     if (splitPlayer) {
       if (attempt > 0) splitPlayer.setDrums(drumsRef.current);
+      applyMix(splitPlayer, currentRef.current.mix ?? DEFAULT_MIX, Boolean(splitRef.current?.hasBeats));
       handleState(splitPlayer.state());
       offState = splitPlayer.onState(handleState);
       offLoopPass = splitPlayer.onLoopPass(() => {
@@ -565,6 +575,36 @@ export function YoutubePlayerScreen({
     splitRef.current?.onDrums(on);
   };
 
+  const handleClickTrack = (on: boolean) => {
+    const prev = currentRef.current.mix ?? DEFAULT_MIX;
+    const clickLevel = on && !(prev.clickLevel > 0) ? DEFAULT_MIX.clickLevel : prev.clickLevel;
+    const next: SongMix = { ...prev, click: on, clickLevel };
+    splitPlayerRef.current?.setClick(on ? clickLevel : 0);
+    persist({ mix: next });
+  };
+
+  const handleMixPreview = (next: SongMix) => {
+    previewingMixRef.current = true;
+    const sp = splitPlayerRef.current;
+    if (sp) applyMix(sp, next, Boolean(splitRef.current?.hasBeats));
+  };
+
+  const handleMixChange = (next: SongMix) => {
+    previewingMixRef.current = false;
+    const sp = splitPlayerRef.current;
+    if (sp) applyMix(sp, next, Boolean(splitRef.current?.hasBeats));
+    persist({ mix: next });
+  };
+
+  const handleSoundsClose = () => {
+    setSoundsOpen(false);
+    if (previewingMixRef.current) {
+      previewingMixRef.current = false;
+      const sp = splitPlayerRef.current;
+      if (sp) applyMix(sp, currentRef.current.mix ?? DEFAULT_MIX, Boolean(splitRef.current?.hasBeats));
+    }
+  };
+
   const renderSplitNotice = (): ReactNode => {
     if (!split || !splitState) return null;
     if (splitState.blocked) {
@@ -632,6 +672,9 @@ export function YoutubePlayerScreen({
   const currentRange = loopOn ? setRange : null;
   const shownA = draft?.a ?? pointA;
   const shownB = draft?.b ?? pointB;
+  const mix = current.mix ?? DEFAULT_MIX;
+  const hasBeats = Boolean(split?.hasBeats);
+  const clickOn = mix.click && mix.clickLevel > 0;
 
   const minuteMarks = Array.from({ length: Math.max(0, Math.ceil(clock.duration / 60) - 1) }, (_, i) => (i + 1) * 60);
   const removeLoopIcon = (
@@ -791,6 +834,9 @@ export function YoutubePlayerScreen({
         onOptions={() => setOptionsOpen(true)}
         drums={split ? drums : undefined}
         onDrums={split ? handleDrums : undefined}
+        click={hasBeats ? clickOn : undefined}
+        onClickTrack={hasBeats ? handleClickTrack : undefined}
+        onSounds={split ? () => setSoundsOpen(true) : undefined}
         onExitFill={filling ? () => setFill(false) : undefined}
         notice={
           <>
@@ -903,6 +949,19 @@ export function YoutubePlayerScreen({
         onOpenExercise={onOpenExercise}
         onClose={() => setSectionsOpen(false)}
       />
+
+      {split && (
+        <SoundsSheet
+          open={soundsOpen}
+          onClose={handleSoundsClose}
+          mix={mix}
+          drums={drums}
+          hasBeats={hasBeats}
+          onPreview={handleMixPreview}
+          onChange={handleMixChange}
+          onDrums={handleDrums}
+        />
+      )}
     </main>
   );
 }
