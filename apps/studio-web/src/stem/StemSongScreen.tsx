@@ -5,6 +5,7 @@ import { StatusLine } from '../hud/StatusLine';
 import { CodeSheet } from '../settings/CodeSection';
 import { YoutubePlayerScreen, type YoutubePlayerScreenProps } from '../songs/YoutubePlayerScreen';
 import type { StemLibrary } from '../songs/types';
+import { foundIn } from './fill-song';
 import type { Stem } from './types';
 import '../songs/song-player.css';
 
@@ -100,9 +101,11 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
     setMode({ kind: 'normal', note, run: runRef.current });
   }, []);
 
-  const applyAnswer = useCallback((answer: StemSong, run: number, fromAdd: boolean) => {
-    const current = songStemRef.current;
+  const applyAnswer = useCallback(async (answer: StemSong, run: number, fromAdd: boolean) => {
     const songId = latestSongRef.current.id;
+    await libraryRef.current.fill?.(songId, foundIn(answer));
+    if (!mountedRef.current || run !== runRef.current || abortRef.current?.signal.aborted) return;
+    const current = songStemRef.current;
 
     if (answer.status === 'ready' && answer.frames > 0) {
       const needsStore = fromAdd || !current || !current.ready || current.id !== answer.id;
@@ -158,7 +161,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
       try {
         const added = await raceAbort(stemRef.current.api.add(youtubeId), signal);
         if (signal.aborted || !mountedRef.current) return;
-        applyAnswer(added, run, true);
+        await applyAnswer(added, run, true);
       } catch (err) {
         if (signal.aborted || !mountedRef.current) return;
         handleFailure(err, run);
@@ -184,7 +187,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
         signal,
       });
       if (signal.aborted || !mountedRef.current) return;
-      applyAnswer(answer, run, false);
+      await applyAnswer(answer, run, false);
     } catch (err) {
       if (signal.aborted || !mountedRef.current) return;
       if (err instanceof StemError && err.kind === 'gone') {

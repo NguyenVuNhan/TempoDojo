@@ -54,6 +54,7 @@ export interface SongLibrary {
 }
 
 export interface StemLibrary extends SongLibrary {
+  fill(songId: string, found: { title?: string; bpm?: number | null }): Promise<void>;
   /** The only way to change a song's stem part. `update` keeps what is stored. */
   setStem(songId: string, stem: SongStem | null): Promise<void>;
 }
