@@ -133,6 +133,6 @@ def build(config: Config) -> Parts:
     if not config.sign_in:
         people.ensure_owner()
     app = create_app(config, database, library, people, settings, queue, passes, entries, busy, sections)
-    app_api = create_app_api(database, library, queue, passes, entries, busy)
+    app_api = create_app_api(database, library, queue, passes, entries, busy, sections)
     importer = Importer(config.data_dir / "import", library, people, settings)
     return Parts(app, database, people, queue, importer, app_api, passes, entries, sections)

@@ -16,6 +16,7 @@ from stemapp.nas.db import Database
 from stemapp.nas.deployment import SharedLock
 from stemapp.nas.library import Library, youtube_of
 from stemapp.nas.queue import BadFile, Gone, Queue, WrongVersion
+from stemapp.nas.section_rules import KINDS, RULES, shown
 from stemapp.shared import PARTS, SECTIONS_PROTOCOL, piece_count
 
 logger = logging.getLogger(__name__)
@@ -26,6 +27,15 @@ NOTED_EVERY = 60
 MOST_TRIES = 3
 MAX_RAW_BYTES = 1_000_000
 MAX_LABEL = 40
+MAX_SECTIONS_BYTES = 15_000
+MAX_PARTS = 60
+MAX_CHANGES = 10
+MAX_NAME_CHARS = 40
+MAX_NAME_BYTES = 80
+MAX_ID = 64
+MIN_GAP = 0.25
+DAY_MS = 86_400_000
+CHANGE_OPS = frozenset({"move", "rename", "split", "merge", "delete", "undo", "right"})
 # Model frame rounding can place the last boundary slightly past the stored audio duration.
 END_MARGIN = 2.0
 WAIT_AFTER = {"memory": 3600, "slow": 3600, "broken": 600}
@@ -108,6 +118,109 @@ def _validate_raw(model: str, raw: Any, duration: float) -> str:
             raise BadFile("Segment labels must be 1 to 40 characters.")
         prev_end = end
     return encoded
+
+
+def _clean_ms(value: Any, now_ms: int, label: str) -> int | float:
+    if type(value) not in (int, float) or not math.isfinite(value) or value < 0:
+        raise BadFile(f"{label} must be a non-negative timestamp.")
+    if value > now_ms + DAY_MS:
+        return now_ms
+    as_float = float(value)
+    return int(as_float) if as_float.is_integer() else as_float
+
+
+def _validate_id_str(value: Any, label: str) -> str:
+    if not isinstance(value, str) or not (1 <= len(value) <= MAX_ID):
+        raise BadFile(f"{label} must be a non-empty string.")
+    return value
+
+
+def _validate_section(item: Any, duration: float) -> dict[str, Any]:
+    if not isinstance(item, dict):
+        raise BadFile("Each section must be an object.")
+    keys = set(item)
+    if not ({"id", "start", "kind"} <= keys <= {"id", "start", "kind", "name"}):
+        raise BadFile("Each section must contain id, start, kind and an optional name.")
+    section_id = _validate_id_str(item["id"], "Section id")
+    start = item["start"]
+    if type(start) not in (int, float) or not math.isfinite(start) or not (0.0 <= start < duration):
+        raise BadFile("Section starts must be finite times within the song.")
+    kind = item["kind"]
+    if not isinstance(kind, str) or kind not in KINDS:
+        raise BadFile("Section kind is not recognized.")
+    result: dict[str, Any] = {"id": section_id, "start": float(start), "kind": kind}
+    if "name" in item:
+        name = item["name"]
+        if not isinstance(name, str) or not name.strip():
+            raise BadFile("Section name must be a non-empty string.")
+        if len(name) > MAX_NAME_CHARS or len(name.encode("utf-8")) > MAX_NAME_BYTES:
+            raise BadFile("Section name is too long.")
+        result["name"] = name
+    return result
+
+
+def _validate_list(items: Any, duration: float) -> list[dict[str, Any]]:
+    if not isinstance(items, list) or not (1 <= len(items) <= MAX_PARTS):
+        raise BadFile(f"A section list must have between 1 and {MAX_PARTS} parts.")
+    cleaned: list[dict[str, Any]] = []
+    seen_ids: set[str] = set()
+    for item in items:
+        section = _validate_section(item, duration)
+        if section["id"] in seen_ids:
+            raise BadFile("Section ids must be unique.")
+        seen_ids.add(section["id"])
+        cleaned.append(section)
+    if cleaned[0]["start"] != 0.0:
+        raise BadFile("The first section must start at 0.")
+    for prev, cur in zip(cleaned, cleaned[1:]):
+        if cur["start"] - prev["start"] < MIN_GAP - 1e-9:
+            raise BadFile("Section starts must rise by at least 0.25 seconds.")
+    return cleaned
+
+
+def _validate_changes(items: Any, duration: float, now_ms: int) -> list[dict[str, Any]]:
+    if not isinstance(items, list) or len(items) > MAX_CHANGES:
+        raise BadFile(f"At most {MAX_CHANGES} changes may be sent at once.")
+    cleaned: list[dict[str, Any]] = []
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"id", "at", "base", "op", "before", "after"}:
+            raise BadFile("Each change must contain id, at, base, op, before and after.")
+        change_id = _validate_id_str(item["id"], "Change id")
+        at = _clean_ms(item["at"], now_ms, "Change time")
+        base = _validate_id_str(item["base"], "Change base")
+        op = item["op"]
+        if not isinstance(op, str) or op not in CHANGE_OPS:
+            raise BadFile("Change operation is not recognized.")
+        before_raw, after_raw = item["before"], item["after"]
+        if not isinstance(before_raw, list) or not isinstance(after_raw, list):
+            raise BadFile("Change before and after must be lists.")
+        if len(before_raw) > MAX_PARTS or len(after_raw) > MAX_PARTS:
+            raise BadFile(f"Change parts cannot exceed {MAX_PARTS} items.")
+        cleaned.append(
+            {
+                "id": change_id,
+                "at": at,
+                "base": base,
+                "op": op,
+                "before": [_validate_section(section, duration) for section in before_raw],
+                "after": [_validate_section(section, duration) for section in after_raw],
+            }
+        )
+    return cleaned
+
+
+def _format_mine(row: Any) -> dict[str, Any]:
+    changed_at = float(row["changed_at"])
+    return {
+        "base": row["base"],
+        "list": json.loads(row["list"]),
+        "checked": row["checked"] is not None,
+        "changedAt": int(changed_at) if changed_at.is_integer() else changed_at,
+    }
+
+
+def _empty_answer() -> dict[str, Any]:
+    return {"state": "waiting", "run": None, "list": [], "drums": {"changes": [], "fills": []}, "mine": None}
 
 
 class Sections:
@@ -242,16 +355,161 @@ class Sections:
                     "VALUES (?, ?, ?, ?, ?, ?)",
                     (song_id, youtube_of(song), song["title"], song["artist"], float(song["duration"]), beats_json),
                 )
+                shown_json: str | None = None
+                rules: int | None = None
+                if model != "drums":
+                    song_row = db.execute(
+                        "SELECT duration, beats FROM section_songs WHERE song_id = ?", (song_id,)
+                    ).fetchone()
+                    shown_list = shown(raw, json.loads(song_row["beats"]), float(song_row["duration"]))
+                    shown_json = json.dumps(shown_list, separators=(",", ":"), allow_nan=False)
+                    rules = RULES
                 db.execute(
                     "INSERT INTO section_runs "
                     "(id, song_id, model, version, raw, shown, rules, made, seconds, device, peak_mib) "
-                    "VALUES (?, ?, ?, ?, ?, NULL, NULL, ?, ?, ?, ?)",
-                    (run_id, song_id, model, version, raw_json, now, float(seconds), device, peak_mib),
+                    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    (run_id, song_id, model, version, raw_json, shown_json, rules, now, float(seconds), device, peak_mib),
                 )
                 db.execute(
                     "DELETE FROM section_tries WHERE song_id = ? AND model = ? AND version = ?",
                     (song_id, model, version),
                 )
+
+    def answer(self, person_id: int, song: dict[str, Any]) -> dict[str, Any]:
+        """The app's sections block for one song. Reads only, except filling `shown` once for older runs."""
+        if song["status"] != "ready":
+            return _empty_answer()
+        song_id = song["id"]
+        with self._database.read() as db:
+            sf_row = db.execute(
+                "SELECT id, raw, shown, rules FROM section_runs "
+                "WHERE song_id = ? AND model = 'songformer' ORDER BY made DESC, rowid DESC LIMIT 1",
+                (song_id,),
+            ).fetchone()
+            drums_row = db.execute(
+                "SELECT raw FROM section_runs "
+                "WHERE song_id = ? AND model = 'drums' ORDER BY made DESC, rowid DESC LIMIT 1",
+                (song_id,),
+            ).fetchone()
+            mine_row = db.execute(
+                "SELECT base, list, checked, changed_at FROM section_lists WHERE person_id = ? AND song_id = ?",
+                (person_id, song_id),
+            ).fetchone()
+            tries_rows = (
+                db.execute(
+                    "SELECT tries FROM section_tries WHERE song_id = ? AND model = 'songformer'", (song_id,)
+                ).fetchall()
+                if sf_row is None
+                else []
+            )
+            song_row = (
+                db.execute("SELECT duration, beats FROM section_songs WHERE song_id = ?", (song_id,)).fetchone()
+                if sf_row is not None and (sf_row["shown"] is None or sf_row["rules"] != RULES)
+                else None
+            )
+
+        if drums_row is not None:
+            raw_drums = json.loads(drums_row["raw"])
+            drums = {"changes": raw_drums["changes"], "fills": raw_drums["fills"]}
+        else:
+            drums = {"changes": [], "fills": []}
+
+        mine = _format_mine(mine_row) if mine_row is not None else None
+
+        if sf_row is not None:
+            if sf_row["shown"] is not None and sf_row["rules"] == RULES:
+                shown_list = json.loads(sf_row["shown"])
+            else:
+                beats = json.loads(song_row["beats"]) if song_row is not None else []
+                duration = float(song_row["duration"]) if song_row is not None else float(song["duration"])
+                shown_list = shown(json.loads(sf_row["raw"]), beats, duration)
+                shown_json = json.dumps(shown_list, separators=(",", ":"), allow_nan=False)
+                with self._database.use() as db:
+                    db.execute(
+                        "UPDATE section_runs SET shown = ?, rules = ? WHERE id = ?",
+                        (shown_json, RULES, sf_row["id"]),
+                    )
+            if shown_list:
+                return {"state": "ready", "run": sf_row["id"], "list": shown_list, "drums": drums, "mine": mine}
+            return {"state": "none", "run": None, "list": [], "drums": drums, "mine": mine}
+
+        exhausted = bool(tries_rows) and all(row["tries"] >= MOST_TRIES for row in tries_rows)
+        return {
+            "state": "none" if exhausted else "waiting",
+            "run": None,
+            "list": [],
+            "drums": drums,
+            "mine": mine,
+        }
+
+    def save(self, person_id: int, song: dict[str, Any], body: Any) -> dict[str, Any]:
+        if song["status"] != "ready":
+            raise BadFile("This song isn't ready yet.")
+        duration = float(song["duration"])
+        if not isinstance(body, dict) or set(body) != {"base", "list", "checked", "changedAt", "changes"}:
+            raise BadFile("The sections update must contain base, list, checked, changedAt and changes.")
+
+        now = self._now()
+        now_ms = int(round(now * 1000))
+        base = _validate_id_str(body["base"], "Base run")
+        checked = body["checked"]
+        if type(checked) is not bool:
+            raise BadFile("Checked must be true or false.")
+        changed_at = _clean_ms(body["changedAt"], now_ms, "Changed time")
+        clean_list = _validate_list(body["list"], duration)
+        changes = _validate_changes(body["changes"], duration, now_ms)
+
+        song_id = song["id"]
+        kept: list[str] = []
+        kept_ids: set[str] = set()
+        with self._database.use() as db:
+            for change in changes:
+                existing = db.execute(
+                    "SELECT person_id, song_id FROM section_changes WHERE id = ?", (change["id"],)
+                ).fetchone()
+                if existing is None:
+                    db.execute(
+                        "INSERT INTO section_changes (id, person_id, song_id, base, op, before, after, at, saved) "
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                        (
+                            change["id"],
+                            person_id,
+                            song_id,
+                            change["base"],
+                            change["op"],
+                            json.dumps(change["before"], separators=(",", ":"), allow_nan=False),
+                            json.dumps(change["after"], separators=(",", ":"), allow_nan=False),
+                            change["at"],
+                            now,
+                        ),
+                    )
+                    kept.append(change["id"])
+                    kept_ids.add(change["id"])
+                elif existing["person_id"] == person_id and existing["song_id"] == song_id:
+                    if change["id"] not in kept_ids:
+                        kept.append(change["id"])
+                        kept_ids.add(change["id"])
+
+            stored = db.execute(
+                "SELECT base, list, checked, changed_at FROM section_lists WHERE person_id = ? AND song_id = ?",
+                (person_id, song_id),
+            ).fetchone()
+            if stored is None or changed_at > stored["changed_at"]:
+                list_json = json.dumps(clean_list, separators=(",", ":"), allow_nan=False)
+                checked_at = now if checked else None
+                db.execute(
+                    "INSERT INTO section_lists (person_id, song_id, base, list, checked, changed_at, saved) "
+                    "VALUES (?, ?, ?, ?, ?, ?, ?) "
+                    "ON CONFLICT (person_id, song_id) DO UPDATE SET "
+                    "base = excluded.base, list = excluded.list, checked = excluded.checked, "
+                    "changed_at = excluded.changed_at, saved = excluded.saved",
+                    (person_id, song_id, base, list_json, checked_at, changed_at, now),
+                )
+                mine = {"base": base, "list": clean_list, "checked": checked, "changedAt": changed_at}
+            else:
+                mine = _format_mine(stored)
+
+        return {"mine": mine, "kept": kept}
 
     def _pick(
         self,
