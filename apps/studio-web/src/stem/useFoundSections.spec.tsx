@@ -109,6 +109,18 @@ afterEach(() => {
 });
 
 describe('mergeFound', () => {
+  it('keeps the stored sections while STEM splits the song again', () => {
+    const stored = makeFound();
+    const again = stemSong({
+      status: 'waiting',
+      duration: 0,
+      beats: [],
+      sections: { state: 'waiting', run: null, list: [], drums: { changes: [], fills: [] }, mine: null },
+    });
+    expect(mergeFound(stored, again)).toBe(stored);
+    expect(mergeFound(null, again)?.state).toBe('waiting');
+  });
+
   it('stores sections with shift, duration and beats, and keeps stored data when sections is missing', () => {
     const incoming = stemSong({
       shift: -0.75,
@@ -190,6 +202,15 @@ describe('mergeFound', () => {
 });
 
 describe('useFoundSections', () => {
+  it('sends the last press when the song is left within 2 s', async () => {
+    const { hook, api } = await setupWithSongs(ytSong('song-1', { found: makeFound() }));
+    act(() => hook.result.current.tools.right());
+    expect(api.saveSections).not.toHaveBeenCalled();
+    hook.unmount();
+    expect(api.saveSections).toHaveBeenCalledTimes(1);
+    expect(api.saveSections.mock.calls[0][1]).toMatchObject({ checked: true, changes: [{ op: 'right' }] });
+  });
+
   it('stores changes at once, sets mine/undo/right properly, debounces 2 s, and leaves song.sections unchanged', async () => {
     const initial = ytSong('song-1', { found: makeFound() });
     const { hook, songs, api } = await setupWithSongs(initial);

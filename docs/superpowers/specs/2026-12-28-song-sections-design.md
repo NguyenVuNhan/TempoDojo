@@ -254,7 +254,7 @@ their latest checked list. A song that was deleted and fetched again is still on
 The owner sees it in STEM's own web app, under **People > Sections**: how many songs are checked, started, untouched and still waiting; one line per model and version; and one
 sentence:
 
-- under 20 checked songs: `4 of 20 songs checked. Too early to tell.`
+- under 20 checked songs: `4 of 20 songs checked and done by both models. Too early to tell.`
 - from 20 on, a model is called better only if it needs at least one fix fewer per song on average **and** is better in two thirds of the songs where they differ. Otherwise:
   `Too close to call.`
 

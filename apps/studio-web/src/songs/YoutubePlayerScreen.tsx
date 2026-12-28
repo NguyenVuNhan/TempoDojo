@@ -620,6 +620,9 @@ export function YoutubePlayerScreen({
         const video = videoRef.current;
         if (!video || unavailableRef.current || !allowedRatesRef.current) return;
         const target = Math.max(0, at + shiftRef.current);
+        // A loop elsewhere would jump back before the new start, 2 s from here, is heard.
+        const { pointA: a, pointB: b } = loopStateRef.current;
+        if (a !== null && b !== null && (target < a || target + 2 >= b)) setLoopOn(false);
         stopCountInRef.current();
         setStalled(false);
         if (!playingRef.current) {

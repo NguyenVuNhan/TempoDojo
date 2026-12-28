@@ -147,6 +147,14 @@ def test_short_parts_under_four_bars_prefer_like_labelled_next_else_previous():
     ]
 
 
+@pytest.mark.parametrize("beats", [[], _bars([float(i * 2) for i in range(1, 900)])])
+def test_a_long_recording_has_at_most_as_many_parts_as_the_app_may_send_back(beats):
+    raw = {"segments": [{"start": i * 20.0, "end": (i + 1) * 20.0, "label": ("verse", "chorus")[i % 2]} for i in range(90)]}
+    got = shown(raw, beats, 1800.0)
+    _assert_valid_shown(got)
+    assert len(got) == 60
+
+
 def test_adjacent_same_kind_parts_of_four_or_more_bars_stay_separate():
     beats = _bars([float(i * 2) for i in range(1, 17)])
     raw = {

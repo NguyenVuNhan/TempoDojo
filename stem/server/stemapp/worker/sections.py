@@ -17,7 +17,7 @@ from typing import Any
 
 from stemapp.shared import PARTS
 from stemapp.worker import section_envs
-from stemapp.worker.client import Gone, Nas, Offline, Rejected, patiently
+from stemapp.worker.client import DiskError, Gone, Nas, Offline, Rejected, patiently
 from stemapp.worker.process import ProcessFailed, Stopped, _run_subprocess, _TooSlow
 
 logger = logging.getLogger(__name__)
@@ -38,6 +38,8 @@ NO_ROOM_WAIT = 10 * 60
 IDLE_WAIT = 60
 OLDER_NAS_WAIT = 60 * 60
 ERROR_WAIT = 10 * 60
+# This many different songs in a row that end as broken mean that the PC is at fault, not the songs.
+MOST_BROKEN = 2
 MEMINFO = Path("/proc/meminfo")
 _LOG_TAIL = 2000
 
@@ -158,6 +160,7 @@ class SectionWork:
         self._ask_not_before = 0.0
         self._models_not_before = 0.0
         self._room_first_ok: float | None = None
+        self._broken: dict[str, set[str]] = {}
         self._install_stop = threading.Event()
         self._watch_done = threading.Event()
         self._install_thread: threading.Thread | None = None
@@ -218,8 +221,10 @@ class SectionWork:
         return stop.is_set() or (self.drain is not None and self.drain.exists())
 
     def _offered_models(self, now: float) -> dict[str, str]:
-        models: dict[str, str] = {"drums": DRUMS_VERSION}
-        installed = {name: ver for name, ver in self._ready(self.home).items() if name != "drums"}
+        every = {"drums": DRUMS_VERSION, **self._ready(self.home)}
+        working = {name: ver for name, ver in every.items() if len(self._broken.get(name, ())) < MOST_BROKEN}
+        models = {name: ver for name, ver in working.items() if name == "drums"}
+        installed = {name: ver for name, ver in working.items() if name != "drums"}
         if not installed or now < self._models_not_before:
             return models
         if self._room_first_ok is not None and now - self._room_first_ok > ROOM_LOOK_MAX_GAP:
@@ -411,8 +416,16 @@ class SectionWork:
                 reason,
                 _tail(error.stderr),
             )
+            if reason == "broken":
+                self._note_broken(model, song_id)
             self._report_failed(task, reason, stop)
             return True
+        except (DiskError, OSError):
+            # A full disk is the PC's fault, so it must not use up the song's tries.
+            alive_done.set()
+            keeper.join(timeout=5.0)
+            self._report_stopped(task)
+            raise
         except Offline as error:
             alive_done.set()
             keeper.join(timeout=5.0)
@@ -435,13 +448,21 @@ class SectionWork:
                     error,
                     _tail(stderr_detail),
                 )
+                self._note_broken(model, song_id)
                 self._report_failed(task, "broken", stop)
                 return True
+            self._broken.pop(model, None)
             self._deliver_done(task, song_id, model, raw, seconds, device, peak_mib, stop)
             return True
         finally:
             out_json.unlink(missing_ok=True)
             out_part.unlink(missing_ok=True)
+
+    def _note_broken(self, model: str, song_id: str) -> None:
+        songs = self._broken.setdefault(model, set())
+        songs.add(song_id)
+        if len(songs) == MOST_BROKEN:
+            logger.error("%s fails for one song after the other. Not using it until the worker restarts.", model)
 
     def _deliver_done(
         self,

@@ -16,7 +16,7 @@ from stemapp.nas.db import Database
 from stemapp.nas.deployment import SharedLock
 from stemapp.nas.library import Library, youtube_of
 from stemapp.nas.queue import BadFile, Gone, Queue, WrongVersion
-from stemapp.nas.section_rules import KINDS, RULES, shown
+from stemapp.nas.section_rules import KINDS, MAX_PARTS, RULES, shown
 from stemapp.shared import PARTS, SECTIONS_PROTOCOL, piece_count
 
 logger = logging.getLogger(__name__)
@@ -28,7 +28,6 @@ MOST_TRIES = 3
 MAX_RAW_BYTES = 1_000_000
 MAX_LABEL = 40
 MAX_SECTIONS_BYTES = 15_000
-MAX_PARTS = 60
 MAX_CHANGES = 10
 MAX_NAME_CHARS = 40
 MAX_NAME_BYTES = 80

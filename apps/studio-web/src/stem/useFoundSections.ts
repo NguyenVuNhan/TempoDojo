@@ -61,6 +61,8 @@ function buildBatch(
 export function mergeFound(now: FoundSections | null, answer: StemSong): FoundSections | null {
   const incoming = answer.sections;
   if (!incoming) return now;
+  // STEM is splitting the song again. Its old sections stay until the new ones are there.
+  if (now && answer.status !== 'ready') return now;
 
   const unsent = now?.unsent ?? [];
   let mine: MySections | null;
@@ -115,6 +117,7 @@ export function useFoundSections(song: Song, library: StemLibrary, stem: Stem): 
   const refusedRef = useRef(false);
   const lastLookAtRef = useRef<number | null>(null);
   const lookingRef = useRef(false);
+  const flushRef = useRef<() => Promise<void>>(async () => undefined);
 
   const clearSendTimer = useCallback(() => {
     if (sendTimerRef.current !== null) {
@@ -126,6 +129,7 @@ export function useFoundSections(song: Song, library: StemLibrary, stem: Stem): 
   useEffect(() => {
     mountedRef.current = true;
     return () => {
+      void flushRef.current(); // leaving within the 2 s
       mountedRef.current = false;
       clearSendTimer();
     };
@@ -235,6 +239,8 @@ export function useFoundSections(song: Song, library: StemLibrary, stem: Stem): 
       flushAgainRef.current = false;
     }
   }, [clearSendTimer]);
+
+  flushRef.current = flush;
 
   const scheduleSend = useCallback(() => {
     refusedRef.current = false;

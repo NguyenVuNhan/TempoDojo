@@ -217,7 +217,7 @@ def test_twenty_lists_of_five_songs_are_five_songs():
     result = score_all(songs, runs, lists)
     assert result["songs"]["checked"] == 5
     assert all(m["songs"] == 5 for m in result["models"])
-    assert result["verdict"] == f"5 of {MIN_SONGS} songs checked. Too early to tell."
+    assert result["verdict"] == f"5 of {MIN_SONGS} songs checked and done by both models. Too early to tell."
 
 
 def test_deleted_songs_waiting_untouched_and_missing_model_run():
@@ -258,7 +258,7 @@ def test_deleted_songs_waiting_untouched_and_missing_model_run():
     by_model = {m["model"]: m for m in result["models"]}
     assert by_model["songformer"]["songs"] == 2
     assert by_model["allinone"]["songs"] == 1
-    assert result["verdict"] == f"1 of {MIN_SONGS} songs checked. Too early to tell."
+    assert result["verdict"] == f"1 of {MIN_SONGS} songs checked and done by both models. Too early to tell."
 
 
 def test_no_checked_song():
@@ -267,7 +267,7 @@ def test_no_checked_song():
     assert result == {
         "songs": {"checked": 0, "started": 0, "untouched": 0, "waiting": 2},
         "models": [],
-        "verdict": f"0 of {MIN_SONGS} songs checked. Too early to tell.",
+        "verdict": f"0 of {MIN_SONGS} songs checked and done by both models. Too early to tell.",
     }
 
 
@@ -296,7 +296,7 @@ def test_each_verdict():
 
     # 19 songs -> too early.
     early = _make_verdict_case([(0, 3)] * (MIN_SONGS - 1))
-    assert early["verdict"] == f"{MIN_SONGS - 1} of {MIN_SONGS} songs checked. Too early to tell."
+    assert early["verdict"] == f"{MIN_SONGS - 1} of {MIN_SONGS} songs checked and done by both models. Too early to tell."
 
     # 20 songs: SongFormer better by 1.0 fix on avg and wins 14 of 20 (>= 2/3).
     sf_wins = _make_verdict_case([(0, 2)] * 14 + [(2, 2)] * 2 + [(2, 0)] * 4)
@@ -332,7 +332,7 @@ def test_each_verdict():
             runs.append(RunRow(sid, "songformer", "sf-new", {}, shown=truth, rules=RULES, made=200.0))
         lists.append(ListRow(1, sid, truth, checked=300.0, changed_at=300_000.0, saved=300.0))
     newest_only = score_all(songs, runs, lists)
-    assert newest_only["verdict"] == f"5 of {MIN_SONGS} songs checked. Too early to tell."
+    assert newest_only["verdict"] == f"5 of {MIN_SONGS} songs checked and done by both models. Too early to tell."
 
 
 def test_api_route_owner_only_and_no_names_or_titles_in_answer(nas):
@@ -405,7 +405,7 @@ def test_api_route_owner_only_and_no_names_or_titles_in_answer(nas):
     assert [m["model"] for m in body["models"]] == ["songformer", "allinone"]
     for m in body["models"]:
         assert set(m) == {"model", "version", "songs", "starts", "found", "missed", "extra", "named", "fixes"}
-    assert body["verdict"] == f"1 of {MIN_SONGS} songs checked. Too early to tell."
+    assert body["verdict"] == f"1 of {MIN_SONGS} songs checked and done by both models. Too early to tell."
 
     serialized = json.dumps(body)
     for forbidden in (

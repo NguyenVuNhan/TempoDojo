@@ -434,7 +434,7 @@ Each part after the owner's yes, in this order:
 1. **Step 2 alone, or with the video-practice release.** Check that the NAS really runs it: it didn't fetch a new version by itself on 26 December.
 2. The pull request with everything else into `master`. Get the new version onto the NAS and check it, before the PC: `docker compose pull; docker compose up -d` in `stem-worker`.
 3. The gateway by hand, as in `stem/docs/cloudflare.md`. The app is published with the pull request, and until the gateway is new, corrections wait on the phone.
-4. The worker installs about 10 GB in the background, then works through the old songs, newest first. In the test, C took 1 to 4 minutes per song, plus 2 for starting.
+4. Before updating the PC, look whether the Windows drive with Docker's data has 25 GB free: inside the container that can't be seen. The worker installs about 10 GB in the background, then works through the old songs, newest first. In the test, C took 1 to 4 minutes per song, plus 2 for starting.
 5. The owner opens a song, corrects it, presses **This song is right**, and finds it under People > Sections. Any person's code will do, but only that person sees the corrected list.
 
 Going back: put the older version on both machines. The older NAS version must be the one from point 1 or later. Lists and corrections stay.

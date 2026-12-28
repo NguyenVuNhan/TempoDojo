@@ -6,6 +6,8 @@ from typing import Any, TypedDict
 RULES = 1
 MIN_BARS = 4
 MIN_SECONDS = 8.0
+# As many as the app may send back.
+MAX_PARTS = 60
 MAX_NAME_BYTES = 80
 KINDS = frozenset({"intro", "verse", "prechorus", "chorus", "bridge", "solo", "inst", "break", "outro", "other"})
 _ALIASES = {"pre-chorus": "prechorus"}
@@ -64,7 +66,7 @@ def _merge_fillers(segments: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 
 def _merge_short(parts: list[dict[str, Any]], minimum: float) -> None:
-    while len(parts) > 1 and min(part["span"] for part in parts) < minimum:
+    while len(parts) > MAX_PARTS or (len(parts) > 1 and min(part["span"] for part in parts) < minimum):
         idx = min(range(len(parts)), key=lambda k: parts[k]["span"])
         short = parts.pop(idx)
         # Prefer a like-labelled following neighbour, otherwise extend the preceding section.

@@ -383,6 +383,42 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     expect(screen.getByRole('dialog', { name: 'Sections' })).toBeTruthy();
   });
 
+  it('lets a corrected start be heard while another part loops', async () => {
+    const found = makeFound({
+      shift: 0,
+      list: [
+        { id: 's1', start: 0, kind: 'intro' },
+        { id: 's2', start: 20, kind: 'verse' },
+        { id: 's3', start: 48, kind: 'chorus' },
+      ],
+      beats: [],
+      duration: 120,
+    });
+    const { video } = await setup({ finding: makeTools(found) });
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sections' }));
+    const dialog = screen.getByRole('dialog', { name: 'Sections' });
+    const loop = () => screen.getByRole('checkbox', { name: 'Loop' });
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Verse' }));
+    expect(loop()).toHaveProperty('checked', true);
+
+    // The 2 s before a part's own start lie outside its loop.
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit Verse' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ 1 s' }));
+    expect(video.seek).toHaveBeenLastCalledWith(19);
+    expect(loop()).toHaveProperty('checked', false);
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Verse' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Edit Chorus' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: '+ 1 s' }));
+    expect(loop()).toHaveProperty('checked', false);
+    expect(video.seek).toHaveBeenLastCalledWith(47);
+    video.t = 50;
+    await act(() => new Promise<void>((done) => setTimeout(done, 40)));
+    expect(video.seek).toHaveBeenLastCalledWith(47);
+  });
+
   it('converts time() with shift, seeks and plays on onHear with 0:00 clamp, and updates strip letters while playing', async () => {
     const found = makeFound({
       shift: -10,

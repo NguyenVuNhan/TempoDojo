@@ -82,12 +82,12 @@ describe('Sections', () => {
     mockAccounts.sections.mockResolvedValue({
       songs: { checked: 0, started: 1, untouched: 4, waiting: 2 },
       models: [],
-      verdict: '0 of 20 songs checked. Too early to tell.',
+      verdict: '0 of 20 songs checked and done by both models. Too early to tell.',
     });
     show();
     expect(await screen.findByText('0 checked · 1 started · 4 untouched · 2 waiting')).toBeTruthy();
     expect(screen.queryAllByRole('article')).toHaveLength(0);
-    expect(screen.getByText('0 of 20 songs checked. Too early to tell.')).toBeTruthy();
+    expect(screen.getByText('0 of 20 songs checked and done by both models. Too early to tell.')).toBeTruthy();
     expect(screen.getByText('People correct what SongFormer shows them, so it has a small advantage.')).toBeTruthy();
     expect(screen.getByText('SongFormer uses MuQ, whose weights may not be used commercially. See LICENCES.md.')).toBeTruthy();
   });

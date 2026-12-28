@@ -240,14 +240,14 @@ def _verdict(
     sf_mv = next((mv for mv in ordered_versions if mv[0] == "songformer"), None)
     ai_mv = next((mv for mv in ordered_versions if mv[0] == "allinone"), None)
     if sf_mv is None or ai_mv is None:
-        return f"0 of {MIN_SONGS} songs checked. Too early to tell."
+        return f"0 of {MIN_SONGS} songs checked and done by both models. Too early to tell."
 
     sf_scores = song_averages[sf_mv]
     ai_scores = song_averages[ai_mv]
     shared = sorted(set(sf_scores) & set(ai_scores))
     n = len(shared)
     if n < MIN_SONGS:
-        return f"{n} of {MIN_SONGS} songs checked. Too early to tell."
+        return f"{n} of {MIN_SONGS} songs checked and done by both models. Too early to tell."
 
     sf_avg = sum(sf_scores[key].fixes for key in shared) / n
     ai_avg = sum(ai_scores[key].fixes for key in shared) / n

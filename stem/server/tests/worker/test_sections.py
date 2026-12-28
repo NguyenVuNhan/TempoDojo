@@ -576,6 +576,50 @@ def test_no_room_offers_only_drums_and_rechecks_after_ten_minutes(env):
     sec.close()
 
 
+def test_a_model_that_fails_for_two_songs_is_left_out_until_a_restart(env):
+    songs = [env.add_song(f"Band - {n}.wav") for n in ("One", "Two", "Three")]
+    splitter = env.make_worker()
+    for _ in songs:
+        assert splitter.run_once()
+    ready = {"songformer": "sf-1", "allinone": "ai-1"}
+    env.set_modes(drums="ok", songformer="broken", allinone="ok")
+
+    def work(sec) -> None:
+        worker = env.make_worker(sec)
+        for _ in range(60):
+            worker.run_once()
+            env.advance(10)
+
+    first = env.make_sections(ready=lambda _h: ready)
+    work(first)
+    first.close()
+    failed = [t for song in songs for t in env.tries_for(song) if t["tries"]]
+    assert [(t["model"], t["tries"]) for t in failed] == [("songformer", 1)] * 2
+    assert all({r["model"] for r in env.runs_for(song)} == {"drums", "allinone"} for song in songs)
+
+    env.set_modes(drums="ok", songformer="ok", allinone="ok")
+    with env.database.use() as db:
+        db.execute("UPDATE section_tries SET not_before = 0")
+    second = env.make_sections(ready=lambda _h: ready)
+    work(second)
+    second.close()
+    assert all("songformer" in {r["model"] for r in env.runs_for(song)} for song in songs)
+
+
+def test_a_full_disk_uses_up_no_tries(env, monkeypatch):
+    song = env.add_song()
+    assert env.make_worker().run_once()
+
+    def full(*_args, **_kwargs):
+        raise client.DiskError("No space left on device")
+
+    monkeypatch.setattr(client.Nas, "section_part", full)
+    sec = env.make_sections(ready=lambda _h: {})
+    assert not env.make_worker(sec).run_once()
+    assert not [t for t in env.tries_for(song) if t["tries"] or t["task"]]
+    sec.close()
+
+
 def test_nothing_to_find_asks_once_a_minute(env, monkeypatch):
     claims = 0
     real_claim = client.Nas.section_claim
