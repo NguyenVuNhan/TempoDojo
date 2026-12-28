@@ -63,7 +63,8 @@
   --fill-track-icon: var(--fill-icon);
   --fill-track-word: var(--fill-word);
   margin: 0;
-  padding: 0 0 var(--fill-safe-bottom);
+  /* Clear of the video above, and of the screen's edge below. */
+  padding: 4px 0 calc(6px + var(--fill-safe-bottom));
   border: 0;
   background: #000;
 }

@@ -928,8 +928,10 @@
     display: none;
   }
 
+  /* One line: what doesn't fit wraps out of sight instead of running under the buttons. */
   .song-head:has(.yt-clear-loop) .song-sub {
-    flex-wrap: nowrap;
+    height: 1.2em;
+    overflow: hidden;
     font-size: 0.8125rem;
     white-space: nowrap;
   }

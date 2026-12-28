@@ -51,6 +51,12 @@ describe('feltBeats', () => {
     expect(feltBpm(felt)).toBe(97);
   });
 
+  it('changes the way of counting on the right beat, so the click never runs double for a moment', () => {
+    const felt = feltBeats(song({ bpm: 75, beats: 60 }, { bpm: 150, beats: 60 }, { bpm: 75, beats: 200 }));
+    expect(Math.min(...gaps(felt))).toBeGreaterThan(0.75);
+    expect(Math.max(...gaps(felt))).toBeLessThan(0.85);
+  });
+
   it('keeps a real change to a faster part', () => {
     const felt = feltBeats(song({ bpm: 80, beats: 100 }, { bpm: 130, beats: 200 }));
     expect(tempoFinder(felt)(30)).toBeCloseTo(80, 0);

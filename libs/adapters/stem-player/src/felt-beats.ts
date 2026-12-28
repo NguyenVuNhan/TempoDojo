@@ -40,8 +40,12 @@ function tempos(beats: Beats): number[] {
  * where half is closer to the tempo of the whole song. A few beats alone don't change the way of counting.
  */
 function doubled(beats: Beats): boolean[] {
-  const found = tempos(beats);
-  const song = median(found.map((bpm) => (bpm > FASTEST ? bpm / 2 : bpm)));
+  const song = median(tempos(beats).map((bpm) => (bpm > FASTEST ? bpm / 2 : bpm)));
+  // Beat by beat, so that the way of counting changes exactly where the detector's does.
+  const found = beats.map((_, i) => {
+    const from = Math.min(i, beats.length - 2);
+    return 60 / (beats[from + 1][0] - beats[from][0]);
+  });
   const off = (bpm: number) => Math.abs(Math.log(bpm / song));
   // The cheapest way through the song, ending in either way of counting, and how each step got there.
   let plain = 0;

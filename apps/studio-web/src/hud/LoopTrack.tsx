@@ -265,7 +265,6 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
         {marks.map((m) => (
           <span key={m} className="loop-mark" style={{ left: `${pct(m)}%` }} aria-hidden="true" />
         ))}
-        {time && <span className="loop-time" aria-hidden="true">{time}</span>}
         <div
           className="loop-playhead"
           style={{ transform: `translateX(${pct(scrub ?? (onPreview && draft?.moved ? draft.value : position))}%)` }}
@@ -295,6 +294,8 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
         <div className="loop-bracket" data-edge="b" style={{ left: `${pct(end)}%` }} {...handle('b')}>
           <span aria-hidden="true">B</span>
         </div>
+        {/* Last, so that no bracket or playhead runs through the digits. */}
+        {time && <span className="loop-time" aria-hidden="true">{time}</span>}
       </div>
     </div>
   );
