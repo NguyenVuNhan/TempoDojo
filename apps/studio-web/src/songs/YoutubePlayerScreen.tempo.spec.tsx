@@ -113,9 +113,9 @@ const openSheet = (name: 'Speed' | 'Song options') =>
 
 describe('YoutubePlayerScreen following tempo', () => {
   it('looks up the tempo in the time of the sound when the video starts later', async () => {
-    // The slow part lasts until 97 s of the sound, which is 127 s of the video.
+    // The slow part lasts until 73 s of the sound, which is 103 s of the video.
     const { player } = await setup({ beats: twoTempoBeats, shift: 30, song: { bpm: null } });
-    player.t = 112;
+    player.t = 95;
     await looks();
     expect(headBpm()).toBe('75');
     player.t = 160;
