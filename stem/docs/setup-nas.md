@@ -32,8 +32,11 @@ package can't be made private again.
    if it offers one.
 6. The log of the container `app` shows a **set-up code**. If there are several, use the last one.
 
-**New versions:** the project has no updater of its own. A second project with [Watchtower](https://watchtower.nickfedor.com) looks for one
-every hour and replaces only the container `app`, because of its label. Make a folder `docker/watchtower` and a project `watchtower` with it:
+**New versions:** the project has no updater of its own. A [Watchtower](https://watchtower.nickfedor.com) that runs with
+`WATCHTOWER_LABEL_ENABLE`, in any project, follows the label on `app`, and every other container with that label.
+
+**First look whether one already runs on the NAS.** Then STEM needs nothing more. Never add a second one like this: when a Watchtower starts, it
+removes every other one it finds. If there is none, make a folder `docker/watchtower` and a project `watchtower` with this, which looks every hour:
 
 ```yaml
 name: watchtower
