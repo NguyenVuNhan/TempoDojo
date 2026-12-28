@@ -3,8 +3,10 @@
 import errno
 import json
 import logging
+import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -50,7 +52,18 @@ class Stopped(Exception):
 
 
 class _TooSlow(Exception):
-    pass
+    def __init__(self, stderr: str = "") -> None:
+        super().__init__("too slow")
+        self.stderr = stderr
+
+
+class ProcessFailed(RuntimeError):
+    """A subprocess ended with a non-zero exit code."""
+
+    def __init__(self, returncode: int, stderr: str, message: str) -> None:
+        super().__init__(message)
+        self.returncode = returncode
+        self.stderr = stderr
 
 
 def parse_progress(text: str) -> int | None:
@@ -61,17 +74,68 @@ def parse_progress(text: str) -> int | None:
     return min(100, int(matches[-1]))
 
 
+def _group_alive(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)
+    except OSError:
+        return False
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return True
+    for entry in proc_root.iterdir():
+        if not entry.name.isdigit():
+            continue
+        try:
+            fields = (entry / "stat").read_text(encoding="ascii").rsplit(")", 1)[1].split()
+            if int(fields[2]) == pgid and fields[0] != "Z":
+                return True
+        except (OSError, IndexError, ValueError):
+            continue
+    return False
+
+
+def _wait_gone(proc: subprocess.Popen[bytes]) -> None:
+    try:
+        proc.wait(timeout=30.0)
+    except subprocess.TimeoutExpired:
+        logger.error("Process %d doesn't end. Carrying on without waiting for it.", proc.pid)
+
+
 def _kill_process(proc: subprocess.Popen[bytes]) -> None:
+    """Kills the whole process group and waits until it is gone so graphics memory is free."""
     if proc.poll() is not None:
         return
-    try:
-        proc.kill()
-    except OSError:
-        return
-    try:
-        proc.wait(timeout=5.0)
-    except subprocess.TimeoutExpired:
-        pass
+    if sys.platform != "win32":
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        _wait_gone(proc)
+        deadline = time.monotonic() + 10.0
+        while time.monotonic() < deadline and _group_alive(proc.pid):
+            time.sleep(0.05)
+    else:
+        try:
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                check=False,
+                timeout=5.0,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+        if proc.poll() is None:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        _wait_gone(proc)
 
 
 def _run_subprocess(
@@ -79,14 +143,24 @@ def _run_subprocess(
     stop_event: threading.Event,
     on_progress: Callable[[int], None] | None = None,
     env: dict[str, str] | None = None,
-) -> None:
+    limit: float | None = None,
+    low_priority: bool = False,
+) -> str:
+    options = dict(OWN_GROUP)
+    if low_priority and sys.platform == "win32" and hasattr(subprocess, "IDLE_PRIORITY_CLASS"):
+        options["creationflags"] = options.get("creationflags", 0) | subprocess.IDLE_PRIORITY_CLASS
     proc = subprocess.Popen(
         cmd,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.PIPE,
         env=env,
-        **OWN_GROUP,
+        **options,
     )
+    if low_priority and sys.platform != "win32" and hasattr(os, "setpriority"):
+        try:
+            os.setpriority(os.PRIO_PROCESS, proc.pid, 19)
+        except OSError:
+            pass
     stderr_chunks: list[bytes] = []
     tail_size = 0
 
@@ -117,17 +191,20 @@ def _run_subprocess(
 
     reader = threading.Thread(target=_drain_stderr, daemon=True)
     reader.start()
-    deadline = time.monotonic() + STEP_LIMIT
+    deadline = time.monotonic() + (STEP_LIMIT if limit is None else limit)
     try:
         while proc.poll() is None:
             if time.monotonic() > deadline:
-                raise _TooSlow
+                _kill_process(proc)
+                reader.join(timeout=2.0)
+                detail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()
+                raise _TooSlow(detail)
             if stop_event.wait(0.05):
                 _kill_process(proc)
+                reader.join(timeout=2.0)
                 raise Stopped
         reader.join(timeout=2.0)
-    except Stopped:
-        reader.join(timeout=2.0)
+    except (Stopped, _TooSlow):
         raise
     except BaseException:
         _kill_process(proc)
@@ -136,9 +213,11 @@ def _run_subprocess(
 
     if stop_event.is_set():
         raise Stopped
+    detail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()
     if proc.returncode != 0:
-        detail = b"".join(stderr_chunks).decode("utf-8", errors="replace").strip()
-        raise RuntimeError(f"Command {cmd[2]} failed with exit code {proc.returncode}: {detail}")
+        label = cmd[2] if len(cmd) > 2 and cmd[1] == "-m" else cmd[0]
+        raise ProcessFailed(proc.returncode, detail, f"Command {label} failed with exit code {proc.returncode}: {detail}")
+    return detail
 
 
 def run_split(models_dir: Path) -> RunSplit:
