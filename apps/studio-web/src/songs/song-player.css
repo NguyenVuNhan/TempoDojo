@@ -836,13 +836,15 @@
 }
 
 /* The loop's times stay on one line, or the head grows and takes the video's room. */
+/* What doesn't fit beside them, the pass, wraps out of sight. */
 .song-screen[data-docked='true'] .song-sub {
-  flex-wrap: nowrap;
+  height: 1.2em;
+  overflow: hidden;
   white-space: nowrap;
 }
 
 .song-screen[data-docked='true'] .song-sub > span {
-  min-width: 0;
+  max-width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
 }
@@ -1004,6 +1006,15 @@
 /* The open list names your own sections; on a low screen the video needs their rows. */
 @media (orientation: landscape) and (max-height: 480px) {
   .song-screen[data-docked='true'] .section-strip-own {
+    display: none;
+  }
+
+  /* More than one row of names would take the video under 200 px: then only the bars. */
+  .song-screen .section-strip-own-lane:not(:only-child) {
+    height: 4px;
+  }
+
+  .song-screen .section-strip-own-lane:not(:only-child) .section-strip-own-name {
     display: none;
   }
 }
