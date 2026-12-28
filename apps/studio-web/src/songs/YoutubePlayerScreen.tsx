@@ -125,6 +125,7 @@ export function YoutubePlayerScreen({
   const [attempt, setAttempt] = useState(0);
   const [clock, setClock] = useState({ time: 0, duration: 0 });
 
+  const screenRef = useRef<HTMLElement>(null);
   const videoSlotRef = useRef<HTMLDivElement>(null);
   const videoRef = useRef<VideoPlayer | null>(null);
   const splitPlayerRef = useRef<SplitPlayer | null>(null);
@@ -526,10 +527,19 @@ export function YoutubePlayerScreen({
   };
 
   const clearLoop = () => {
+    if (countInRunningRef.current) {
+      stopCountIn();
+      videoRef.current?.play();
+    }
     setLoopOn(false);
     setPointA(null);
     setPointB(null);
     persist({ loop: null });
+  };
+
+  const handleRemoveLoop = () => {
+    clearLoop();
+    screenRef.current?.querySelector<HTMLButtonElement>('.dock-play')?.focus();
   };
 
   const handleLoopSection = (section: Section) => {
@@ -624,9 +634,14 @@ export function YoutubePlayerScreen({
   const shownB = draft?.b ?? pointB;
 
   const minuteMarks = Array.from({ length: Math.max(0, Math.ceil(clock.duration / 60) - 1) }, (_, i) => (i + 1) * 60);
+  const removeLoopIcon = (
+    <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      <path d="M6 6l12 12M18 6L6 18" />
+    </svg>
+  );
 
   return (
-    <main className="hud-screen song-screen" data-playing={playing} data-fill={filling ? 'true' : undefined}>
+    <main ref={screenRef} className="hud-screen song-screen" data-playing={playing} data-fill={filling ? 'true' : undefined}>
       <StatusLine />
 
       <header className="song-head">
@@ -647,6 +662,16 @@ export function YoutubePlayerScreen({
             {loopOn && <span className="in-readout">{`Pass ${trainer.pass + 1}`}</span>}
           </p>
         </div>
+        {pointA !== null && count === null && !unavailable && (
+          <button type="button" className="yt-clear-loop in-readout" aria-label="Remove loop" onClick={handleRemoveLoop}>
+            {removeLoopIcon}
+          </button>
+        )}
+        {count !== null && (
+          <p className="yt-head-count in-readout" aria-hidden="true">
+            {count}
+          </p>
+        )}
         {split && (
           <button type="button" className="song-fill" aria-label="Fill screen" onClick={() => setFill(true)}>
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -682,28 +707,38 @@ export function YoutubePlayerScreen({
         <div className="yt-video-box" hidden={unavailable}>
           <div ref={videoSlotRef} className="yt-video-slot" />
         </div>
-        {shownA !== null && !unavailable && (
-          <p className="yt-readout">
-            <span>
-              <small>A</small>
-              {formatTime(shownA)}
-            </span>
-            <span>
-              <small>B</small>
-              {shownB !== null ? formatTime(shownB) : '–'}
-            </span>
-            {loopOn && (
-              <span>
-                <small>Pass</small>
-                {trainer.pass + 1}
-              </span>
+        {!unavailable && (count !== null || shownA !== null) && (
+          <div className="yt-readout">
+            {count !== null ? (
+              <p className="stage-count yt-count" aria-hidden="true">
+                {count}
+              </p>
+            ) : (
+              shownA !== null && (
+                <>
+                  <span>
+                    <small>A</small>
+                    {formatTime(shownA)}
+                  </span>
+                  <span>
+                    <small>B</small>
+                    {shownB !== null ? formatTime(shownB) : '–'}
+                  </span>
+                  {pointA !== null && (
+                    <button type="button" className="yt-clear-loop" aria-label="Remove loop" onClick={handleRemoveLoop}>
+                      {removeLoopIcon}
+                    </button>
+                  )}
+                  {loopOn && (
+                    <span>
+                      <small>Pass</small>
+                      {trainer.pass + 1}
+                    </span>
+                  )}
+                </>
+              )
             )}
-          </p>
-        )}
-        {count !== null && (
-          <p className="stage-count" aria-hidden="true">
-            {count}
-          </p>
+          </div>
         )}
       </div>
 

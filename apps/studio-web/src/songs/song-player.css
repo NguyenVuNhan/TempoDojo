@@ -113,7 +113,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    align-items: baseline;
+    align-items: center;
     gap: 4px 20px;
     margin: 0;
     color: var(--lime);
@@ -130,13 +130,47 @@
     text-transform: uppercase;
   }
 
-  .song-sub .in-readout {
+  .song-head .in-readout {
     display: none;
   }
 }
 
-/* The count before the music, read from the stool. It never takes the touch from what is under it. */
-.stage-count {
+.yt-clear-loop {
+  flex: none;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--edge);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.yt-clear-loop:hover {
+  border-color: var(--fg);
+}
+
+.yt-clear-loop:active {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+}
+
+.yt-clear-loop svg {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The count before the music, read from the stool. Over the GP score it never takes touch; YouTube forbids anything over its player. */
+.stage:not(.yt-stage) .stage-count {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -148,6 +182,23 @@
   font: 800 min(60cqh, 50cqw) / 1 var(--font);
   text-shadow: var(--glow-amber);
   pointer-events: none;
+}
+
+.yt-stage .stage-count {
+  margin: 0;
+  color: var(--amber);
+  font: 800 clamp(1.75rem, 9vw, 3.5rem) / 1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--glow-amber);
+}
+
+.yt-head-count {
+  flex: none;
+  margin: 0;
+  color: var(--amber);
+  font: 800 min(clamp(2.125rem, 8.8vw, 2.75rem), 14vw) / 0.88 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-shadow: var(--glow-amber);
 }
 
 /* alphaTab draws absolutely positioned layers inside .gp-score-surface while .gp-score scrolls. */
@@ -412,13 +463,107 @@
   stroke-width: 2;
 }
 
-.song-dock-drums {
-  flex: 1 1 100%;
+.song-dock-row--split {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
 }
 
-.song-dock-drums span {
+.song-dock-row--split .dock-play {
   width: 100%;
+  min-height: 64px;
+}
+
+.song-dock-actions {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(48px, 1fr);
+  gap: 6px;
+}
+
+.song-dock--split .check {
+  min-width: 0;
+  align-items: stretch;
+}
+
+.song-dock--split .check span.song-dock-face,
+.song-dock--split .song-dock-tile {
+  width: 100%;
+  height: 100%;
+  min-width: 48px;
+  min-height: 56px;
+  padding: 6px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
+  gap: 4px;
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.song-dock--split .check span.song-dock-face::before {
+  content: none;
+}
+
+.song-dock-actions svg {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.song-dock-speed-value {
+  min-height: 24px;
+  display: grid;
+  place-items: center;
+  font: 800 0.8125rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+  white-space: nowrap;
+}
+
+.song-dock-label {
+  font: 700 0.75rem/1 var(--font);
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+}
+
+.song-dock--split .check input:checked + span.song-dock-face .song-dock-label,
+.song-dock--split .song-dock-tile[aria-pressed='true'] .song-dock-label {
+  font-weight: 800;
+}
+
+.song-dock--split .song-dock-tile[aria-pressed='true'] {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+  text-shadow: none;
+  box-shadow: var(--glow-lime-box);
+}
+
+@media (max-width: 359px) {
+  .song-dock--split {
+    padding-inline: 6px;
+  }
+
+  .song-dock--split .song-dock-actions {
+    gap: 4px;
+  }
+
+  .song-dock--split .song-dock-button:not(.song-dock-options) {
+    min-width: 48px;
+    padding: 6px 2px;
+  }
+
+  .song-dock--split .check span.song-dock-face {
+    padding: 6px 2px;
+  }
 }
 
 .stem-note {
@@ -509,14 +654,47 @@
     min-width: 132px;
   }
 
-  .song-dock-drums {
-    flex: none;
-  }
-
   .song-dock {
     align-content: start;
     border-top: 1px solid var(--line);
     border-left: 0;
+  }
+}
+
+@media (min-width: 640px), (orientation: landscape) {
+  .song-dock-row--split {
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    gap: 6px;
+  }
+
+  .song-dock--split .song-dock-row--split .dock-play {
+    width: auto;
+    flex: 1 1 96px;
+    min-width: 96px;
+  }
+
+  .song-dock-actions {
+    display: contents;
+  }
+
+  .song-dock--split .check,
+  .song-dock--split .song-dock-tile {
+    flex: 0 0 auto;
+    width: auto;
+  }
+
+  .song-dock--split .check span.song-dock-face,
+  .song-dock--split .song-dock-tile {
+    min-width: 52px;
+    padding: 6px;
+  }
+}
+
+@media (min-width: 900px) {
+  .song-dock--split .song-dock-row--split .dock-play {
+    min-width: 132px;
   }
 }
 
@@ -604,6 +782,20 @@
   font: 700 0.75rem/1.1 var(--font);
   letter-spacing: 0.06em;
   text-transform: uppercase;
+}
+
+.song-screen[data-fill='true'] .song-dock-actions {
+  display: contents;
+}
+
+.song-screen[data-fill='true'] .song-dock-row--split {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.song-screen[data-fill='true'] .song-dock-row--split .dock-play {
+  width: auto;
+  flex: 1 1 96px;
 }
 
 .song-screen[data-fill='true'] .song-dock-drums {
