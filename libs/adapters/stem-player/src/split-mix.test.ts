@@ -1,6 +1,7 @@
 import { DEFAULT_MIX, type SongLevels } from '@tempodojo/core-songlab';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { StemSong } from './contract';
+import { feltBeats } from './felt-beats';
 import type { SoundEngine } from './sound-engine';
 import { createSplitPlayer, type SplitPlayerDeps } from './split-player';
 import { FakeEngine, FakePicture } from './test-fakes';
@@ -291,5 +292,71 @@ describe('createSplitPlayer levels and click', () => {
 
     expect(h.engine.gains.vocals).toBe(1);
     expect(h.engine.clickCalls).toHaveLength(clickCount);
+  });
+
+  it('gives the engine felt beats on open and updates them via setDouble, also while playing', async () => {
+    const raw: NonNullable<StemSong['beats']> = [];
+    let t = 1;
+    for (let i = 0; i < 60; i++) {
+      raw.push([Math.round(t * 50) / 50, i % 6 === 0 ? 1 : 0]);
+      t += 60 / 210;
+    }
+    const expectedNormal = feltBeats(raw, false).map(([bt, down]) => ({ t: bt, down: down === 1 }));
+    const expectedDouble = feltBeats(raw, true).map(([bt, down]) => ({ t: bt, down: down === 1 }));
+    expect(expectedNormal.length).toBeLessThan(raw.length);
+    expect(expectedDouble.length).toBe(raw.length);
+
+    const h = setup({ song: { beats: raw } });
+    await h.player.ready;
+
+    expect(h.engine.beatsCalls).toHaveLength(1);
+    expect(h.engine.beats).toEqual(expectedNormal);
+
+    // Start playing and toggle double while playing.
+    h.player.play();
+    await vi.advanceTimersByTimeAsync(400);
+    expect(h.engine.playing).toBe(true);
+
+    h.player.setDouble(true);
+    expect(h.engine.beatsCalls).toHaveLength(2);
+    expect(h.engine.beats).toEqual(expectedDouble);
+
+    // Calling setDouble with the same value does not resend beats.
+    h.player.setDouble(true);
+    expect(h.engine.beatsCalls).toHaveLength(2);
+
+    h.player.setDouble(false);
+    expect(h.engine.beatsCalls).toHaveLength(3);
+    expect(h.engine.beats).toEqual(expectedNormal);
+
+    // Ignored after destroy.
+    h.player.destroy();
+    h.player.setDouble(true);
+    expect(h.engine.beatsCalls).toHaveLength(3);
+  });
+
+  it('applies setDouble set before the sound opens and ignores it without beats', async () => {
+    const raw: NonNullable<StemSong['beats']> = [];
+    let t = 1;
+    for (let i = 0; i < 40; i++) {
+      raw.push([Math.round(t * 50) / 50, i % 4 === 0 ? 1 : 0]);
+      t += 60 / 200;
+    }
+    const expectedDouble = feltBeats(raw, true).map(([bt, down]) => ({ t: bt, down: down === 1 }));
+
+    const h = setup({ song: { beats: raw }, deferEngine: true });
+    h.player.setDouble(true);
+    h.resolveEngine();
+    await h.player.ready;
+
+    expect(h.engine.beatsCalls).toHaveLength(1);
+    expect(h.engine.beats).toEqual(expectedDouble);
+    h.player.destroy();
+
+    const noBeats = setup({ song: { beats: [] } });
+    await noBeats.player.ready;
+    noBeats.player.setDouble(true);
+    expect(noBeats.engine.beatsCalls).toHaveLength(0);
+    noBeats.player.destroy();
   });
 });

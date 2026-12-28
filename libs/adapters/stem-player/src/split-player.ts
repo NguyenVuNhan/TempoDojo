@@ -1,6 +1,7 @@
 import type { SongLevels } from '@tempodojo/core-songlab';
 import { VideoError, type VideoPlayer } from '@tempodojo/youtube';
 import type { SplitPlayer, SplitState, StemSong } from './contract';
+import { feltBeats } from './felt-beats';
 import { PictureFollower } from './picture-follower';
 import type { SoundEngine } from './sound-engine';
 import type { Beat, Part, Range } from './types';
@@ -62,7 +63,10 @@ export function createSplitPlayer(
   const clampVideo = (sec: number) => clamp(sec, start, end);
   const toSound = (sec: number) => clamp(sec - shift, 0, song.duration);
   const toVideo = (sec: number) => clampVideo(sec + shift);
-  const songBeats: Beat[] = (song.beats ?? []).map(([t, down]) => ({ t, down: down === 1 }));
+  const beatsFor = (double: boolean): Beat[] =>
+    feltBeats(song.beats, double).map(([t, down]) => ({ t, down: down === 1 }));
+  let doubleBeats = false;
+  let songBeats = beatsFor(false);
   const hasBeats = songBeats.length > 0;
 
   let engine: SoundEngine | null = null;
@@ -721,6 +725,12 @@ export function createSplitPlayer(
       if (destroyed || !hasBeats) return;
       clickGain = levelToGain(normalizeLevel(volume, 0));
       engine?.setClick(clickGain);
+    },
+    setDouble(on: boolean) {
+      if (destroyed || !hasBeats || on === doubleBeats) return;
+      doubleBeats = on;
+      songBeats = beatsFor(doubleBeats);
+      engine?.setBeats(songBeats);
     },
     playWithoutPicture() {
       if (destroyed || state.lost || !engine) return;
