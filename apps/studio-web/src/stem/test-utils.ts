@@ -30,6 +30,10 @@ export function fakeStemApi(song = stemSong()): { [K in keyof StemApi]: Mock<Ste
     song: vi.fn<StemApi['song']>().mockResolvedValue(song),
     remove: vi.fn<StemApi['remove']>().mockResolvedValue(undefined),
     used: vi.fn<StemApi['used']>().mockResolvedValue(undefined),
+    saveSections: vi.fn<StemApi['saveSections']>().mockImplementation(async (_id, body) => ({
+      mine: { base: body.base, list: body.list, checked: body.checked, changedAt: body.changedAt },
+      kept: body.changes.map((c) => c.id),
+    })),
     pieceUrl: vi.fn<StemApi['pieceUrl']>((id, part, index) => `/api/stem/songs/${id}/${part}/${index}`),
   };
 }

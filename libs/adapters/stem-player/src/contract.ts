@@ -1,4 +1,4 @@
-import type { SongLevels } from '@tempodojo/core-songlab';
+import type { MySections, SectionChange, SectionsAnswer, SongLevels } from '@tempodojo/core-songlab';
 import type { VideoPlayer } from '@tempodojo/youtube';
 
 export type StemStatus = 'waiting' | 'downloading' | 'splitting' | 'ready' | 'failed';
@@ -20,6 +20,8 @@ export interface StemSong {
   shift: number;
   /** Seconds in the split, and 1 on the first beat of a bar. Missing from an older STEM. */
   beats?: [t: number, down: 0 | 1][];
+  /** Found sections and drum marks. Missing from an older STEM or if malformed. */
+  sections?: SectionsAnswer;
 }
 
 /**
@@ -49,6 +51,10 @@ export interface StemApi {
   remove(id: string): Promise<void>;
   /** Playing started. */
   used(id: string): Promise<void>;
+  saveSections(
+    id: string,
+    body: MySections & { changes: SectionChange[] },
+  ): Promise<{ mine: MySections; kept: string[] }>;
   pieceUrl(id: string, part: string, index: number): string;
 }
 
