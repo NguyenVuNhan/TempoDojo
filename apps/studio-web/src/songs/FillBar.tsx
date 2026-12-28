@@ -16,6 +16,12 @@ export interface FillBarProps {
   count?: number | null;
   /** Notices shown at the bottom of the left strip's side, beside the video. */
   notice?: ReactNode;
+  /** Name of the section currently playing. */
+  now?: string;
+  /** Name of the following section, if any. */
+  next?: string;
+  /** True when a drum fill comes before the following section. */
+  fill?: boolean;
   /** True while a modal sheet is open over fullscreen. */
   sheetOpen?: boolean;
 }
@@ -36,6 +42,9 @@ export function FillBar({
   onSettings,
   count,
   notice,
+  now,
+  next,
+  fill = false,
   sheetOpen = false,
 }: FillBarProps) {
   const [dimmed, setDimmed] = useState(false);
@@ -92,7 +101,22 @@ export function FillBar({
           </svg>
         </button>
 
-        {notice && <div className="fill-notice">{notice}</div>}
+        {notice ? (
+          <div className="fill-notice">{notice}</div>
+        ) : (
+          now && (
+            <div className="fill-words" aria-live="off">
+              <p className="fill-word fill-word--now">{now}</p>
+              {next && (
+                <>
+                  <p className="fill-word fill-word--then">then</p>
+                  <p className="fill-word fill-word--next">{next}</p>
+                </>
+              )}
+              {fill && <p className="fill-word fill-word--fill">fill</p>}
+            </div>
+          )
+        )}
 
         <button
           type="button"

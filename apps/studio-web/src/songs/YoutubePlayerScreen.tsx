@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { DEFAULT_MIX, YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
+import { DEFAULT_MIX, YOUTUBE_RATES, fillsBefore, normalizeRange, sectionEnd, sectionTitles, shownList, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
 import type { LostReason, SplitPlayer, SplitState } from '@tempodojo/stem-player';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
@@ -763,6 +763,38 @@ export function YoutubePlayerScreen({
     return null;
   };
 
+  const fillWords = useMemo<{ now?: string; next?: string; fill?: boolean }>(() => {
+    if (!filling || !found || found.state !== 'ready' || clock.duration <= 0) return {};
+    const list = shownList(found);
+    if (list.length === 0) return {};
+
+    const titles = sectionTitles(list);
+    const shift = found.shift;
+    const parts: { id: string; title: string; videoStart: number; videoEnd: number }[] = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const end = sectionEnd(list, i, found.duration);
+      const videoStart = Math.max(0, Math.min(clock.duration, list[i].start + shift));
+      const videoEnd = Math.max(0, Math.min(clock.duration, end + shift));
+      if (videoEnd <= videoStart) continue;
+      parts.push({ id: list[i].id, title: titles[i], videoStart, videoEnd });
+    }
+
+    const idx = parts.findIndex((p, i) => {
+      const isLast = i + 1 === parts.length;
+      return clock.time >= p.videoStart && (isLast ? clock.time <= p.videoEnd : clock.time < p.videoEnd);
+    });
+    if (idx < 0) return {};
+
+    const nextPart = parts[idx + 1];
+    const fill = nextPart ? fillsBefore(found).some((f) => f.section === nextPart.id) : false;
+
+    return {
+      now: parts[idx].title,
+      next: nextPart?.title,
+      fill,
+    };
+  }, [filling, found, clock.time, clock.duration]);
+
   const abReady = pointA !== null && pointB !== null;
   const setRange: LoopRange | null = abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
   const currentRange = loopOn ? setRange : null;
@@ -959,6 +991,9 @@ export function YoutubePlayerScreen({
           }}
           count={count}
           notice={noticeContent}
+          now={fillWords.now}
+          next={fillWords.next}
+          fill={fillWords.fill}
           sheetOpen={anySheetOpen}
         />
       ) : (
