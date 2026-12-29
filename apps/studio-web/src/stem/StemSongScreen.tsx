@@ -83,7 +83,6 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
     shouldStartRef.current ? { kind: 'loading' } : { kind: 'normal', note: null, run: 0 },
   );
   const [codeOpen, setCodeOpen] = useState(false);
-  const [renamedTitle, setRenamedTitle] = useState<string | null>(null);
 
   const mountedRef = useRef(false);
   const abortRef = useRef<AbortController | null>(null);
@@ -220,14 +219,6 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
     };
   }, [checkSong]);
 
-  const handleRename = useCallback((next: string) => {
-    const trimmed = next.trim();
-    const currentTitle = renamedTitle ?? latestSongRef.current.title;
-    if (!trimmed || trimmed === currentTitle) return;
-    setRenamedTitle(trimmed);
-    void libraryRef.current.rename(latestSongRef.current.id, trimmed);
-  }, [renamedTitle]);
-
   const handleBack = useCallback(() => {
     abortRef.current?.abort();
     abortRef.current = null;
@@ -353,8 +344,6 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
     );
   };
 
-  const shownSong = renamedTitle !== null ? { ...latestSong, title: renamedTitle } : latestSong;
-
   return (
     <>
       {mode.kind === 'loading' ? (
@@ -365,7 +354,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
               Back
             </button>
             <div className="song-id">
-              <SongName title={shownSong.title} onRename={handleRename} />
+              <SongName title={latestSong.title} onRename={(title) => library.rename(song.id, title)} />
             </div>
           </header>
           <div className="stage yt-stage">
@@ -381,7 +370,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
         <YoutubePlayerScreen
           key={`${mode.kind}-${mode.run}`}
           {...rest}
-          song={shownSong}
+          song={latestSong}
           library={library}
           players={players}
           onBack={handleBack}
