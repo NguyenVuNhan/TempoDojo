@@ -556,7 +556,7 @@ def test_parts_download_done_storage_and_raw_validation(sec):
 
 
 def test_schema_2_database_with_ready_songs_migrates_and_claims_tasks(tmp_path):
-    assert (SCHEMA, NEWEST_SCHEMA) == (3, 3)
+    assert (SCHEMA, NEWEST_SCHEMA) == (3, 4)
 
     # Set up a schema-2 database with existing user data and two ready songs on disk.
     db_path = tmp_path / "app.db"

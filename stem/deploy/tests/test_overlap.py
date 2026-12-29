@@ -237,7 +237,7 @@ def test_every_table_change_raises_the_schema(tmp_path):
                     for name in names if not name.startswith("sqlite_")}
 
     assert SCHEMA <= NEWEST_SCHEMA <= SCHEMA + 1
-    assert NEWEST_SCHEMA == 3
+    assert NEWEST_SCHEMA == 4
     Database(tmp_path / "new.db").close()
     for version in range(1, SCHEMA + 1):
         old = tmp_path / f"{version}.db"
