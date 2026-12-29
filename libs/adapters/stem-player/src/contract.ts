@@ -87,6 +87,8 @@ export interface SplitPlayer extends VideoPlayer {
   /** Clicks twice for every beat one feels. */
   setDouble(on: boolean): void;
   playWithoutPicture(): void;
+  /** Pauses and stops following the picture while false; sound keeps going. On at first. */
+  showPicture(on: boolean): void;
   state(): SplitState;
   onState(cb: (state: SplitState) => void): () => void;
 }
