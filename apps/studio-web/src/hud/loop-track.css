@@ -137,13 +137,13 @@
 
 .loop-end-now {
   left: 0;
-  padding-right: 6px;
+  padding-right: 9px;
   text-align: right;
 }
 
 .loop-end-total {
   right: 0;
-  padding-left: 6px;
+  padding-left: 9px;
   text-align: left;
 }
 
