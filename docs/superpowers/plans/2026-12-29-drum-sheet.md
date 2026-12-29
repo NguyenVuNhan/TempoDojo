@@ -175,6 +175,8 @@ CREATE TABLE sheet_marks (id TEXT PRIMARY KEY, person_id INTEGER REFERENCES peop
 CREATE INDEX sheet_marks_by_song ON sheet_marks (song_id, person_id);
 ```
 
+- The drum sheet editor (a later project, branch `docs/drum-sheet-editor`) needs room in schema 4 too: `sheet_marks` also gets the column `taken TEXT`, and the tables `sheet_own` and `sheet_own_old` with their index are created exactly as in section 4 of its design. They stay empty and nothing here reads them.
+
 - `SCHEMA = 4`. Marks are only ever added. The same id twice is stored once and is in `kept`. The id of somebody else's mark isn't in `kept`.
 - 422 with a plain sentence for anything that doesn't fit the interface; `notes` at most 200. `at` more than a day ahead becomes now. At most 20,000 marks per person and song.
 - If the song wasn't in `section_songs` yet, it is added, so that marks make sense after it is deleted. Deleting a song keeps marks; a removed person's marks stay without a name.
@@ -235,7 +237,8 @@ export function createSheetView(el: HTMLElement, opts: NotationOptions): SheetVi
 - `sheet-score.ts` builds alphaTab's `Score` directly, not through a file: one percussion staff, a neutral clef, one voice, stems up, articulations as in the design (staff lines: kick 7, snare 3, toms 1, 2 and 5, hi-hat −1, cymbals −2; diamond U+E0DD). A note lasts until the next in its beat. Grey through `note.style`.
   Dashed bar lines and `Bars unsure` where `steady` is false. No dynamics, titles or tempo words.
 - `PlayerMode.EnabledExternalMedia`, one sync point per bar from `from`. **Without a sound font: a test fails if one is requested.** alphaTab never starts or stops anything by itself; its handler's `play`, `pause` and `seekTo` do nothing, and a tap goes to `onTap`.
-- Colours from the page's theme: notes `--fg`, grey `--fg-dim`, staff lines the new token `--staff-line: #5a5a5a` in `styles.css`. Loop and playing bar as in the Guitar Pro score.
+- Colours and the address of the music font come in as options of `createSheetView`; the two files never read a CSS variable themselves, because the STEM site will use them with other names. The app passes: notes `--fg`, grey `--fg-dim`, staff lines the new token `--staff-line: #5a5a5a` in `styles.css`. Loop and playing bar as in the Guitar Pro score.
+- Every kind of drum gets an alphaTab name of its own, such as `Hihat open`, also where two share a line and head. Otherwise they become one kind when the score is written to a Guitar Pro file later.
 - **First try it alone:** 125 bars, on a phone or with the processor slowed four times: first drawing under 2 s, redrawing after one correction under 300 ms, no visible stutter of the line. If alphaTab's outside mode can't do that, use `PlayerMode.Disabled` and an own line placed by `boundsLookup`; the interface stays.
 
 **Done when:** new tests and all of `notation` pass, the numbers of the trial are in the report, and a small page outside the repository shows bars 25 to 32 like picture `3-sheet.png`.
@@ -275,7 +278,7 @@ export function useDrumSheet(song: Song, stem: Stem, beats: StemSong['beats'], d
 ```
 
 - Sending as in `useFoundSections`: 2 s after the last change, on leaving, and when STEM answers again; what isn't in `kept` stays. Up to 20 steps can be undone, also after closing.
-- The answer is fetched only if `run` or `marksAt` is new. An answer that doesn't fit the type counts as missing. A failed fetch keeps what is stored.
+- The answer is fetched only if `run` or `marksAt` is new. An answer that doesn't fit the type counts as missing; fields the app doesn't know are ignored and don't make it unfit. A failed fetch keeps what is stored.
 - The backup carries `sheets` as an optional field. An older app must still read it: test with today's `importBackup`. Removing a song removes its row.
 
 **Done when:** the new tests, `stem-player`, `storage` and `studio-web` pass.
