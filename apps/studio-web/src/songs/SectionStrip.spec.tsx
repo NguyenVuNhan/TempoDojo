@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import type { FoundSection, FoundSections, Section } from '@tempodojo/core-songlab';
 import { SectionStrip } from './SectionStrip';
 
@@ -63,8 +63,8 @@ describe('SectionStrip', () => {
 
     const topStrip = container.querySelector('.section-strip');
     const ownStrip = container.querySelector('.section-strip-own');
-    expect(topStrip?.getAttribute('aria-hidden')).toBe('true');
-    expect(ownStrip?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByRole('group', { name: 'Sections of the song' })).toBe(topStrip);
+    expect(screen.getByRole('group', { name: 'My sections' })).toBe(ownStrip);
 
     // Order: top strip -> child -> own strip below.
     const child = screen.getByRole('slider', { name: 'Loop start A' });
@@ -200,6 +200,25 @@ describe('SectionStrip', () => {
       />,
     );
     expect(container.querySelector('.section-strip')).toBeNull();
+  });
+
+  it('hands over the pressed part in video seconds, and says when it loops already', () => {
+    const onLoop = vi.fn();
+    const strip = (loop: { start: number; end: number } | null) => (
+      <SectionStrip found={makeFound({ shift: 2 })} own={[ownSection]} time={0} duration={122} loop={loop} onLoop={onLoop} />
+    );
+    const { rerender } = render(strip(null));
+    const verse = screen.getByRole('button', { name: 'Loop Verse' });
+    expect(verse.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(verse);
+    expect(onLoop).toHaveBeenLastCalledWith(22, 42, false);
+    fireEvent.click(screen.getByRole('button', { name: 'Loop My hard part' }));
+    expect(onLoop).toHaveBeenLastCalledWith(50, 70, false);
+
+    rerender(strip({ start: 22, end: 42 }));
+    expect(verse.getAttribute('aria-pressed')).toBe('true');
+    fireEvent.click(verse);
+    expect(onLoop).toHaveBeenLastCalledWith(22, 42, true);
   });
 
   it('lines up with LoopTrack via --loop-side, takes no touch, and uses dashed/solid outlines', () => {

@@ -351,6 +351,30 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     expect(screen.getByRole('dialog', { name: 'Speed' })).toBeTruthy();
   });
 
+  it('loops a part when its mark over the line is pressed, and lets go when pressed again', async () => {
+    const found = makeFound({
+      shift: 1.5,
+      list: [
+        { id: 'p1', start: 0, kind: 'intro' },
+        { id: 'p2', start: 15.2, kind: 'verse' },
+        { id: 'p3', start: 35.5, kind: 'chorus' },
+      ],
+    });
+    const { video, library } = await setup({ finding: makeTools(found) });
+    const seeks = vi.spyOn(video, 'seek');
+    const mark = await screen.findByRole('button', { name: 'Loop Verse' });
+    fireEvent.click(mark);
+    expect(library.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ loop: { kind: 'time', startSec: 16.7, endSec: 37 } }),
+    );
+    expect(seeks).toHaveBeenLastCalledWith(16.7);
+    expect(mark.getAttribute('aria-pressed')).toBe('true');
+    const saved = vi.mocked(library.update).mock.calls.length;
+    fireEvent.click(mark);
+    expect(mark.getAttribute('aria-pressed')).toBe('false');
+    expect(vi.mocked(library.update).mock.calls.length).toBe(saved);
+  });
+
   it('loops two found parts one after another, applies shift, clamps negative start to 0:00, and leaves sheet open', async () => {
     const found = makeFound({
       shift: -5,
