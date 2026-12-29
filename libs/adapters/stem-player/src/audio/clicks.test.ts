@@ -103,6 +103,54 @@ describe('ClickTrack', () => {
   });
 });
 
+describe('ClickTrack over music', () => {
+  /** A low hum at `level`, with a click of volume `volume` one second in; gives the sound with and without the hum. */
+  function over(level: number, volume = 0.36) {
+    const clicks = new ClickTrack(SR, 0, 0);
+    clicks.setBeats(Int32Array.from([SR]), new Uint8Array(1));
+    clicks.setVolume(volume);
+    const blocks = Math.floor((1.2 * SR) / BLOCK);
+    const out = new Float32Array(blocks * BLOCK), music = new Float32Array(blocks * BLOCK);
+    for (let b = 0; b < blocks; b++) {
+      const at = b * BLOCK;
+      const l = Float32Array.from({ length: BLOCK }, (_, i) => level * Math.sin((2 * Math.PI * 100 * (at + i)) / SR));
+      const r = l.slice();
+      music.set(l, at);
+      clicks.onRead(at, BLOCK, at);
+      clicks.render(l, r, at, at + BLOCK);
+      out.set(l, at);
+    }
+    // The hum crosses zero where the click starts, so this is the click alone.
+    return { out, music, click: out[SR] - music[SR] };
+  }
+
+  test('gets louder with the music, and keeps its plain loudness over quiet music', () => {
+    expect(over(0).click).toBeCloseTo(0.18, 3);
+    expect(over(0.04).click).toBeCloseTo(0.18, 3);
+    expect(over(0.2).click).toBeGreaterThan(0.5);
+  });
+
+  test('never uses more than the room there is', () => {
+    expect(over(0.9).click).toBeCloseTo(0.9, 3);
+    expect(over(0.9, 1).click).toBeCloseTo(0.9, 3);
+  });
+
+  test('the music steps back during the click and is itself again after it', () => {
+    const { out, music } = over(0.5);
+    const energy = (x: Float32Array, from: number) => x.slice(from, from + 441).reduce((sum, v) => sum + v * v, 0);
+    const later = SR + Math.round(SR * 0.05);
+    expect(energy(out, later)).toBe(energy(music, later));
+    // 20 ms in, the click has mostly died away and the music is still lower.
+    const near = SR + Math.round(SR * 0.02);
+    expect(energy(out, near)).toBeLessThan(energy(music, near));
+  });
+
+  test('leaves the music alone when the click is off', () => {
+    const { out, music } = over(0.5, 0);
+    expect(out).toEqual(music);
+  });
+});
+
 describe('Timeline', () => {
   test('reports the song position being heard, not the one being read', () => {
     const { heard, inLat, outLat } = drive({ beats: [], speed: 0.5, seconds: 2, from: 1000 });

@@ -8,6 +8,17 @@
 const PENDING = 256;
 const VOICES = 8;
 
+/** Music quieter than this (root mean square) gets the click at its plain loudness; louder music lifts it. */
+const QUIET = 0.04;
+const MAX_LIFT = 5;
+/** Leaves the click some room below full scale. */
+const MAX_PEAK = 0.9;
+/** How far the music steps back at the start of a click. */
+const DUCK = 0.4;
+/** Seconds the measured loudness takes to rise and to fall: a drum hit counts, a short rest doesn't. */
+const RISE = 0.05;
+const FALL = 1;
+
 /** Plays a click on each beat, in step with the slowed-down music. */
 export class ClickTrack {
   private readonly sampleRate: number;
@@ -17,6 +28,8 @@ export class ClickTrack {
   private frames: Int32Array = new Int32Array(0);
   private downs: Uint8Array = new Uint8Array(0);
   private volume = 0;
+  /** Mean square of the music, smoothed. */
+  private loudness = 0;
   private outFrame = 0;
   // Beats already read but not yet reached by the stretcher (ring buffer).
   private readonly dueFed = new Float64Array(PENDING);
@@ -26,6 +39,7 @@ export class ClickTrack {
   // Clicks with a known start in output frames.
   private readonly voiceStart = new Float64Array(VOICES).fill(-Infinity);
   private readonly voiceDown = new Uint8Array(VOICES);
+  private readonly voiceLift = new Float32Array(VOICES).fill(1);
   private nextVoice = 0;
 
   constructor(sampleRate: number, inputLatency: number, outputLatency: number) {
@@ -46,7 +60,7 @@ export class ClickTrack {
   }
 
   reset(): void {
-    this.head = this.tail = this.outFrame = 0;
+    this.head = this.tail = this.outFrame = this.loudness = 0;
     this.voiceStart.fill(-Infinity);
   }
 
@@ -59,7 +73,7 @@ export class ClickTrack {
     }
   }
 
-  /** Adds clicks to a block during which the stretcher went from `fedBefore` to `fedAfter`. */
+  /** Adds clicks, above the music that is there, to a block during which the stretcher went from `fedBefore` to `fedAfter`. */
   render(outL: Float32Array, outR: Float32Array, fedBefore: number, fedAfter: number): void {
     const n = outL.length;
     while (this.head < this.tail && this.dueFed[this.head % PENDING] < fedAfter) {
@@ -69,21 +83,38 @@ export class ClickTrack {
       this.voiceDown[this.nextVoice] = this.dueDown[slot];
       this.nextVoice = (this.nextVoice + 1) % VOICES;
     }
+    this.listen(outL, outR);
     if (this.volume > 0) {
+      const lift = Math.min(MAX_LIFT, Math.max(1, Math.sqrt(this.loudness) / QUIET));
       for (let v = 0; v < VOICES; v++) {
         const start = this.voiceStart[v] - this.outFrame;
         if (start >= n || start + this.length <= 0) continue;
+        // One loudness for the whole click, set where it begins.
+        if (start >= 0) this.voiceLift[v] = lift;
+        const peak = Math.min(MAX_PEAK, this.volume * 0.5 * this.voiceLift[v]);
         const step = (2 * Math.PI * (this.voiceDown[v] ? 1760 : 1100)) / this.sampleRate;
         for (let i = Math.max(0, start); i < Math.min(n, start + this.length); i++) {
           const t = i - start;
           // Cosine, so the very first sample is already audible.
-          const sample = Math.cos(step * t) * Math.exp((-90 * t) / this.sampleRate) * this.volume * 0.5;
-          outL[i] += sample;
-          outR[i] += sample;
+          const sample = Math.cos(step * t) * Math.exp((-90 * t) / this.sampleRate) * peak;
+          // Eased in over a millisecond, or the step itself would be heard.
+          const music = 1 - DUCK * Math.min(1, t / (this.sampleRate / 1000)) * Math.exp((-60 * t) / this.sampleRate);
+          outL[i] = outL[i] * music + sample;
+          outR[i] = outR[i] * music + sample;
         }
       }
     }
     this.outFrame += n;
+  }
+
+  /** Follows how loud the music is. Call before anything is added to the block. */
+  private listen(left: Float32Array, right: Float32Array): void {
+    const n = left.length;
+    let sum = 0;
+    for (let i = 0; i < n; i++) sum += left[i] * left[i] + right[i] * right[i];
+    const now = sum / (2 * n);
+    const seconds = now > this.loudness ? RISE : FALL;
+    this.loudness += (now - this.loudness) * (1 - Math.exp(-n / this.sampleRate / seconds));
   }
 
   private firstBeatAt(frame: number): number {
