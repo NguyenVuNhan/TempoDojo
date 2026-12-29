@@ -24,6 +24,7 @@ from stemapp.nas.passes import DevicesFull, Passes
 from stemapp.nas.people import Refused, fingerprint
 from stemapp.nas.queue import BadFile, Queue
 from stemapp.nas.sections import MAX_SECTIONS_BYTES, Sections
+from stemapp.nas.sheets import Sheets
 from stemapp.nas.youtube import look_up, video_id
 from stemapp.shared import PARTS, piece_count
 
@@ -108,9 +109,10 @@ class AppGuard:
 
 def create_app_api(
     database: Database, library: Library, queue: Queue, passes: Passes, entries: Entries, busy: Busy,
-    sections: Sections | None = None,
+    sections: Sections | None = None, sheets: Sheets | None = None,
 ) -> FastAPI:
     sections = sections or Sections(database, library, queue)
+    sheets = sheets or Sheets(database)
     app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
     tell_errors(app)
 
@@ -156,6 +158,7 @@ def create_app_api(
             "beats": library.app_beats(song["id"]) if ready else [],
             "shift": entry["shift"],
             "sections": sections.answer(person_id, song),
+            "sheet": sheets.news(person_id, song),
         }
 
     @app.post(ACTIVATE)
@@ -201,6 +204,11 @@ def create_app_api(
         except ValueError:
             raise HTTPException(422, "The sections update must be valid JSON.") from None
         return await run_in_threadpool(sections.save, request.state.person.id, song, body)
+
+    @app.get("/app/v1/songs/{entry_id}/sheet")
+    def sheet(entry_id: str, request: Request) -> dict[str, Any]:
+        _, song = find(request, entry_id)
+        return sheets.answer(request.state.person.id, song)
 
     @app.delete("/app/v1/songs/{entry_id}", status_code=204)
     def remove(entry_id: str, request: Request) -> None:
