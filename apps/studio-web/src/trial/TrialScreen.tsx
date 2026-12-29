@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { PlayerEngine } from '@tempodojo/stem-player';
+import { openAudio, PlayerEngine } from '@tempodojo/stem-player';
 import { WorkerDecoderClient, type LocalDecoderHandle } from './local-decoder';
 import { LocalPieceLoader } from './local-loader';
 import {
@@ -8,8 +8,11 @@ import {
   formatBitrateKind,
   formatDuration,
   formatReportText,
+  makeContextInTap,
   readInterruptedRun,
+  runLog,
   runPhoneTrial,
+  TRIAL_VERSION,
   unlockTrialAudioContext,
   type InterruptedRun,
   type ListeningAnswer,
@@ -62,6 +65,13 @@ export function TrialScreen() {
   const [running, setRunning] = useState(false);
   const [progressPct, setProgressPct] = useState(0);
   const [progressText, setProgressText] = useState('');
+  const [seconds, setSeconds] = useState(0);
+  useEffect(() => {
+    if (!running) return;
+    setSeconds(0);
+    const timer = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+    return () => window.clearInterval(timer);
+  }, [running]);
   const [runError, setRunError] = useState<string | null>(null);
   const [report, setReport] = useState<TrialReport | null>(null);
   const [copied, setCopied] = useState(false);
@@ -123,13 +133,15 @@ export function TrialScreen() {
     if (manualEngineRef.current) return manualEngineRef.current;
     if (!file || !probed) return null;
 
+    const made = makeContextInTap();
+
     const client = new WorkerDecoderClient();
     const handle = await client.open(file, probed.index, probed.info);
     const engine = await PlayerEngine.createLocal({
       frames: probed.info.frames,
       createLoader: (callbacks) =>
         new LocalPieceLoader(probed.info.frames, (idx, sig) => handle.readPiece(idx, sig), callbacks),
-    });
+    }, () => openAudio(made));
 
     engine.setSpeed(speedPct);
     engine.setBeats(make120BpmBeats(probed.info.durationSec));
@@ -300,7 +312,7 @@ export function TrialScreen() {
       <header className="trial-header">
         <h1 className="trial-title">Audio Phone Trial</h1>
         <p className="trial-subtitle">
-          Test local MP3 and WAV playback, seeking, looping and clicks directly on this device.
+          Test local MP3 and WAV playback, seeking, looping and clicks directly on this device. This is {TRIAL_VERSION}.
         </p>
       </header>
 
@@ -474,7 +486,7 @@ export function TrialScreen() {
         {running && (
           <div className="trial-progress-box" data-testid="progress-box">
             <p className="trial-keep-open">Keep this page open and the screen on</p>
-            <p className="trial-progress-line">{progressText}</p>
+            <p className="trial-progress-line">{progressText} ({seconds} s)</p>
             <div className="trial-progress-track" role="progressbar" aria-valuenow={progressPct} aria-valuemin={0} aria-valuemax={100}>
               <div className="trial-progress-fill" style={{ width: `${progressPct}%` }} />
             </div>
@@ -485,6 +497,18 @@ export function TrialScreen() {
           <p className="trial-error" role="alert" data-testid="run-error">
             {runError}
           </p>
+        )}
+        {runError && (
+          <>
+            <button
+              type="button"
+              className="trial-button trial-button--amber"
+              onClick={() => void navigator.clipboard.writeText(runLog()).catch(() => undefined)}
+            >
+              Copy where it stopped
+            </button>
+            <textarea className="trial-copy-area" readOnly aria-label="Where the test stopped" value={runLog()} />
+          </>
         )}
 
         {report && (

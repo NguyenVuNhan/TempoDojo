@@ -32,12 +32,13 @@ export type EngineOptions = {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 };
 
-export async function openAudio(): Promise<AudioSetup> {
+/** `made` is a context already made and resumed inside a tap: Safari allows it nowhere else. */
+export async function openAudio(made?: AudioContext): Promise<AudioSetup> {
   if (typeof AudioContext === 'undefined' || typeof AudioWorkletNode === 'undefined') throw new Error(CANNOT_PLAY);
   // Safari otherwise obeys the silent switch, as if a song were a ringtone.
   const session = (navigator as { audioSession?: { type: string } }).audioSession;
   if (session) session.type = 'playback';
-  const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
+  const context = made ?? new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
   await context.audioWorklet.addModule(workletUrl);
   const node = new AudioWorkletNode(context, 'stem-player', { numberOfInputs: 0, outputChannelCount: [2] });
   return { context, node };
@@ -66,7 +67,7 @@ export class PlayerEngine extends EventTarget {
 
   static async create(
     options: EngineOptions,
-    open: () => Promise<AudioSetup> = openAudio,
+    open: () => Promise<AudioSetup> = () => openAudio(),
     find: typeof findUnpacker = findUnpacker,
   ): Promise<PlayerEngine> {
     const { context, node } = await open();
@@ -96,7 +97,7 @@ export class PlayerEngine extends EventTarget {
   /** Local piece source: skips the network AAC probe and uses the caller's piece loader. */
   static async createLocal(
     options: LocalEngineOptions,
-    open: () => Promise<AudioSetup> = openAudio,
+    open: () => Promise<AudioSetup> = () => openAudio(),
   ): Promise<PlayerEngine> {
     const { context, node } = await open();
     try {

@@ -329,16 +329,58 @@ async function createProbedAudioSetup(sharedContext: AudioContext | null): Promi
  * right inside the user's tap handler so iPhone Safari never blocks audio mid-test.
  */
 export async function unlockTrialAudioContext(): Promise<AudioContext | null> {
+  // Up to here nothing may be awaited: Safari only starts sound inside the tap itself.
+  const made = makeContextInTap();
+  startLog();
   try {
-    const { context, node } = await openAudio();
+    const { context, node } = await withTimeout(openAudio(made), 8000, 'Loading the sound program');
+    note('sound program loaded');
     loadedStemContexts.add(context);
-    await ensureWorkletsLoaded(context);
+    await withTimeout(ensureWorkletsLoaded(context), 8000, 'Loading the measuring program');
     node.disconnect();
-    await context.resume().catch(() => undefined);
+    for (let i = 0; i < 30 && context.state !== 'running'; i++) await sleep(100);
+    note(`sound is ${context.state}`);
     return context;
-  } catch {
+  } catch (error) {
+    note(`could not prepare sound: ${error instanceof Error ? error.message : String(error)}`);
     return null;
   }
+}
+
+/** Call first thing in a tap. */
+export function makeContextInTap(): AudioContext {
+  const session = (navigator as { audioSession?: { type: string } }).audioSession;
+  if (session) session.type = 'playback';
+  const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
+  void context.resume().catch(() => undefined);
+  return context;
+}
+
+let log: string[] = [];
+let logFrom = 0;
+function startLog(): void {
+  log = [];
+  logFrom = performance.now();
+}
+export function note(text: string): void {
+  log.push(`${((performance.now() - logFrom) / 1000).toFixed(1).padStart(6)} s  ${text}`);
+}
+/** What happened so far, for a run that didn't get to its end. */
+export function runLog(): string {
+  return [`Audio trial ${TRIAL_VERSION} stopped`, navigator.userAgent, ...log.slice(-60)].join('\n');
+}
+export const TRIAL_VERSION = 'version 3';
+
+function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`${what} took longer than ${ms / 1000} s.`)), ms);
+    work.then(resolve, reject).finally(() => clearTimeout(timer));
+  });
+}
+
+/** Safari never answers when it doesn't allow sound, so waiting needs an end. */
+async function playOrFail(engine: PlayerEngine): Promise<void> {
+  await withTimeout(engine.play(), 4000, `Starting the sound (it is ${engine.context.state})`);
 }
 
 type EngineBundle = {
@@ -397,6 +439,8 @@ async function openProbedEngine(
       underrunCount = 0;
     },
     dispose: async () => {
+      // In a shared context a part left playing would go on working unheard.
+      engine.pause();
       engine.dispose();
       if (!setup.ownsContext) {
         setup.context.close = origClose;
@@ -443,7 +487,37 @@ export type RunTrialOptions = {
   onProgress: (percent: number, message: string) => void;
 };
 
+/** Runs the test, and gives up with a reason when a step stands still. */
 export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialReport> {
+  let last = performance.now();
+  let step = 'start';
+  let watch: ReturnType<typeof setInterval> | undefined;
+  const stuck = new Promise<never>((_, reject) => {
+    watch = setInterval(() => {
+      if (performance.now() - last > 45_000) reject(new Error(`Nothing moved for 45 seconds at: ${step}`));
+    }, 1000);
+  });
+  const run = runSteps({
+    ...options,
+    onProgress: (percent, message) => {
+      last = performance.now();
+      if (message !== step) note(message);
+      step = message;
+      options.onProgress(percent, message);
+    },
+  });
+  run.catch(() => undefined);
+  try {
+    return await Promise.race([run, stuck]);
+  } catch (error) {
+    note(`stopped: ${error instanceof Error ? error.message : String(error)}; sound is ${options.unlockedContext?.state ?? 'missing'}`);
+    throw error;
+  } finally {
+    clearInterval(watch);
+  }
+}
+
+async function runSteps(options: RunTrialOptions): Promise<TrialReport> {
   const { file, fileName, probed, unlockedContext, previousInterrupt, onProgress } = options;
   const startedAt = new Date().toISOString();
   const t0 = performance.now();
@@ -500,7 +574,8 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
         audioContextMode = 'reused-gesture-context';
       }
     }
-    const useFresh = audioContextMode === 'fresh';
+    let useFresh = audioContextMode === 'fresh';
+    note(`each song gets ${useFresh ? 'a new sound context' : 'the sound context of the tap'}`);
 
     // Find the first non-silent second so songs with a digital-zero intro still measure first sound cleanly.
     let firstAudibleSec = 0;
@@ -537,7 +612,7 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
         const tok = tokenCounter++;
         const firstPromise = bundle.setup.waitEvent('firstSound', tok, 5000);
         bundle.setup.sendProbe({ type: 'armFirstSound', token: tok });
-        await bundle.engine.play();
+        await playOrFail(bundle.engine);
         if (!bundle.engine.playing) {
           throw new Error('Audio context stayed suspended during cold start.');
         }
@@ -640,8 +715,15 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
     // Measure live engine seek-to-sound latency across 20 uncached seeks + check resident piece cap!
     progress(21, 'Measuring seek-to-sound speed...');
     const seekSoundSamplesMs: number[] = [];
-    {
-      const bundle = await openProbedEngine(file, probed.info, probed.index, client, unlockedContext, useFresh);
+    for (let attempt = 0; ; attempt++) {
+      note(`opening the song for the jumps, ${useFresh ? 'new' : 'shared'} context`);
+      seekSoundSamplesMs.length = 0;
+      let missed = 0;
+      const bundle = await withTimeout(
+        openProbedEngine(file, probed.info, probed.index, client, unlockedContext, useFresh),
+        10_000,
+        'Opening the song again',
+      );
       try {
         const dur = probed.info.durationSec;
         for (let i = 0; i < 20; i++) {
@@ -661,13 +743,21 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
           const seekStart = performance.now();
           bundle.setup.sendProbe({ type: 'armFirstSound', token: tok });
           bundle.engine.seek(targetSec);
-          await bundle.engine.play();
+          await playOrFail(bundle.engine);
           try {
             await soundPromise;
             seekSoundSamplesMs.push(performance.now() - seekStart);
+            missed = 0;
           } catch {
             // A real song may have digital silence at a random seek target; skip timing that spot.
+            missed++;
+            const l = bundle.loader.stats();
+            note(
+              `no sound after the jump to ${targetSec.toFixed(1)} s: context ${bundle.engine.context.state} at ${bundle.engine.context.currentTime.toFixed(2)}, playing ${bundle.engine.playing}, waiting ${bundle.engine.buffering}, position ${bundle.engine.position().toFixed(2)}, pieces ${l.heldIndices.join(' ')}, loaded ${l.piecesLoaded}`,
+            );
+            if (missed >= 4) break;
           }
+          progress(21, `Measuring seek-to-sound speed (${i + 1} / 20)...`);
 
           const m = client.lastMemoryStats();
           const ls = bundle.loader.stats();
@@ -676,6 +766,12 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
       } finally {
         await bundle.dispose();
       }
+      if (missed < 4) break;
+      if (attempt > 0 || !useFresh) throw new Error('No sound after four jumps in a row.');
+      note('trying again with the sound context of the tap');
+      errors.push('No sound after jumps with a new sound context; went on with a shared one.');
+      useFresh = false;
+      audioContextMode = 'reused-gesture-context';
     }
 
     // Check memory growth after 10 cold open/close cycles and 100 seeks
@@ -742,7 +838,7 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
         bundle.engine.seek(chosenLoop.a);
         // Wait for loop pieces to preload before starting measurement.
         await sleep(250);
-        await bundle.engine.play();
+        await playOrFail(bundle.engine);
         await sleep(150);
 
         for (let idx = 0; idx < speeds.length; idx++) {
@@ -815,7 +911,7 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
         bundle.engine.setLoop(carrierLoop);
         bundle.engine.seek(carrierLoop.a);
         await sleep(200);
-        await bundle.engine.play();
+        await playOrFail(bundle.engine);
         await sleep(150);
 
         for (let idx = 0; idx < speeds.length; idx++) {
@@ -1079,7 +1175,7 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
 
 export function formatReportText(report: TrialReport, answers: ListeningAnswers): string {
   const lines: string[] = [
-    'TempoDojo Audio Phone Trial Result',
+    `TempoDojo Audio Phone Trial Result (${TRIAL_VERSION})`,
     '==================================',
     `Date: ${report.finishedAt} (ran ${report.elapsedSec.toFixed(1)} s)`,
     `Device / Browser: ${report.environment.userAgent}`,
