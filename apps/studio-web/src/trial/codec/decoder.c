@@ -26,6 +26,7 @@
 #define MAX_OUT_FRAMES 476280000ULL /* 3 hours at 44.1 kHz */
 #define SINC_RADIUS 8
 #define SINC_TAPS (SINC_RADIUS * 2)
+#define SINC_PHASES 512
 #define SRC_RING_FRAMES 4096
 
 #define FORMAT_AUTO 0u
@@ -196,6 +197,8 @@ typedef struct {
   IndexState idx;
 
   /* Reusable small scratch buffers for stereo conversion & resampling. */
+  int32_t sinc_ready;
+  float sinc_table[SINC_PHASES + 1][SINC_TAPS];
   float src_ring_l[SRC_RING_FRAMES];
   float src_ring_r[SRC_RING_FRAMES];
   int16_t raw_chunk[2048 * 8];
@@ -207,18 +210,25 @@ static size_t io_on_read(void* user_data, void* out_buf, size_t bytes_to_read) {
   if (d->io_error || d->cursor >= d->file_size || bytes_to_read == 0) return 0;
   uint64_t avail = d->file_size - d->cursor;
   uint32_t want = bytes_to_read > avail ? (uint32_t)avail : (uint32_t)bytes_to_read;
-  uint32_t got = env_io_read(d->io_handle, (double)d->cursor, (uint32_t)(uintptr_t)out_buf, want);
-  if (got == 0xFFFFFFFEu) {
-    d->io_error = 2;
-    d->need_offset = d->cursor;
-    return 0;
+  uint8_t* dst = (uint8_t*)out_buf;
+  uint32_t total = 0;
+  /* dr_mp3 and dr_wav treat any short read as EOF, so loop across bounded host windows. */
+  while (total < want) {
+    uint32_t got = env_io_read(d->io_handle, (double)d->cursor, (uint32_t)(uintptr_t)(dst + total), want - total);
+    if (got == 0xFFFFFFFEu) {
+      d->io_error = 2;
+      d->need_offset = d->cursor;
+      return (size_t)total;
+    }
+    if (got == 0xFFFFFFFFu) {
+      d->io_error = 1;
+      return (size_t)total;
+    }
+    if (got == 0) break;
+    d->cursor += got;
+    total += got;
   }
-  if (got == 0xFFFFFFFFu) {
-    d->io_error = 1;
-    return 0;
-  }
-  d->cursor += got;
-  return (size_t)got;
+  return (size_t)total;
 }
 
 static drmp3_bool32 io_on_seek_mp3(void* user_data, int offset, drmp3_seek_origin origin) {
@@ -804,11 +814,46 @@ static inline int16_t float_to_s16(float x) {
 }
 
 /*
- * Exact-phase Blackman-windowed sinc resampling.
- * Output frame n maps to exact rational source index (n * src_rate) / 44100.
- * Finite support [srcIdx - 7, srcIdx + 8] guarantees bit-identical output whether
- * decoded sequentially from frame 0 or after seeking directly to frame n.
+ * Precomputes 512+1 phases of a 16-tap Blackman-windowed sinc FIR kernel (32.8 KiB)
+ * once per non-44.1 kHz stream so resampling runs in pure multiply-adds with zero
+ * inner-loop transcendental calls while staying 100% deterministic and seek-invariant.
  */
+static void ensure_sinc_table(Decoder* d) {
+  if (d->sinc_ready) return;
+  const double pi = 3.14159265358979323846;
+  const double cutoff = d->sample_rate > TARGET_RATE
+    ? ((double)TARGET_RATE / (double)d->sample_rate) * 0.96
+    : 0.96;
+
+  for (uint32_t p = 0; p <= SINC_PHASES; p++) {
+    double frac = (double)p / (double)SINC_PHASES;
+    double w_sum = 0.0;
+    double tmp[SINC_TAPS];
+    for (int t = 0; t < SINC_TAPS; t++) {
+      int k = t - (SINC_RADIUS - 1);
+      double x = (double)k - frac;
+      double sinc;
+      if (fabs(x) < 1e-9) {
+        sinc = cutoff;
+      } else {
+        double arg = pi * x * cutoff;
+        sinc = sin(arg) / (pi * x);
+      }
+      double u = (x + (double)SINC_RADIUS) / (2.0 * (double)SINC_RADIUS);
+      double win = (u <= 0.0 || u >= 1.0)
+        ? 0.0
+        : (0.42 - 0.5 * cos(2.0 * pi * u) + 0.08 * cos(4.0 * pi * u));
+      tmp[t] = sinc * win;
+      w_sum += tmp[t];
+    }
+    double inv = w_sum > 1e-12 ? (1.0 / w_sum) : 1.0;
+    for (int t = 0; t < SINC_TAPS; t++) {
+      d->sinc_table[p][t] = (float)(tmp[t] * inv);
+    }
+  }
+  d->sinc_ready = 1;
+}
+
 static int32_t decode_resampled(
   Decoder* d,
   uint64_t out_start,
@@ -816,9 +861,8 @@ static int32_t decode_resampled(
   int16_t* dst,
   int force_seek
 ) {
+  ensure_sinc_table(d);
   const uint32_t src_rate = d->sample_rate;
-  const double pi = 3.14159265358979323846;
-  const double cutoff = src_rate > TARGET_RATE ? ((double)TARGET_RATE / (double)src_rate) * 0.96 : 0.96;
 
   uint64_t first_src_center = scale_frames(out_start, src_rate, TARGET_RATE);
   int64_t first_need = (int64_t)first_src_center - (SINC_RADIUS - 1);
@@ -883,43 +927,41 @@ static int32_t decode_resampled(
       }
     }
 
-    double sum_l = 0.0;
-    double sum_r = 0.0;
-    double w_sum = 0.0;
-    for (int k = -(SINC_RADIUS - 1); k <= SINC_RADIUS; k++) {
-      double x = (double)k - frac;
-      double sinc;
-      if (fabs(x) < 1e-9) {
-        sinc = cutoff;
-      } else {
-        double arg = pi * x * cutoff;
-        sinc = sin(arg) / (pi * x);
-      }
-      /* Blackman window over [-SINC_RADIUS, +SINC_RADIUS] */
-      double u = (x + (double)SINC_RADIUS) / (2.0 * (double)SINC_RADIUS);
-      double win = (u <= 0.0 || u >= 1.0)
-        ? 0.0
-        : (0.42 - 0.5 * cos(2.0 * pi * u) + 0.08 * cos(4.0 * pi * u));
-      double w = sinc * win;
-      w_sum += w;
+    double pf = frac * (double)SINC_PHASES;
+    uint32_t p0 = (uint32_t)pf;
+    if (p0 >= SINC_PHASES) p0 = SINC_PHASES - 1;
+    float alpha = (float)(pf - (double)p0);
+    float one_minus = 1.0f - alpha;
+    const float* row0 = d->sinc_table[p0];
+    const float* row1 = d->sinc_table[p0 + 1];
 
-      int64_t idx = (int64_t)center + k;
-      if (idx >= (int64_t)buf_base && (uint64_t)idx < buf_base + buf_len) {
-        uint32_t off = (uint32_t)((uint64_t)idx - buf_base);
-        sum_l += w * (double)d->src_ring_l[off];
-        sum_r += w * (double)d->src_ring_r[off];
+    float sum_l = 0.0f;
+    float sum_r = 0.0f;
+    if (lo >= (int64_t)buf_base && (uint64_t)(lo + SINC_TAPS) <= buf_base + buf_len) {
+      uint32_t base_off = (uint32_t)((uint64_t)lo - buf_base);
+      const float* sl = d->src_ring_l + base_off;
+      const float* sr = d->src_ring_r + base_off;
+      for (int t = 0; t < SINC_TAPS; t++) {
+        float w = row0[t] * one_minus + row1[t] * alpha;
+        sum_l += w * sl[t];
+        sum_r += w * sr[t];
+      }
+    } else {
+      for (int t = 0; t < SINC_TAPS; t++) {
+        int64_t idx = lo + t;
+        if (idx >= (int64_t)buf_base && (uint64_t)idx < buf_base + buf_len) {
+          uint32_t off = (uint32_t)((uint64_t)idx - buf_base);
+          float w = row0[t] * one_minus + row1[t] * alpha;
+          sum_l += w * d->src_ring_l[off];
+          sum_r += w * d->src_ring_r[off];
+        }
       }
     }
 
-    if (w_sum > 1e-12) {
-      sum_l /= w_sum;
-      sum_r /= w_sum;
-    }
-    dst[i * 2] = float_to_s16((float)sum_l);
-    dst[i * 2 + 1] = float_to_s16((float)sum_r);
+    dst[i * 2] = float_to_s16(sum_l);
+    dst[i * 2 + 1] = float_to_s16(sum_r);
   }
 
-  /* Leave src_cursor_valid accurate for subsequent sequential calls if needed. */
   return (int32_t)out_count;
 }
 

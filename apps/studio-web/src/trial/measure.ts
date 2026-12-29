@@ -922,7 +922,7 @@ export async function runPhoneTrial(options: RunTrialOptions): Promise<TrialRepo
       firstSoundSamplesMs.length < 10 ? 'Failed' : firstSoundP95Ms <= 1500 ? 'Good' : 'Too slow';
 
     const seekStatus: RowStatus =
-      seekMaxLagFrames > 1 ? 'Failed' : seekSoundP95Ms <= 500 ? 'Too slow' : 'Good';
+      seekMaxLagFrames > 1 ? 'Failed' : seekSoundP95Ms <= 500 ? 'Good' : 'Too slow';
 
     const loopRowFor = (key: '100' | '75' | '50'): ResultRow => {
       const l = loopResults[key];
