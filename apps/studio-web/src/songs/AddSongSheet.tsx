@@ -43,11 +43,9 @@ function AddSongForm({ onClose, onAdd, importFile, fetchTitle = defaultFetchTitl
     try {
       await action();
     } catch (err) {
+      if (!controller.signal.aborted) setPhase(phase === 'manual' ? 'manual' : 'idle');
       if (!(err instanceof SongImportError)) throw err;
-      if (!controller.signal.aborted) {
-        setError(err.code);
-        setPhase(phase === 'manual' ? 'manual' : 'idle');
-      }
+      if (!controller.signal.aborted) setError(err.code);
       return;
     }
     if (!controller.signal.aborted) close();

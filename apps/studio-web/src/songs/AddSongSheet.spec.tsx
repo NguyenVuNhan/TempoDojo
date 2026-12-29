@@ -1,6 +1,7 @@
 import { StrictMode } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { AddSongSheet } from './AddSongSheet';
+import { SongImportError } from './types';
 
 const url = 'https://youtu.be/dQw4w9WgXcQ';
 
@@ -90,5 +91,14 @@ describe('AddSongSheet', () => {
     fireEvent.change(file, { target: { files: [pdf] } });
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
     expect(importFile).toHaveBeenCalledExactlyOnceWith(pdf);
+  });
+
+  it('shows why a file was refused and stays open for another try', async () => {
+    const { file, importFile, onClose } = setup();
+    importFile.mockRejectedValueOnce(new SongImportError('unsupported'));
+    fireEvent.change(file, { target: { files: [new File(['x'], 'notes.txt')] } });
+    expect((await screen.findByRole('alert')).textContent).toBe('TempoDojo opens Guitar Pro, MusicXML and PDF files.');
+    expect(file.disabled).toBe(false);
+    expect(onClose).not.toHaveBeenCalled();
   });
 });
