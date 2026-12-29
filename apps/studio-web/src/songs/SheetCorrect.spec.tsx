@@ -34,7 +34,7 @@ async function setup(hits: Hit[] = [], { pickup = false, loop = false, drums = f
     mix: { levels: { drums: 0, guitar: 75 }, click: false, clickLevel: 50 },
   });
   const library = {
-    loaded: true, songs: [song], update: vi.fn(), touch: vi.fn(), remove: vi.fn(),
+    loaded: true, songs: [song], rename: vi.fn(), update: vi.fn(), touch: vi.fn(), remove: vi.fn(),
     file: vi.fn(), importFile: vi.fn(), addYoutube: vi.fn(),
   };
   const stem = fakeStem({ access: { kind: 'off' } });

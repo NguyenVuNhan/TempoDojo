@@ -23,7 +23,7 @@ const song = songRow('local', {
 
 function fakes() {
   const library: StemLibrary = {
-    loaded: true, songs: [song], update: vi.fn(), touch: vi.fn(), remove: vi.fn(), file: vi.fn(),
+    loaded: true, songs: [song], rename: vi.fn(), update: vi.fn(), touch: vi.fn(), remove: vi.fn(), file: vi.fn(),
     fill: vi.fn().mockResolvedValue(undefined), setStem: vi.fn(), setFound: vi.fn(),
     importFile: vi.fn(), addYoutube: vi.fn(),
   };
