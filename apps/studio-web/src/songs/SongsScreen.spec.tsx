@@ -5,6 +5,8 @@ import { fakeFactories, memorySongRepos, songRow } from './test-utils';
 import type { SongRepos } from './types';
 import { useSongs } from './useSongs';
 
+vi.mock('./video-title', () => ({ videoTitle: async () => null }));
+
 function Harness({ repos, probe, onOpen, confirm }: { repos: SongRepos; probe: ReturnType<typeof fakeFactories>['factories']['probeScore']; onOpen: (s: Song) => void; confirm: (m: string) => boolean }) {
   const library = useSongs(repos, probe);
   return library.loaded ? <SongsScreen library={library} onOpen={onOpen} confirm={confirm} /> : null;
@@ -49,28 +51,29 @@ describe('SongsScreen', () => {
 
   it('imports a Guitar Pro file from the picker', async () => {
     await setup();
-    pick('Add Guitar Pro or MusicXML', 'bib.gp');
+    fireEvent.click(screen.getByRole('button', { name: 'Add song' }));
+    pick('Choose a file', 'bib.gp');
     await waitFor(() => expect(screen.getByText('Back in Black')).toBeTruthy());
   });
 
   it('shows why an import failed', async () => {
     await setup([], { score: 'unreadable' });
-    pick('Add Guitar Pro or MusicXML', 'broken.gp');
+    fireEvent.click(screen.getByRole('button', { name: 'Add song' }));
+    pick('Choose a file', 'broken.gp');
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'This file could not be opened as a Guitar Pro or MusicXML score.');
-    pick('Add PDF', 'notes.mp3');
+    pick('Choose a file', 'notes.mp3');
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('TempoDojo opens Guitar Pro, MusicXML and PDF files.'));
   });
 
   it('adds a YouTube link from its sheet', async () => {
     await setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Add YouTube link' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add a YouTube video' });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link' }), { target: { value: 'https://vimeo.com/1' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add video' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add song' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a song' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'YouTube link' }), { target: { value: 'https://vimeo.com/1' } });
+    fireEvent.submit(within(dialog).getByRole('textbox').closest('form')!);
     expect(await within(dialog).findByRole('alert')).toHaveProperty('textContent', 'That is not a YouTube link.');
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link' }), { target: { value: 'https://youtu.be/dQw4w9WgXcQ' } });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), { target: { value: 'Rosanna' } });
-    fireEvent.change(within(dialog).getByRole('spinbutton', { name: 'Song BPM (optional)' }), { target: { value: '86' } });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'YouTube link' }), { target: { value: 'https://youtu.be/dQw4w9WgXcQ' } });
+    fireEvent.change(await within(dialog).findByRole('textbox', { name: 'Title' }), { target: { value: 'Rosanna' } });
     fireEvent.click(within(dialog).getByRole('button', { name: 'Add video' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(screen.getByText('Rosanna')).toBeTruthy();

@@ -1,24 +1,9 @@
-import { useState, type ChangeEvent } from 'react';
+import { useState } from 'react';
 import type { Song, SongKind } from '@tempodojo/core-songlab';
 import type { Splits, SplitView } from '../stem/useSplits';
-import { AddYoutubeSheet } from './AddYoutubeSheet';
-import { IMPORT_MESSAGES, SongImportError, type SongLibrary } from './types';
+import { AddSongSheet } from './AddSongSheet';
+import { type SongLibrary } from './types';
 import './songs.css';
-
-const YOUTUBE_PROBE: Song = {
-  id: '',
-  title: '',
-  kind: 'youtube',
-  fileId: null,
-  fileName: null,
-  youtubeId: 'aaaaaaaaaaa',
-  bpm: null,
-  sections: [],
-  lastPercent: 100,
-  trainer: null,
-  createdAt: 0,
-  lastOpenedAt: null,
-};
 
 const KIND_LABEL: Record<SongKind, string> = {
   gp: 'Guitar Pro',
@@ -106,30 +91,12 @@ export interface SongsScreenProps {
 
 /** Library screen for listing, importing, and removing practice songs. */
 export function SongsScreen({ library, onOpen, confirm = window.confirm, splits }: SongsScreenProps) {
-  const [error, setError] = useState<string | null>(null);
-  const [ytOpen, setYtOpen] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
 
   const count = library.songs.length;
   const countText = count === 1 ? '1 song' : `${count} songs`;
 
-  const handleFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    e.target.value = '';
-    if (!file) return;
-    setError(null);
-    try {
-      await library.importFile(file);
-    } catch (err) {
-      if (err instanceof SongImportError) {
-        setError(IMPORT_MESSAGES[err.code]);
-      } else {
-        throw err;
-      }
-    }
-  };
-
   const handleRemove = (song: Song) => {
-    setError(null);
     if (!confirm(`Remove ${song.title} and its file from this device?`)) return;
     void library.remove(song.id).then(() => {
       if (splits) void splits.forget(song);
@@ -141,44 +108,10 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
       <header className="songs-head">
         <h1>Songs</h1>
         <span>{countText}</span>
-      </header>
-
-      <div className="songs-add">
-        <label className="songs-add-btn">
-          <input
-            type="file"
-            accept=".gp,.gp3,.gp4,.gp5,.gpx,.gp7,.xml,.musicxml,.mxl"
-            onChange={handleFileChange}
-          />
-          <span>Add Guitar Pro or MusicXML</span>
-        </label>
-
-        <label className="songs-add-btn">
-          <input
-            type="file"
-            accept=".pdf,application/pdf"
-            onChange={handleFileChange}
-          />
-          <span>Add PDF</span>
-        </label>
-
-        <button
-          type="button"
-          className="songs-add-btn"
-          onClick={() => {
-            setError(null);
-            setYtOpen(true);
-          }}
-        >
-          Add YouTube link
+        <button type="button" className="songs-add-btn" onClick={() => setAddOpen(true)}>
+          Add song
         </button>
-      </div>
-
-      {error && (
-        <p role="alert" className="songs-error">
-          {error}
-        </p>
-      )}
+      </header>
 
       {count === 0 ? (
         <p className="empty-note">
@@ -209,10 +142,10 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
         </ul>
       )}
 
-      <AddYoutubeSheet
-        open={ytOpen}
-        onClose={() => setYtOpen(false)}
-        withStem={Boolean(ytOpen && splits && splits.view(YOUTUBE_PROBE).kind !== 'none')}
+      <AddSongSheet
+        open={addOpen}
+        onClose={() => setAddOpen(false)}
+        importFile={library.importFile}
         onAdd={async (input) => {
           const song = await library.addYoutube(input);
           if (splits && splits.view(song).kind !== 'none') {

@@ -9,6 +9,8 @@ import { fakeFactories, memorySongRepos, songRow, storedFile } from '../songs/te
 import { FakeSplitPlayer, fakeStemApi, stemSong } from '../stem/test-utils';
 import { App, type AppDeps, type BackupPort } from './app';
 
+vi.mock('../songs/video-title', () => ({ videoTitle: async () => 'Africa' }));
+
 class MemoryKv implements KvRepository {
   rows = new Map<string, unknown>();
   set = vi.fn(async (key: string, value: unknown) => {
@@ -179,15 +181,11 @@ describe('App with STEM', () => {
       stemApi,
     });
 
-    fireEvent.click(await screen.findByRole('button', { name: 'Add YouTube link' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Add a YouTube video' });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link' }), {
+    fireEvent.click(await screen.findByRole('button', { name: 'Add song' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Add a song' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'YouTube link' }), {
       target: { value: 'https://youtu.be/abc123XYZ90' },
     });
-    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
-      target: { value: 'Africa' },
-    });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Add video' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(await screen.findByText('Splitting 35 %')).toBeTruthy();
