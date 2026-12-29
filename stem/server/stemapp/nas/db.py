@@ -9,7 +9,7 @@ from pathlib import Path
 from stemapp.shared import OLDEST_PROTOCOL, PROTOCOL
 
 # Raise this with every change to the tables, and teach `expand` the step from the version before.
-SCHEMA = 3
+SCHEMA = 4
 # The newest tables this version can live with. While switching, the old version runs on the new version's
 # tables, so raise this one release before SCHEMA. See docs/deployment.md.
 NEWEST_SCHEMA = 4
@@ -163,6 +163,41 @@ CREATE TABLE section_changes (
     saved REAL NOT NULL
 );
 """,
+    4: """
+CREATE TABLE sheet_marks (
+    id TEXT PRIMARY KEY,
+    person_id INTEGER REFERENCES people(id) ON DELETE SET NULL,
+    song_id TEXT NOT NULL,
+    base TEXT NOT NULL,
+    say TEXT NOT NULL,
+    bar_from REAL NOT NULL,
+    bar_to REAL NOT NULL,
+    data TEXT NOT NULL,
+    at REAL NOT NULL,
+    saved REAL NOT NULL,
+    taken TEXT
+);
+CREATE INDEX sheet_marks_by_song ON sheet_marks (song_id, person_id);
+CREATE TABLE sheet_own (
+    id TEXT PRIMARY KEY,
+    person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+    song_id TEXT NOT NULL,
+    name TEXT NOT NULL,
+    base TEXT,
+    shown INTEGER NOT NULL DEFAULT 1,
+    rev INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    changed REAL NOT NULL
+);
+CREATE UNIQUE INDEX sheet_own_shown ON sheet_own (person_id, song_id) WHERE shown = 1;
+CREATE TABLE sheet_own_old (
+    own_id TEXT NOT NULL REFERENCES sheet_own(id) ON DELETE CASCADE,
+    rev INTEGER NOT NULL,
+    data TEXT NOT NULL,
+    changed REAL NOT NULL,
+    PRIMARY KEY (own_id, rev)
+);
+""",
 }
 
 
@@ -216,6 +251,9 @@ class Database:
             db.execute("SELECT song_id,model,version,task,last_seen,tries,not_before,reason FROM section_tries LIMIT 0")
             db.execute("SELECT person_id,song_id,base,list,checked,changed_at,saved FROM section_lists LIMIT 0")
             db.execute("SELECT id,person_id,song_id,base,op,before,after,at,saved FROM section_changes LIMIT 0")
+            db.execute("SELECT id,person_id,song_id,base,say,bar_from,bar_to,data,at,saved,taken FROM sheet_marks LIMIT 0")
+            db.execute("SELECT id,person_id,song_id,name,base,shown,rev,data,changed FROM sheet_own LIMIT 0")
+            db.execute("SELECT own_id,rev,data,changed FROM sheet_own_old LIMIT 0")
             if db.execute(
                 "SELECT j.id,p.completed FROM jobs j LEFT JOIN job_protocol p ON j.id=p.job "
                 "WHERE j.active=1 AND COALESCE(p.protocol,?) NOT BETWEEN ? AND ? LIMIT 1",
