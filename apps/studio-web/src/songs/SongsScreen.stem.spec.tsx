@@ -6,6 +6,8 @@ import { fakeFactories, memorySongRepos, songRow } from './test-utils';
 import type { SongRepos } from './types';
 import { useSongs } from './useSongs';
 
+vi.mock('./video-title', () => ({ videoTitle: async () => 'Rosanna' }));
+
 function fakeSplits(
   viewFn: (song: Song) => SplitView,
   overrides: Partial<Pick<Splits, 'ask' | 'forget'>> = {},
@@ -72,15 +74,11 @@ const setup = async (songs: Song[] = [], splits?: Splits) => {
 };
 
 const addRosannaThroughSheet = async () => {
-  fireEvent.click(screen.getByRole('button', { name: 'Add YouTube link' }));
-  const dialog = await screen.findByRole('dialog', { name: 'Add a YouTube video' });
-  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Link' }), {
+  fireEvent.click(screen.getByRole('button', { name: 'Add song' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Add a song' });
+  fireEvent.change(within(dialog).getByRole('textbox', { name: 'YouTube link' }), {
     target: { value: 'https://youtu.be/dQw4w9WgXcQ' },
   });
-  fireEvent.change(within(dialog).getByRole('textbox', { name: 'Title' }), {
-    target: { value: 'Rosanna' },
-  });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Add video' }));
 };
 
 describe('SongsScreen with splits', () => {

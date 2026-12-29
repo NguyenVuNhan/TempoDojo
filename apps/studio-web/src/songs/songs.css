@@ -5,8 +5,7 @@
 
 .songs-head {
   display: flex;
-  align-items: baseline;
-  justify-content: space-between;
+  align-items: center;
   gap: 12px;
   padding: 16px 0 12px;
   border-bottom: 1px solid var(--line);
@@ -25,17 +24,8 @@
   text-shadow: var(--glow-lime);
 }
 
-.songs-add {
-  margin-top: 16px;
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 8px;
-}
-
-@media (max-width: 419px) {
-  .songs-add {
-    grid-template-columns: 1fr;
-  }
+.songs-head .songs-add-btn {
+  margin-left: auto;
 }
 
 .songs-add-btn {
