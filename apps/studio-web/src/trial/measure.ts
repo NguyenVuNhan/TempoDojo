@@ -356,6 +356,15 @@ export function makeContextInTap(): AudioContext {
   return context;
 }
 
+/**
+ * iPhone and iPad allow a new sound context only for a few seconds after a tap (seen on iOS 27: at 4 s yes, at 8 s no).
+ * `&shared=1` tries the same way on another device.
+ */
+const tapWearsOff = (): boolean =>
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1) ||
+  new URLSearchParams(window.location.search).has('shared');
+
 let log: string[] = [];
 let logFrom = 0;
 function startLog(): void {
@@ -369,7 +378,7 @@ export function note(text: string): void {
 export function runLog(): string {
   return [`Audio trial ${TRIAL_VERSION} stopped`, navigator.userAgent, ...log.slice(-60)].join('\n');
 }
-export const TRIAL_VERSION = 'version 3';
+export const TRIAL_VERSION = 'version 4';
 
 function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {
@@ -629,6 +638,11 @@ async function runSteps(options: RunTrialOptions): Promise<TrialReport> {
       } finally {
         await bundle.dispose();
       }
+    }
+
+    if (unlockedContext && tapWearsOff()) {
+      useFresh = false;
+      note('from here on, the sound context of the tap');
     }
 
     // ---- Phase 2: 100 random seeks (exact sequential stretch check + 20 engine seek-to-sound checks) ----
