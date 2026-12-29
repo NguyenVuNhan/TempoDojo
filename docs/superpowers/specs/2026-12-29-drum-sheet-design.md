@@ -12,24 +12,27 @@ On the phone one can add, remove and confirm notes. Songs that are already in ST
 - STEM's draft comes first. An own Guitar Pro or MusicXML sheet with a song comes later.
 - All notes are shown, the unsure ones in grey, and they can be corrected.
 - While the sheet shows, the video is away completely.
+- Every visit starts with the video; remembering the last view is a small step later.
+- A bar the person called right stays exactly as it was when a better model comes.
+- Doubtful songs (like Snowman) may still be opened with `Show it anyway`.
 - Corrections are kept apart from the draft, never overwritten, seen only by the person who made them, and serve later for improving the program.
-- **The app may be sold later.** ADTOF, the model of the trial, may only be used without payment. So nothing outside one program on the PC may know which model it is.
+- **The app may be sold later.** ADTOF (CC BY-NC-SA 4.0) won step 1 over Dettato, so nothing outside one program on the PC may know which model it is, and all ADTOF drafts will be deleted before a sale (starting a commercial replacement some weeks earlier).
 
 ## What was measured for this design
 
-Small calculations on the trial's files on 29 December, without new runs of a model. "%" counts right and missed notes together (F1), all five kinds, against the sheet from the internet.
+Measured in step 1 (`stem/docs/experiments/2026-12-29-drum-sheet/rules.md`) with the real `find_hits.py` (ADTOF) and Dettato (`kit.onnx`, Apache 2.0) across the four Synology songs, five CC BY 4.0 songs split by STEM, and twelve STEM-split Groove MIDI mixes. "%" counts right and missed notes together (F1), `score.py` grouping (kick, snare, tom, hi-hat+cymbal), with one fixed offset for the whole song.
 
 | Question | Result |
 |---|---|
-| Do steady bars repair C.h.a.o.s.m.y.t.h. after bar 80? | **Yes.** Bars 81 to 96 go from 27 % to **81 %**, bars 97 to 113 from 22 % to **88 %**, all 121 bars have 4 beats. Bars 9 to 80 stay at 87 % |
-| And Welcome To The Black Parade? | Mostly. After the slow beginning 56 to 82 % instead of 14 to 37 %. The beginning stays at 23 %. Whether its bars begin in the right place is still open |
-| Which hi-hat for The Fate of Ophelia? | Drums track: 13 % found. Drums track plus the full song's hi-hats: **84 % found, 97 % of them right** |
-| May the full song add snares too? | No. Right snares fall from 100 % to 73 % |
-| Does agreement show what is sure? | It depends on the drum. C.h.a.o.s.m.y.t.h., ADTOF and the trial's second model: snares both found are 89 % right, snares only ADTOF found **20 %**. For cymbals it says nothing: 91 and 95 % |
-| What sets Snowman apart? | Two thirds of its notes are hi-hats 20 dB quieter than its kicks. In the three rock and pop songs no kind of drum is more than 8 dB below the kick |
+| Does Dettato (Apache 2.0) hold the bars? | **No.** C.h.a.o.s.m.y.t.h. reaches 80.7 % whole / 77.6 % >bar 80 out-of-sample (82.7 % / 79.2 % ceiling), fails Doubt on 3 songs (Ophelia, Viva La Vida, Funkorama) and Sureness (38.5 % grey), and takes 2× as long. **ADTOF wins step 1** |
+| Do steady bars repair C.h.a.o.s.m.y.t.h. after bar 80? | **Yes.** With `price = 3`, bar-aligned F1 jumps from 72.6 % to **86.7 %** whole (**86.5 %** with `drums+mix_hh`) and from 29.2 % to **84.8 %** after bar 80; all 120 bars have 4 beats, bar 1 at `1.06 s` |
+| And Welcome To The Black Parade? | **Yes.** After the slow beginning (bar 66+), **71.8 %** (68.0 % across 5 families) with steady bar 35 aligning to GProTab bar 67 at fixed offset `+1.0` across all ten 32-beat windows; bars begin in the right place |
+| Which hi-hat for The Fate of Ophelia? | Drums track: 13.0 % found. Drums track plus the full song's hi-hats: **87.0 % found, 93.1 % right** (85.8 % overall) |
+| May the full song add snares too? | No. Right snares fall from **100.0 %** to **82.4 %** |
+| Does score + hearing agreement show what is sure? | **Yes.** Plan's original rank-third table misses (87.5 % white / 61.4 % grey); a simpler rule (`both` +0.15, `mix` hi-hat +0.20, `drums`-only −0.15, white ≥ 0.70 & ≤ 45 ms) gives **90.5 % white, 51.3 % grey, 17.2 % grey share** (GProTab; 90.2 / 46.3 / 17.2 % BitMidi) |
+| What sets non-kit songs apart? | Snowman has 69 % hi-hats 21.4 dB below kicks (`soft`); Viva La Vida and Clean Soul trigger `few`. Loud hand drums (*Allada*, djembe) slip past `soft`/`few` (9/10); adding `tom > snare` catches them (10/10) |
 
-The steady-bar numbers hold with **one** fixed offset for the whole song, so they aren't flattered by shifting. Ophelia's rest on 11 bars. Plan step 1 repeats all of this with the real program
-and more songs, and stops the project if it doesn't hold.
+All steady-bar numbers hold with **one** fixed offset for the whole song. Ophelia's reference rests on 11 preview bars. Step 1 results and open owner choices (confirming the simpler sureness rule and whether to add `tom > snare` for hand drums) are in `stem/docs/experiments/2026-12-29-drum-sheet/rules.md`.
 
 ## 1. On the PC
 
@@ -42,8 +45,8 @@ It never touches a song's `status`, `progress` or `error`.
 |---|---|
 | Runs on | the processor with two threads and the lowest priority. The graphics card and its "is there room" check aren't needed |
 | Hears | the drums track, then the sum of the six stored parts |
-| Time | 6 to 10 s per hearing in the trial with four threads. With fetching and two threads about half a minute per song is expected |
-| Memory | not measured yet. Step 1 does it; the limit is 1.5 GB |
+| Time | 11 to 22 s per song in the real worker image on two CPU threads (both hearings + FLAC decoding) |
+| Memory | 306 to 362 MiB peak RSS in the real worker image (limit 1,536 MiB) |
 | Fails | three tries, 10 minutes or an hour apart, like sections. After that the song has no sheet from this version, and plays as always |
 | Same again | same version means same answer. A new version runs for every song again, newest song first |
 
@@ -81,10 +84,9 @@ This is ADTOF's rule and lives in `find_hits.py`. Another model may hear only on
 
 ### What "unsure" means
 
-`sure` is looked up in a small table that step 1 fills by counting: for each kind, each third of the model's own strength, and "heard in both" or "in one", how many such notes were right in the reference sheets.
-Each song is judged by a table made from the other songs. **A note is grey when `sure` is under 0.7**, or when it is further than 45 ms from the nearest place in the grid (90 % of the trial's notes are within 30 ms).
+`sure` combines ADTOF's peak activation with whether both hearings heard the hit (`raw + 0.15` when heard in both, `raw + 0.20` for a hi-hat rescued from the full song, `raw − 0.15` when heard only in the drums track; clamped to `[0, 0.99]`). **A note is grey when `sure` is under 0.70**, or when it is further than 45 ms from the nearest place in the grid (90 % of the trial's notes are within 30 ms).
 
-It holds if at least 90 % of the white notes are right, at most 60 % of the grey ones, and no more than a quarter of all notes are grey. Two people agree on 91 % of kicks and snares, so more isn't measurable.
+On the real reference songs this yields **90.5 %** white right, **51.3 %** grey right, and **17.2 %** grey share (GProTab; 90.2 % / 46.3 % / 17.2 % on BitMidi). Two people agree on 91 % of kicks and snares, so more isn't measurable.
 
 ### Not worth showing
 
@@ -219,10 +221,3 @@ for codes, ADTOF must be replaced and its drafts deleted.** The reference sheets
 ## Not in this design
 
 Choosing the replacement for ADTOF, printing or exporting the sheet, sharing corrections, sheets for songs without STEM, training.
-
-## Open questions for the owner
-
-1. **A bar you called right, when a better model comes:** keep it exactly as it was, or show the new notes? *Suggestion: keep it. Your ear counts more than the program.*
-2. **A song like Snowman:** may one still look at the doubtful draft with `Show it anyway`? *Suggestion: yes. STEM's judgement can be wrong, and it does no harm.*
-3. **Which view opens first** when you come back to a song: always the video, or the one you used last? *Suggestion: the video at first. Remembering is a small step later.*
-4. **Selling the app:** may all of ADTOF's drafts be deleted on that day, so that songs are without a sheet until the new model has done them? *Suggestion: yes, and start the new model some weeks earlier.*

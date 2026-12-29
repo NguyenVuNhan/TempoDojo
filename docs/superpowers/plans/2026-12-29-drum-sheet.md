@@ -121,6 +121,8 @@ Files: new `stem/server/stemapp/worker/find_hits.py`, new `stem/docs/experiments
 
 **Done when:** `rules.md` has the tables, the result of each row and how to repeat it, and a run of `find_hits.py` prints `raw` as above for all songs.
 
+**Step 1 outcome (2026-12-29):** ADTOF (`hits.adtof`) won clearly over Dettato (`kit.onnx`). Combining, Bars (`price = 3`, Chaos 86.5% whole / 84.8% >bar 80, Parade 71.8% ≥66 with bar starts confirmed), and Effort (10.5–22.3 s, 306–362 MiB on 2 CPU threads) all pass. Sureness passes with the simpler score+source rule (`both` +0.15, `mix` hi-hat +0.20, `drums`-only −0.15; 90.5% white / 51.3% grey / 17.2% grey share), whereas the original lookup table failed; Doubt gets 9/10 (loud hand drums *Allada* need `tom > snare` for 10/10). Final constants from `rules.md`: odd-bar price `3`, sureness cut `0.70`, grid cut `45 ms`, merge window `50 ms`, `adtof.onnx` size `2171762` B, SHA-256 `189ca3c2bc7339a5f0fdc0bb11069d4bcc4fafabd142e945228c368c379b6227`. Confirm Sureness rule and hand-drum Doubt option with the owner before starting step 2.
+
 ## 2. Room for the new table
 
 Files: `stem/server/stemapp/nas/db.py` (`NEWEST_SCHEMA = 4`, nothing else), `stem/deploy/tests/test_overlap.py`.
@@ -141,7 +143,7 @@ Files: `apps/stem-gateway/src/gateway.ts`, new `apps/stem-gateway/src/gateway.sh
 
 Files: `find_hits.py` (from step 1, with the table of sureness), `section_envs.py`, `sections.py` in `stem/server/stemapp/worker/`, new `stem/server/tests/worker/test_find_hits.py`, new `test_hits_task.py`.
 
-- `Finder` for `hits.adtof`, version `<first 7 of the file's commit>-1`; the last number rises with our own rules. One file with fixed address, size, SHA-256 and `CC BY-NC-SA 4.0`. `project=""` means the worker's own Python, which has `onnxruntime`: no environment is
+- `Finder` for `hits.adtof`, version `<first 7 of the file's commit>-1`; the last number rises with our own rules. One file (`adtof.onnx`, 2,171,762 B, SHA-256 `189ca3c2bc7339a5f0fdc0bb11069d4bcc4fafabd142e945228c368c379b6227`, `CC BY-NC-SA 4.0`). `project=""` means the worker's own Python, which has `onnxruntime`: no environment is
   installed, and the 20 GB check doesn't apply.
 - `Finder` gets `device: "cuda" | "cpu"` and `parts: tuple[str, ...]`. Processor finders are offered without looking for room on the card, like `drums`. They get a limit of 1536 MiB and 10 minutes.
 - The licence sentence stands above the entry.
