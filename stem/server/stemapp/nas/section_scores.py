@@ -11,7 +11,7 @@ from typing import Any
 from stemapp.nas.db import Database
 from stemapp.nas.library import Library, youtube_of
 from stemapp.nas.section_rules import RULES, shown
-from stemapp.nas.sections import MOST_TRIES
+from stemapp.nas.sections import HITS_PREFIX, MOST_TRIES
 
 MIN_SONGS = 20
 MIN_FIX_DIFF = 1.0
@@ -282,7 +282,7 @@ def score_all(
         video = video_by_id.get(song_id)
         return ("video", video) if video else ("song", song_id)
 
-    section_runs = [run for run in runs if run.model != "drums"]
+    section_runs = [run for run in runs if run.model != "drums" and not run.model.startswith(HITS_PREFIX)]
     runs_by_song: dict[str, list[RunRow]] = defaultdict(list)
     sf_runs_by_song: dict[str, list[RunRow]] = defaultdict(list)
     latest_made: dict[tuple[str, str], float] = {}
@@ -383,7 +383,8 @@ def read_scores(database: Database, library: Library) -> dict[str, Any]:
     with database.read() as db:
         song_rows = db.execute("SELECT song_id, video, duration, beats FROM section_songs").fetchall()
         run_rows = db.execute(
-            "SELECT song_id, model, version, raw, shown, rules, made FROM section_runs WHERE model != 'drums'"
+            "SELECT song_id, model, version, raw, shown, rules, made FROM section_runs "
+            "WHERE model != 'drums' AND model NOT LIKE 'hits.%'"
         ).fetchall()
         list_rows = db.execute(
             "SELECT person_id, song_id, list, checked, changed_at, saved FROM section_lists"
