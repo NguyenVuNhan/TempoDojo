@@ -376,6 +376,12 @@
   }
 }
 
+/* An on-screen keyboard is open, and the backdrop is as high as what is left above it. */
+.sheet-backdrop[data-keyboard] .sheet {
+  max-height: 100%;
+  padding-bottom: 0;
+}
+
 @media (min-width: 900px) and (orientation: landscape) {
   .sheet-backdrop {
     align-items: stretch;
