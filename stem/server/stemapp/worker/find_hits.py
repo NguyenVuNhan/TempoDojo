@@ -20,6 +20,8 @@ import math
 import sys
 import time
 from collections import defaultdict
+from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from statistics import median
 from typing import Any
@@ -27,7 +29,7 @@ from typing import Any
 import numpy as np
 import soundfile as sf
 
-from stemapp.shared import PARTS
+PARTS: tuple[str, ...] = ("vocals", "drums", "bass", "guitar", "piano", "other")
 
 START = time.perf_counter()
 RATE = 44100
@@ -295,31 +297,70 @@ def measure_loudness(drums_wave: np.ndarray, hits: list[dict[str, Any]]) -> dict
     }
 
 
+@dataclass(frozen=True)
+class DoubtContext:
+    hits: list[dict[str, Any]]
+    counts: dict[str, int]
+    loudness_db: dict[str, float]
+    active_bars: int
+
+
+DoubtRule = Callable[[DoubtContext], str | None]
+
+
+def _doubt_no_snare_or_hihat(ctx: DoubtContext) -> str | None:
+    if ctx.counts.get("snare", 0) == 0 and ctx.counts.get("hihat", 0) == 0:
+        return "few"
+    return None
+
+
+def _doubt_too_few_bars(ctx: DoubtContext) -> str | None:
+    if ctx.active_bars < MIN_ACTIVE_BARS:
+        return "few"
+    return None
+
+
+def _doubt_too_soft(ctx: DoubtContext) -> str | None:
+    if not ctx.loudness_db:
+        return None
+    loudest = max(ctx.loudness_db.values())
+    soft_kinds = {kind for kind, db in ctx.loudness_db.items() if loudest - db >= SOFT_GAP_DB}
+    soft_count = sum(ctx.counts.get(kind, 0) for kind in soft_kinds)
+    if soft_count / len(ctx.hits) > SOFT_SHARE:
+        return "soft"
+    return None
+
+
+# Checked in order; first non-None reason wins. Add new whole-song doubt checks here.
+DOUBT_RULES: tuple[DoubtRule, ...] = (
+    _doubt_no_snare_or_hihat,
+    _doubt_too_few_bars,
+    _doubt_too_soft,
+)
+
+
 def detect_doubt(
     hits: list[dict[str, Any]],
     loudness_db: dict[str, float],
     beats: list[dict[str, Any]] | None,
+    *,
+    rules: Sequence[DoubtRule] = DOUBT_RULES,
 ) -> str | None:
     if not hits:
         return "few"
     counts: dict[str, int] = defaultdict(int)
     for hit in hits:
         counts[hit["kind"]] += 1
-    if counts.get("snare", 0) == 0 and counts.get("hihat", 0) == 0:
-        return "few"
     down_times = sorted(float(b["t"]) for b in (beats or []) if b.get("down"))
     if len(down_times) >= 2:
         active_bars = len({bisect.bisect_right(down_times, hit["t"]) for hit in hits})
     else:
         active_bars = len({int(hit["t"] // 2.0) for hit in hits})
-    if active_bars < MIN_ACTIVE_BARS:
-        return "few"
-    if loudness_db:
-        loudest = max(loudness_db.values())
-        soft_kinds = {kind for kind, db in loudness_db.items() if loudest - db >= SOFT_GAP_DB}
-        soft_count = sum(counts[kind] for kind in soft_kinds)
-        if soft_count / len(hits) > SOFT_SHARE:
-            return "soft"
+    ctx = DoubtContext(hits=hits, counts=dict(counts), loudness_db=loudness_db, active_bars=active_bars)
+    for rule in rules:
+        reason = rule(ctx)
+        if reason is not None:
+            return reason
     return None
 
 
@@ -368,6 +409,13 @@ def find(parts: Path, models_dir: Path, *, session: Any | None = None) -> dict[s
     }
 
 
+def _is_out_of_memory(error: BaseException) -> bool:
+    if isinstance(error, MemoryError):
+        return True
+    text = str(error).lower()
+    return "out of memory" in text or "bad_alloc" in text or "failed to allocate" in text
+
+
 def main(argv: list[str] | None = None) -> int:
     args = sys.argv[1:] if argv is None else argv
     if len(args) < 5:
@@ -379,10 +427,12 @@ def main(argv: list[str] | None = None) -> int:
         raise SystemExit(f"unknown device {device}")
     try:
         raw = find(parts, models_dir)
-    except MemoryError as error:
-        log("peak normal memory MiB", peak_rss_mib())
-        log("out of memory:", error)
-        return OUT_OF_MEMORY
+    except Exception as error:
+        if _is_out_of_memory(error):
+            log("peak normal memory MiB", peak_rss_mib())
+            log("out of memory:", error)
+            return OUT_OF_MEMORY
+        raise
     peak = peak_rss_mib()
     result = {"raw": raw, "seconds": round(time.perf_counter() - START, 2), "peakMiB": peak}
     temporary = out.with_name(out.name + ".part")
