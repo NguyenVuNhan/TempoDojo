@@ -110,8 +110,8 @@ The draft is stored anyway. The app says: **"No drum sheet for this song. Most o
 
 1. The beats one feels, as the click does today (`felt-beats.ts`).
 2. The usual bar is the number of beats that most bars have. If it is 2, two bars become one of 4.
-3. The cheapest way through the song: a bar of another length costs 3, a bar start the detector heard but we skip costs 1, and one we add costs 1. So a few wrong bar starts are overruled, and a real change of metre, which repeats, wins.
-4. A beat holds 1, 2, 3, 4, 6 or 8 places, the simplest that fits its notes, as in the trial. Songs felt in 6/8 get 6 eighths.
+3. The cheapest way through the song: a bar of another length costs 3, a bar start the detector heard but we skip costs 1, and one we add costs 1. So a few wrong bar starts are overruled, and a real change of metre, which repeats, wins. Metres 3 to 7 may switch at price 3 each way; a run of at least 4 bars in an accepted metre is steady, and anything shorter counts as odd.
+4. A beat holds 1, 2, 3, 4, 6 or 8 places, the simplest that fits its notes, as in the trial. Songs felt in 6/8 get 6 eighths. Beats before the first bar start form one shorter pickup bar numbered 0 (not odd or unsteady), and the last bar is filled to its metre at the median gap of the last 8 beats, capped at the song's duration.
 
 **Where it fails:** two or more bars of odd length within 8 bars make a stretch without steady bars. It is drawn with what was found, dashed bar lines and the words `Bars unsure`. Notes still stand at the right moment, because each
 bar knows its time. If that is more than a fifth of the song, the app says "STEM can't find steady bars in this song." with the same two buttons. Without beats there is no sheet. Moving a bar line by hand comes later.
