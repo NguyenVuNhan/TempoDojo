@@ -14,6 +14,8 @@ export class FakePicture implements VideoPlayer {
   rate = 1;
   muted = false;
   mutes = 0;
+  plays = 0;
+  pauses = 0;
   destroyed = false;
   seeks: number[] = [];
 
@@ -22,23 +24,37 @@ export class FakePicture implements VideoPlayer {
   private readonly playingListeners = new Set<(playing: boolean) => void>();
   private readonly endedListeners = new Set<() => void>();
   private readonly errorListeners = new Set<() => void>();
+  private readonly pendingReports = new Set<ReturnType<typeof setTimeout>>();
 
   constructor(
     private readonly now: () => number,
     public seekMs = 0,
+    public pauseReportMs = 0,
   ) {}
 
   play(): void {
-    if (this.destroyed || this.playing) return;
+    if (this.destroyed) return;
+    this.plays++;
+    if (this.playing) return;
     this.playing = true;
     this.anchor = this.now();
     this.notifyPlaying(true);
   }
 
   pause(): void {
+    if (this.destroyed) return;
+    this.pauses++;
     if (!this.playing) return;
     this.pos = this.time();
     this.playing = false;
+    if (this.pauseReportMs > 0) {
+      const timer = setTimeout(() => {
+        this.pendingReports.delete(timer);
+        if (!this.destroyed) this.notifyPlaying(false);
+      }, this.pauseReportMs);
+      this.pendingReports.add(timer);
+      return;
+    }
     this.notifyPlaying(false);
   }
 
@@ -129,6 +145,8 @@ export class FakePicture implements VideoPlayer {
   destroy(): void {
     this.destroyed = true;
     this.playing = false;
+    for (const timer of this.pendingReports) clearTimeout(timer);
+    this.pendingReports.clear();
     this.playingListeners.clear();
     this.endedListeners.clear();
     this.errorListeners.clear();
