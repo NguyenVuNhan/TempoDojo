@@ -36,6 +36,7 @@ const fakeLibrary = (song: Song): SongLibrary => ({
   songs: [song],
   importFile: vi.fn(),
   addYoutube: vi.fn(),
+  rename: vi.fn(async () => undefined),
   update: vi.fn(async () => undefined),
   remove: vi.fn(),
   touch: vi.fn(async () => undefined),
@@ -330,6 +331,9 @@ describe('StemSongScreen passes beats to YoutubePlayerScreen', () => {
       addYoutube: vi.fn(),
       fill: vi.fn(async (songId, found) => {
         songs = songs.map((s) => (s.id === songId ? { ...s, bpm: found.bpm ?? s.bpm } : s));
+      }),
+      rename: vi.fn(async (songId: string, title: string) => {
+        songs = songs.map((s) => (s.id === songId ? { ...s, title } : s));
       }),
       update: vi.fn(async (next: Song) => {
         songs = songs.map((s) => (s.id === next.id ? next : s));

@@ -4,6 +4,7 @@ import type { Song } from '@tempodojo/core-songlab';
 import type { PdfDoc } from '@tempodojo/pdf';
 import type { KvRepository } from '@tempodojo/storage';
 import { useWakeLock } from '../platform/useWakeLock';
+import { SongName } from './SongName';
 import type { PlayerFactories, SongLibrary } from './types';
 import './song-player.css';
 import './pdf-viewer.css';
@@ -36,6 +37,7 @@ export function PdfViewerScreen({
 }: PdfViewerScreenProps) {
   useWakeLock(true);
 
+  const [title, setTitle] = useState(song.title);
   const [doc, setDoc] = useState<PdfDoc | null>(null);
   const [page, setPage] = useState(1);
   const [error, setError] = useState(false);
@@ -194,6 +196,13 @@ export function PdfViewerScreen({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [turn]);
 
+  const handleRename = (next: string) => {
+    const trimmed = next.trim();
+    if (!trimmed || trimmed === title) return;
+    setTitle(trimmed);
+    void libraryRef.current.rename(songIdRef.current, trimmed);
+  };
+
   const counterText = right !== null ? `Pages ${left}\u2013${right} of ${pageCount}` : `Page ${left} of ${pageCount}`;
   const prevDisabled = !doc || (spread ? left === 1 : page <= 1);
   const nextDisabled = !doc || (spread ? left + 2 > pageCount : page >= pageCount);
@@ -205,9 +214,7 @@ export function PdfViewerScreen({
           Back
         </button>
         <div className="song-id">
-          <h1 className="song-name" title={song.title}>
-            {song.title}
-          </h1>
+          <SongName title={title} onRename={handleRename} />
         </div>
         <p className="pdf-counter">{counterText}</p>
       </header>

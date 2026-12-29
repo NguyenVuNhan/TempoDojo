@@ -22,6 +22,7 @@ import { SectionsButton } from './SectionsButton';
 import { SectionsSheet, type FoundFinding } from './SectionsSheet';
 import { SectionStrip } from './SectionStrip';
 import { SongBar } from './SongBar';
+import { SongName } from './SongName';
 import { SoundsSheet } from './SoundsSheet';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
@@ -280,6 +281,15 @@ export function YoutubePlayerScreen({
     currentRef.current = next;
     setCurrent(next);
     void libraryRef.current.update(next);
+  };
+
+  const handleRename = (title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed || trimmed === currentRef.current.title) return;
+    const next = { ...currentRef.current, title: trimmed };
+    currentRef.current = next;
+    setCurrent(next);
+    void libraryRef.current.rename(next.id, trimmed);
   };
 
   const setLoopPoints = (a: number, b: number) => {
@@ -907,7 +917,7 @@ export function YoutubePlayerScreen({
           Back
         </button>
         <div className="song-id">
-          <h1 className="song-name" title={current.title}>{current.title}</h1>
+          <SongName title={current.title} onRename={handleRename} />
           <p className="song-sub">
             {/* The hint stands where the loop's times will. */}
             {!allowedRates && !unavailable && (
