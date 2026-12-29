@@ -201,7 +201,7 @@ export function useSongs(
       const merged = withoutProtected(song);
       if (existing) {
         merged.bpm ??= existing.bpm;
-        if (merged.title === 'YouTube video') merged.title = existing.title;
+        merged.title = existing.title;
       }
       if (existing && 'stem' in existing && existing.stem !== undefined) {
         merged.stem = existing.stem;
@@ -211,6 +211,19 @@ export function useSongs(
       }
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === merged.id ? merged : s))));
       await repos.songs.put(merged);
+    },
+    [repos, setSongsNow],
+  );
+
+  const rename = useCallback(
+    async (id: string, title: string): Promise<void> => {
+      const nextTitle = title.trim();
+      if (!nextTitle) return;
+      const existing = songsRef.current.find((s) => s.id === id) ?? (await repos.songs.get(id));
+      if (!existing || existing.title === nextTitle) return;
+      const updated: Song = { ...existing, title: nextTitle };
+      setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === id ? updated : s))));
+      await repos.songs.put(updated);
     },
     [repos, setSongsNow],
   );
@@ -270,6 +283,7 @@ export function useSongs(
     importFile,
     addYoutube,
     fill,
+    rename,
     update,
     setStem,
     setFound,

@@ -59,7 +59,8 @@ describe('filling a song', () => {
     });
     expect(await read()).toMatchObject({ ...found, lastPercent: 80 });
     await act(async () => {
-      await library.update({ ...song, title: 'YouTube video!', bpm: 89 });
+      await library.rename(song.id, 'YouTube video!');
+      await library.update({ ...song, bpm: 89 });
       await library.fill(song.id, found);
     });
     expect(await read()).toMatchObject({ title: 'YouTube video!', bpm: 89 });
