@@ -67,12 +67,13 @@
   padding: 4px 0 calc(6px + var(--fill-safe-bottom));
   border: 0;
   background: #000;
+  transition: opacity 300ms ease;
 }
 
-.song-screen[data-fill='true']:has(> .fill-strip[data-dimmed='true']) > .deck {
-  --fill-track-on: var(--fill-on-dim);
-  --fill-track-icon: var(--fill-icon-dim);
-  --fill-track-word: var(--fill-word-dim);
+/* Keep the bar visible while held, dragged or focused. */
+.song-screen[data-fill='true']:has(> .fill-strip[data-dimmed='true']) > .deck:not(:active):not(:has(:focus-visible)):not(:has([data-dragging='true'])):not(:has([data-moving='true'])) {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .song-screen[data-fill='true'] > .deck .loop-track {
@@ -116,6 +117,21 @@
 /* Sheets inside a rotated shell follow the shell's height rather than the portrait dvh. */
 .song-screen[data-fill='true'] .sheet {
   max-height: min(92%, 720px);
+}
+
+/* Catches the first touch over the YouTube iframe; stays 500 ms after waking so the follow-up click does not pause it. */
+.fill-wake {
+  grid-area: stage;
+  position: relative;
+  z-index: 1;
+  background: transparent;
+  visibility: hidden;
+  transition: visibility 0s linear 500ms;
+}
+
+.fill-wake[data-dimmed='true'] {
+  visibility: visible;
+  transition: none;
 }
 
 .fill-strip {
@@ -336,7 +352,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .fill-btn,
-  .fill-words {
+  .fill-words,
+  .hud-screen.song-screen[data-fill='true'] > .deck {
     transition: none;
   }
 }

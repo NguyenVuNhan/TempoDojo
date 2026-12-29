@@ -67,6 +67,7 @@ export function FillBar({
 
     arm();
     window.addEventListener('pointerdown', wake, true);
+    window.addEventListener('pointermove', wake, true);
     window.addEventListener('touchstart', wake, { capture: true, passive: true });
     window.addEventListener('keydown', wake, true);
     window.addEventListener('focusin', wake, true);
@@ -75,6 +76,7 @@ export function FillBar({
     return () => {
       window.clearTimeout(timer);
       window.removeEventListener('pointerdown', wake, true);
+      window.removeEventListener('pointermove', wake, true);
       window.removeEventListener('touchstart', wake, true);
       window.removeEventListener('keydown', wake, true);
       window.removeEventListener('focusin', wake, true);
@@ -193,6 +195,9 @@ export function FillBar({
           </button>
         </div>
       </div>
+
+      {/* Catches the first touch over the YouTube iframe so it wakes the bar instead of pausing the video. */}
+      <div className="fill-wake" data-dimmed={dimAttr} aria-hidden="true" />
     </>
   );
 }
