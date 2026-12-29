@@ -12,6 +12,9 @@
   "include": ["src/**/*.ts"],
   "references": [
     {
+      "path": "../../core/drumsheet/tsconfig.lib.json"
+    },
+    {
       "path": "../../core/songlab/tsconfig.lib.json"
     }
   ],

@@ -1,0 +1,600 @@
+import * as alphaTab from '@coderline/alphatab';
+import type { DrumSheet } from '@tempodojo/core-drumsheet';
+import {
+  applyScoreColors,
+  createRowScroller,
+  ensureAlphaTabStyles,
+  HIDDEN_INFO_ELEMENTS,
+  hideNotationElements,
+} from './alphatab-common';
+import type { NotationOptions, ScoreLayout } from './notation-player';
+import { buildSheetScore, firstChangedBarIndex, type BuiltSheetScore } from './sheet-score';
+
+export interface SheetColors {
+  note: string;
+  grey: string;
+  staffLine: string;
+  barLine: string;
+  barNumber: string;
+  cursor: string;
+  playingBar: string;
+  loop: string;
+  frame: string;
+}
+
+export interface SheetViewOptions extends NotationOptions {
+  /** URL of alphaTab's music font directory (e.g. '/font/'). */
+  fontDirectory: string;
+  /** Explicit theme colours; any CSS colour string. */
+  colors: SheetColors;
+}
+
+export interface SheetView {
+  /** Draws, or redraws from the first bar that changed, and keeps its place. */
+  show(sheet: DrumSheet): void;
+  /** Seconds, at any speed. Called about 20 times a second while playing, and after every jump. */
+  follow(t: number, playing: boolean): void;
+  setLoop(range: { a: number; b: number } | null): void;
+  onTap(cb: (t: number) => void): () => void;
+  /**
+   * Correcting: only this bar, with one beat framed.
+   * `bar` and `beat` are 0-based indexes into `sheet.bars` and `sheet.bars[bar].beats`
+   * (bar numbers are for reading only). Null shows everything again.
+   */
+  setBar(at: { bar: number; beat: number } | null): void;
+  setLayout(layout: ScoreLayout): void;
+  destroy(): void;
+}
+
+const SHEET_HIDDEN_ELEMENTS: readonly alphaTab.NotationElement[] = [
+  ...HIDDEN_INFO_ELEMENTS,
+  alphaTab.NotationElement.EffectTempo,
+  alphaTab.NotationElement.EffectDynamics,
+];
+
+function findBarIndexAtTime(sheet: DrumSheet, t: number): number {
+  const bars = sheet.bars;
+  if (bars.length === 0) return -1;
+  if (t <= bars[0].from) return 0;
+  let low = 0;
+  let high = bars.length - 1;
+  while (low < high) {
+    const mid = (low + high + 1) >> 1;
+    if (bars[mid].from <= t) low = mid;
+    else high = mid - 1;
+  }
+  return low;
+}
+
+function findBeatAtTime(
+  sheet: DrumSheet,
+  built: BuiltSheetScore,
+  t: number,
+  inclusiveEnd: boolean,
+): alphaTab.model.Beat | null {
+  const probe = inclusiveEnd ? t - 1e-6 : t;
+  const barIndex = findBarIndexAtTime(sheet, probe);
+  if (barIndex < 0) return null;
+  const beatsInBar = built.barBeats[barIndex];
+  if (!beatsInBar || beatsInBar.length === 0) return null;
+
+  let chosen: alphaTab.model.Beat = beatsInBar[0][0];
+  for (const group of beatsInBar) {
+    for (const beat of group) {
+      const meta = built.beatMap.get(beat);
+      if (!meta) continue;
+      if (meta.startTime <= probe) {
+        chosen = beat;
+      } else {
+        return chosen;
+      }
+    }
+  }
+  return chosen;
+}
+
+function resolveScrollContainer(el: HTMLElement, explicit?: HTMLElement): HTMLElement {
+  if (explicit) return explicit;
+  return (document.scrollingElement as HTMLElement | null) ?? document.documentElement ?? el;
+}
+
+export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetView {
+  ensureAlphaTabStyles();
+
+  el.style.setProperty('--at-cursor-beat', opts.colors.cursor);
+  el.style.setProperty('--at-cursor-bar', opts.colors.playingBar);
+  el.style.setProperty('--at-selection', opts.colors.loop);
+  el.style.setProperty('--at-highlight', opts.colors.cursor);
+  el.style.setProperty('--at-frame', opts.colors.frame);
+
+  let layout: { barsPerRow: number; scale: number } = {
+    barsPerRow: opts.barsPerRow,
+    scale: opts.scale ?? 1,
+  };
+
+  const settings = new alphaTab.Settings();
+  settings.core.fontDirectory = opts.fontDirectory;
+  settings.core.enableLazyLoading = true;
+
+  settings.player.playerMode = alphaTab.PlayerMode.EnabledExternalMedia;
+  settings.player.soundFont = null;
+  settings.player.enableCursor = true;
+  settings.player.enableAnimatedBeatCursor = false;
+  settings.player.enableElementHighlighting = false;
+  settings.player.enableSeekToClick = false;
+  settings.player.enablePlaybackRangeSelection = false;
+  settings.player.scrollMode = alphaTab.ScrollMode.Continuous;
+  settings.player.scrollOffsetY = -8;
+  settings.player.nativeBrowserSmoothScroll = false;
+  settings.player.scrollSpeed =
+    typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+      ? 0
+      : 150;
+  if (opts.scrollElement) {
+    settings.player.scrollElement = opts.scrollElement;
+  }
+
+  settings.display.layoutMode = alphaTab.LayoutMode.Page;
+  settings.display.staveProfile = alphaTab.StaveProfile.Score;
+  settings.display.barsPerRow = layout.barsPerRow;
+  settings.display.scale = layout.scale;
+  hideNotationElements(settings, SHEET_HIDDEN_ELEMENTS);
+  applyScoreColors(settings, opts.colors);
+
+  let currentSheet: DrumSheet | null = null;
+  let currentBuilt: BuiltSheetScore | null = null;
+  let loopRange: { a: number; b: number } | null = null;
+  let activeBar: { bar: number; beat: number } | null = null;
+  let lastFollow: { t: number; playing: boolean } | null = null;
+  let isPlaying = false;
+  let pendingScrollTop: number | null = null;
+  let destroyed = false;
+
+  const tapListeners = new Set<(t: number) => void>();
+  let cursors: Parameters<alphaTab.ICursorHandler['onAttach']>[0] | null = null;
+
+  const externalHandler: alphaTab.synth.IExternalMediaHandler = {
+    get backingTrackDuration(): number {
+      return currentBuilt?.durationMs ?? 0;
+    },
+    playbackRate: 1,
+    masterVolume: 1,
+    play(): void {
+      // External audio owns playback; alphaTab never starts it.
+    },
+    pause(): void {
+      // External audio owns playback; alphaTab never stops it.
+    },
+    seekTo(): void {
+      // Taps are routed through onTap; alphaTab never seeks external audio.
+    },
+  };
+
+  const api = new alphaTab.AlphaTabApi(el, settings);
+  const scroller = createRowScroller(api);
+
+  // Scrolling is driven directly by follow(t, playing); ignore alphaTab's internal tick-0 scroll on renderScore.
+  api.customScrollHandler = {
+    [Symbol.dispose]() {
+      scroller.handler[Symbol.dispose]();
+    },
+    forceScrollTo() {
+      // Driven by follow().
+    },
+    onBeatCursorUpdating() {
+      // Driven by follow().
+    },
+  };
+
+  // Own cursor placement through alphaTab's IContainer API so bar/beat bounds never drift or double-scale.
+  api.customCursorHandler = {
+    onAttach(c) {
+      cursors = c;
+    },
+    onDetach() {
+      cursors = null;
+    },
+    placeBarCursor(barCursor, beatBounds) {
+      if (lastFollow) return;
+      const v = beatBounds.barBounds.masterBarBounds.visualBounds;
+      barCursor.setBounds(v.x, v.y, v.w, v.h);
+    },
+    placeBeatCursor(beatCursor, beatBounds, startBeatX) {
+      if (lastFollow) return;
+      const v = beatBounds.barBounds.masterBarBounds.visualBounds;
+      beatCursor.transitionToX(0, startBeatX);
+      beatCursor.setBounds(startBeatX, v.y, 1, v.h);
+    },
+    transitionBeatCursor() {
+      // Smooth continuous placement is driven directly by follow(t, playing) at any speed.
+    },
+  };
+
+  const getExternalOutput = (): alphaTab.synth.IExternalMediaSynthOutput | null => {
+    const output = api.player?.output as alphaTab.synth.IExternalMediaSynthOutput | undefined;
+    return output && typeof output.updatePosition === 'function' ? output : null;
+  };
+
+  const attachHandler = (): void => {
+    const output = getExternalOutput();
+    if (output && output.handler !== externalHandler) {
+      output.handler = externalHandler;
+    }
+  };
+  attachHandler();
+  const offPlayerReady = api.playerReady.on(attachHandler);
+
+  let frameEl: HTMLDivElement | null = null;
+
+  const clearBeatFrame = (): void => {
+    if (frameEl) {
+      frameEl.remove();
+      frameEl = null;
+    }
+  };
+
+  const applyBeatFrame = (): void => {
+    if (!activeBar || !currentBuilt) {
+      clearBeatFrame();
+      return;
+    }
+    const lookup = api.boundsLookup;
+    if (!lookup) return;
+    const beats = currentBuilt.barBeats[activeBar.bar]?.[activeBar.beat];
+    if (!beats || beats.length === 0) {
+      clearBeatFrame();
+      return;
+    }
+
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let barY = Infinity;
+    let barBottom = -Infinity;
+    for (const beat of beats) {
+      const bounds = lookup.findBeat(beat);
+      if (!bounds) continue;
+      minX = Math.min(minX, bounds.visualBounds.x, bounds.realBounds.x);
+      maxX = Math.max(
+        maxX,
+        bounds.visualBounds.x + bounds.visualBounds.w,
+        bounds.realBounds.x + bounds.realBounds.w,
+      );
+      const mb = bounds.barBounds.masterBarBounds.visualBounds;
+      barY = Math.min(barY, mb.y);
+      barBottom = Math.max(barBottom, mb.y + mb.h);
+    }
+    if (!Number.isFinite(minX) || !Number.isFinite(barY)) {
+      clearBeatFrame();
+      return;
+    }
+
+    const host = (el.querySelector('.at-cursors') as HTMLElement | null) ?? el;
+    if (!frameEl) {
+      frameEl = document.createElement('div');
+      frameEl.className = 'at-sheet-frame';
+    }
+    if (frameEl.parentElement !== host) {
+      host.appendChild(frameEl);
+    }
+    const padX = 4;
+    const padY = 2;
+    frameEl.style.left = `${Math.max(0, Math.round(minX - padX))}px`;
+    frameEl.style.top = `${Math.max(0, Math.round(barY - padY))}px`;
+    frameEl.style.width = `${Math.max(8, Math.round(maxX - minX + padX * 2))}px`;
+    frameEl.style.height = `${Math.max(8, Math.round(barBottom - barY + padY * 2))}px`;
+  };
+
+  const clearLoopHighlight = (): void => {
+    const selectionHost = el.querySelector('.at-selection') as HTMLElement | null;
+    if (selectionHost) selectionHost.replaceChildren();
+  };
+
+  const appendLoopBlock = (host: HTMLElement, x: number, y: number, w: number, h: number): void => {
+    if (w <= 0 || h <= 0) return;
+    const div = document.createElement('div');
+    div.style.position = 'absolute';
+    div.style.left = `${x}px`;
+    div.style.top = `${y}px`;
+    div.style.width = `${w}px`;
+    div.style.height = `${h}px`;
+    host.appendChild(div);
+  };
+
+  const applyLoopHighlight = (): void => {
+    clearLoopHighlight();
+    if (!loopRange || !currentSheet || !currentBuilt || activeBar !== null) return;
+    if (loopRange.b <= loopRange.a || currentSheet.bars.length === 0) return;
+
+    const lookup = api.boundsLookup;
+    const selectionHost = el.querySelector('.at-selection') as HTMLElement | null;
+    if (!lookup || !selectionHost) return;
+
+    const startBeat = findBeatAtTime(currentSheet, currentBuilt, loopRange.a, false);
+    const endBeat = findBeatAtTime(currentSheet, currentBuilt, loopRange.b, true);
+    if (!startBeat || !endBeat) return;
+
+    const startBounds = lookup.findBeat(startBeat);
+    const endBounds = lookup.findBeat(endBeat);
+    if (!startBounds || !endBounds) return;
+
+    const startMb = startBounds.barBounds.masterBarBounds;
+    const endMb = endBounds.barBounds.masterBarBounds;
+    const startSystem = startMb.staffSystemBounds;
+    const endSystem = endMb.staffSystemBounds;
+    if (!startSystem || !endSystem) return;
+
+    const startX = startBeat.index === 0 ? startMb.visualBounds.x : startBounds.realBounds.x;
+    const endX =
+      endBeat.index === endBeat.voice.beats.length - 1
+        ? endMb.visualBounds.x + endMb.visualBounds.w
+        : endBounds.realBounds.x + endBounds.realBounds.w;
+
+    if (startSystem === endSystem) {
+      appendLoopBlock(
+        selectionHost,
+        startX,
+        startMb.visualBounds.y,
+        endX - startX,
+        startMb.visualBounds.h,
+      );
+      return;
+    }
+
+    const startRight = startSystem.visualBounds.x + startSystem.visualBounds.w;
+    appendLoopBlock(
+      selectionHost,
+      startX,
+      startMb.visualBounds.y,
+      startRight - startX,
+      startMb.visualBounds.h,
+    );
+
+    for (let s = startSystem.index + 1; s < endSystem.index; s++) {
+      const mid = lookup.staffSystems[s];
+      if (!mid) continue;
+      appendLoopBlock(
+        selectionHost,
+        mid.visualBounds.x,
+        mid.visualBounds.y,
+        mid.visualBounds.w,
+        mid.visualBounds.h,
+      );
+    }
+
+    appendLoopBlock(
+      selectionHost,
+      endSystem.visualBounds.x,
+      endMb.visualBounds.y,
+      endX - endSystem.visualBounds.x,
+      endMb.visualBounds.h,
+    );
+  };
+
+  /**
+   * Smoothly places the bar and beat cursors via alphaTab's IContainer handles at the exact
+   * interpolated X within the active slice, so playback at any speed moves without stutter.
+   */
+  const positionCursors = (t: number): void => {
+    if (!currentSheet || !currentBuilt || currentSheet.bars.length === 0) return;
+    const lookup = api.boundsLookup;
+    if (!lookup || !cursors) return;
+
+    const firstFrom = currentSheet.bars[0].from;
+    const lastTo = currentSheet.bars[currentSheet.bars.length - 1].to;
+    const clampedSec = Math.min(lastTo, Math.max(firstFrom, t));
+
+    const beat = findBeatAtTime(currentSheet, currentBuilt, clampedSec, false);
+    if (!beat) return;
+    const meta = currentBuilt.beatMap.get(beat);
+    const beatBounds = lookup.findBeat(beat);
+    if (!meta || !beatBounds) return;
+
+    const barBounds = beatBounds.barBounds.masterBarBounds;
+    const span = meta.endTime - meta.startTime;
+    const ratio = span > 0 ? Math.min(1, Math.max(0, (clampedSec - meta.startTime) / span)) : 0;
+
+    let nextX = beatBounds.realBounds.x + beatBounds.realBounds.w;
+    const nextBeat = beat.nextBeat;
+    if (nextBeat) {
+      const nextBounds = lookup.findBeat(nextBeat);
+      if (
+        nextBounds &&
+        nextBounds.barBounds.masterBarBounds.staffSystemBounds === barBounds.staffSystemBounds
+      ) {
+        nextX = nextBounds.onNotesX;
+      }
+    }
+
+    const x = beatBounds.onNotesX + (nextX - beatBounds.onNotesX) * ratio;
+    const v = barBounds.visualBounds;
+    cursors.barCursor.setBounds(v.x, v.y, v.w, v.h);
+    cursors.beatCursor.transitionToX(0, x);
+    cursors.beatCursor.setBounds(x, v.y, 1, v.h);
+  };
+
+  const applyFollow = (t: number, playing: boolean): void => {
+    lastFollow = { t, playing };
+    el.toggleAttribute('data-at-playing', playing && activeBar === null);
+
+    if (playing !== isPlaying) {
+      isPlaying = playing;
+      if (playing) api.play();
+      else api.pause();
+    }
+
+    if (!currentSheet || !currentBuilt || currentSheet.bars.length === 0) return;
+    attachHandler();
+
+    const firstFrom = currentSheet.bars[0].from;
+    const lastTo = currentSheet.bars[currentSheet.bars.length - 1].to;
+    const clampedSec = Math.min(lastTo, Math.max(firstFrom, t));
+    const output = getExternalOutput();
+    if (output) {
+      output.updatePosition(clampedSec * 1000);
+    }
+
+    if (activeBar === null) {
+      positionCursors(clampedSec);
+      const barIndex = findBarIndexAtTime(currentSheet, clampedSec);
+      if (barIndex >= 0) {
+        scroller.scrollToBarIndex(barIndex, false);
+      }
+    }
+  };
+
+  const offRendered = api.postRenderFinished.on(() => {
+    if (destroyed) return;
+    scroller.reset();
+    if (pendingScrollTop !== null) {
+      const targetTop = pendingScrollTop;
+      pendingScrollTop = null;
+      api.uiFacade.stopScrolling(api.uiFacade.getScrollContainer());
+      const scrollEl = resolveScrollContainer(el, opts.scrollElement);
+      scrollEl.scrollTop = targetTop;
+    }
+    applyLoopHighlight();
+    applyBeatFrame();
+    if (lastFollow && activeBar === null) {
+      positionCursors(lastFollow.t);
+    }
+  });
+
+  const offBeatMouseUp = api.beatMouseUp.on((beat) => {
+    if (!beat || !currentBuilt) return;
+    const meta = currentBuilt.beatMap.get(beat);
+    if (!meta) return;
+    for (const cb of tapListeners) {
+      cb(meta.beatTime);
+    }
+  });
+
+  const renderWithHints = (hints?: alphaTab.rendering.RenderHints): void => {
+    if (!currentBuilt) return;
+    api.renderScore(currentBuilt.score, [0], hints);
+  };
+
+  return {
+    show(sheet: DrumSheet): void {
+      if (destroyed) return;
+      const changed = firstChangedBarIndex(currentSheet, sheet);
+      if (changed === null) return;
+
+      const hadSheet = currentSheet !== null;
+      const sameStructure =
+        currentSheet !== null &&
+        currentSheet.unit === sheet.unit &&
+        currentSheet.bars.length === sheet.bars.length;
+
+      if (hadSheet) {
+        clearLoopHighlight();
+        api.uiFacade.stopScrolling(api.uiFacade.getScrollContainer());
+        pendingScrollTop = resolveScrollContainer(el, opts.scrollElement).scrollTop;
+      }
+
+      currentSheet = sheet;
+      currentBuilt = buildSheetScore(sheet, opts.colors.grey, api.settings);
+
+      if (activeBar !== null) {
+        const clampedBar = Math.min(Math.max(0, activeBar.bar), Math.max(0, sheet.bars.length - 1));
+        api.settings.display.startBar = clampedBar + 1;
+        api.settings.display.barCount = 1;
+        api.settings.display.barsPerRow = 1;
+        api.updateSettings();
+      }
+
+      const hints: alphaTab.rendering.RenderHints | undefined =
+        hadSheet && activeBar === null
+          ? sameStructure
+            ? { reuseViewport: true, firstChangedMasterBar: changed }
+            : { reuseViewport: true }
+          : hadSheet
+            ? { reuseViewport: true }
+            : undefined;
+
+      renderWithHints(hints);
+    },
+
+    follow(t: number, playing: boolean): void {
+      if (destroyed) return;
+      applyFollow(t, playing);
+    },
+
+    setLoop(range: { a: number; b: number } | null): void {
+      if (destroyed) return;
+      loopRange = range;
+      applyLoopHighlight();
+    },
+
+    onTap(cb: (t: number) => void): () => void {
+      tapListeners.add(cb);
+      return () => {
+        tapListeners.delete(cb);
+      };
+    },
+
+    setBar(at: { bar: number; beat: number } | null): void {
+      if (destroyed) return;
+      if (at === null && activeBar === null) {
+        return;
+      }
+      if (at && activeBar && at.bar === activeBar.bar && at.beat === activeBar.beat) {
+        return;
+      }
+
+      const prevBar = activeBar?.bar ?? null;
+      activeBar = at ? { bar: at.bar, beat: at.beat } : null;
+
+      if (at === null) {
+        clearBeatFrame();
+        el.toggleAttribute('data-at-playing', isPlaying);
+        api.settings.display.startBar = 1;
+        api.settings.display.barCount = -1;
+        api.settings.display.barsPerRow = layout.barsPerRow;
+        api.updateSettings();
+        if (api.score) api.render();
+        return;
+      }
+
+      el.toggleAttribute('data-at-playing', false);
+      if (prevBar === at.bar) {
+        // Same bar, different beat: only reposition the frame, no score redraw.
+        applyBeatFrame();
+        return;
+      }
+
+      const barCount = currentSheet?.bars.length ?? 0;
+      const clampedBar = barCount > 0 ? Math.min(Math.max(0, at.bar), barCount - 1) : Math.max(0, at.bar);
+      activeBar = { bar: clampedBar, beat: at.beat };
+      clearLoopHighlight();
+      api.settings.display.startBar = clampedBar + 1;
+      api.settings.display.barCount = 1;
+      api.settings.display.barsPerRow = 1;
+      api.updateSettings();
+      if (api.score) api.render();
+    },
+
+    setLayout(next: ScoreLayout): void {
+      if (destroyed) return;
+      const scale = next.scale ?? 1;
+      if (layout.barsPerRow === next.barsPerRow && layout.scale === scale) return;
+      layout = { barsPerRow: next.barsPerRow, scale };
+      api.settings.display.scale = scale;
+      if (activeBar === null) {
+        api.settings.display.barsPerRow = layout.barsPerRow;
+      }
+      api.updateSettings();
+      if (api.score) api.render();
+    },
+
+    destroy(): void {
+      if (destroyed) return;
+      destroyed = true;
+      offPlayerReady();
+      offRendered();
+      offBeatMouseUp();
+      clearBeatFrame();
+      tapListeners.clear();
+      api.destroy();
+    },
+  };
+}
