@@ -1,6 +1,6 @@
 # Deploying TempoDojo (studio-web)
 
-> **Before TempoDojo is sold, shows adverts or charges for codes, SongFormer must go or MuQ needs a licence. This also goes for anything
+> **Before TempoDojo is sold, shows adverts or charges for codes, ADTOF and its drum sheet drafts must go, and SongFormer must go or MuQ needs a licence. This also goes for anything
 > trained from it.** See [stem/LICENCES.md](../stem/LICENCES.md).
 
 The app is a static PWA. It needs HTTPS for install, offline use and the screen wake lock.
