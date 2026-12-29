@@ -4,6 +4,7 @@ import { patiently, StemError, type LostReason, type StemSong } from '@tempodojo
 import type { SheetRepository } from '@tempodojo/storage';
 import { StatusLine } from '../hud/StatusLine';
 import { CodeSheet } from '../settings/CodeSection';
+import { SongName } from '../songs/SongName';
 import { YoutubePlayerScreen, type YoutubePlayerScreenProps } from '../songs/YoutubePlayerScreen';
 import type { StemLibrary } from '../songs/types';
 import { foundIn } from './fill-song';
@@ -375,9 +376,7 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
               Back
             </button>
             <div className="song-id">
-              <h1 className="song-name" title={latestSong.title}>
-                {latestSong.title}
-              </h1>
+              <SongName title={latestSong.title} onRename={(title) => library.rename(song.id, title)} />
             </div>
           </header>
           <div className="stage yt-stage">

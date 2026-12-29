@@ -31,6 +31,9 @@ function makeLibrary(initialSong: Song) {
     importFile: vi.fn(),
     addYoutube: vi.fn(),
     fill: vi.fn().mockResolvedValue(undefined),
+    rename: vi.fn(async (songId: string, title: string) => {
+      songs = songs.map((s) => (s.id === songId ? { ...s, title } : s));
+    }),
     update: vi.fn(async (next: Song) => {
       songs = songs.map((s) => (s.id === next.id ? next : s));
     }),

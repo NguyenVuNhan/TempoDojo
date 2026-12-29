@@ -47,6 +47,8 @@ export interface SongLibrary {
   importFile(file: File): Promise<Song>;
   /** Rejects SongImportError('bad-youtube-link'). Title falls back to "YouTube video". */
   addYoutube(input: { url: string; title: string; bpm: number | null }): Promise<Song>;
+  /** The only way to change a title by hand. `update` keeps what is stored. */
+  rename(id: string, title: string): Promise<void>;
   update(song: Song): Promise<void>;
   remove(id: string): Promise<void>;
   /** Marks the song as just opened. */

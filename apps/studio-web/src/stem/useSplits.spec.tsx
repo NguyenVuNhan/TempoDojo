@@ -31,6 +31,7 @@ function makeLibrary(initialSongs: Song[] = []) {
     importFile: vi.fn(),
     addYoutube: vi.fn(),
     fill: vi.fn().mockResolvedValue(undefined),
+    rename: vi.fn().mockResolvedValue(undefined),
     update: vi.fn().mockResolvedValue(undefined),
     setStem,
     setFound: vi.fn(async () => undefined),

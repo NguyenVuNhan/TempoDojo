@@ -32,13 +32,75 @@
 
 .song-name {
   margin: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
   color: var(--fg);
   font: 700 0.875rem/1.25 var(--font);
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.song-name-button {
+  position: relative;
+  display: inline-flex;
+  max-width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Keeps a 44 px touch target without making the header row taller. */
+.song-name-button::before {
+  content: '';
+  position: absolute;
+  left: -4px;
+  right: -4px;
+  top: 50%;
+  height: 44px;
+  transform: translateY(-50%);
+}
+
+.song-name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.song-name-save {
+  width: 100%;
+  min-height: 48px;
+  margin-top: 18px;
+  padding: 0 16px;
+  border: 1.5px solid var(--amber);
+  border-radius: var(--radius);
+  background: var(--amber);
+  color: #000;
+  font: 800 0.9375rem/1 var(--font);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  box-shadow: var(--glow-amber-box);
+  cursor: pointer;
+}
+
+.song-name-save:active:not(:disabled) {
+  background: var(--amber-fill);
+  color: var(--amber);
+  box-shadow: var(--glow-amber-control);
+}
+
+.song-name-save:disabled {
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--fg-dim);
+  box-shadow: none;
+  cursor: default;
 }
 
 .song-sub {

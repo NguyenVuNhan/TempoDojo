@@ -20,6 +20,7 @@ const setup = async (patch: Partial<Song> = {}, lastPage?: number) => {
     songs: [song],
     importFile: vi.fn(),
     addYoutube: vi.fn(),
+    rename: vi.fn(async () => undefined),
     update: vi.fn(async () => undefined),
     remove: vi.fn(),
     touch: vi.fn(async () => undefined),
