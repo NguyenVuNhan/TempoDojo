@@ -170,7 +170,8 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
     let index = -1;
     const follow = (now: number) => {
       // The split owns the clock, including jumps, changes of speed and returns to A.
-      if (now - last >= 50) {
+      // Every second frame on most screens, so that the line keeps up with the sound.
+      if (now - last >= 30) {
         last = now;
         const t = latest.current.time();
         view.follow(t, playing);
