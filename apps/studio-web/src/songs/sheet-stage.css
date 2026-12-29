@@ -1,0 +1,128 @@
+/* The hidden video keeps its slot. Only the sheet takes part in layout. */
+.song-screen[data-sheet='true'] .yt-stage {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  align-content: stretch;
+  gap: 0;
+}
+
+.sheet-stage {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.sheet-stage .gp-score {
+  flex: 1;
+}
+
+.sheet-stage .gp-score-surface {
+  /* Leave room to bring the last row to the top. */
+  padding-bottom: max(0px, 100cqh - 130px);
+}
+
+.sheet-position {
+  display: none;
+  margin: 0;
+  padding: 0 var(--gutter);
+  line-height: 48px;
+  border-bottom: 1px solid var(--line);
+  color: var(--fg-soft);
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.sheet-position strong {
+  color: var(--fg);
+  font-size: 1.125rem;
+}
+
+@media (orientation: portrait) {
+  .sheet-position {
+    display: block;
+    flex: none;
+  }
+
+  .song-screen[data-sheet='true'][data-docked='true'] .yt-stage {
+    height: min(200px, 36dvh);
+    container-type: size;
+    padding: 0;
+  }
+
+  .song-screen[data-sheet='true'][data-docked='true'] .sheet-position {
+    display: none;
+  }
+}
+
+.sheet-loading {
+  position: absolute;
+  top: 0;
+  margin: 16px var(--gutter);
+  color: var(--fg-soft);
+}
+
+.sheet-message {
+  margin: auto;
+  width: min(100%, 520px);
+  overflow-y: auto;
+  padding: 12px var(--gutter);
+}
+
+.sheet-message h2 {
+  margin: 0;
+  font: 700 1.25rem/1.35 var(--font);
+}
+
+.sheet-message p {
+  margin: 16px 0 0;
+  color: var(--fg-soft);
+  font: 500 1rem/1.4 var(--font);
+}
+
+.sheet-actions {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.sheet-actions button {
+  min-height: 48px;
+  padding: 0 12px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 0.875rem/1.25 var(--font);
+  cursor: pointer;
+}
+
+.sheet-actions button:active {
+  background: var(--lime);
+  color: var(--bg);
+}
+
+@container (max-width: 359px) {
+  .sheet-message {
+    padding: 8px 12px;
+  }
+
+  .sheet-message h2 {
+    font-size: 1rem;
+  }
+
+  .sheet-message p {
+    margin-top: 10px;
+    font-size: 0.875rem;
+  }
+
+  .sheet-actions {
+    margin-top: 10px;
+    gap: 6px;
+  }
+
+  .sheet-actions button {
+    padding: 0 8px;
+    font-size: 0.75rem;
+  }
+}
