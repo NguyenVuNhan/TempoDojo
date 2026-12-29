@@ -149,8 +149,10 @@ export function SectionPopover({
       <h3 id={titleId} className="section-popover-title">
         {title}
       </h3>
-      <p className="section-popover-times">{description.times}</p>
-      {description.lengthLine && <p className="section-popover-length">{description.lengthLine}</p>}
+      <div className="section-popover-span">
+        <p className="section-popover-times">{description.times}</p>
+        {description.lengthLine && <p className="section-popover-length">{description.lengthLine}</p>}
+      </div>
       {description.details.length > 0 && (
         <ul className="section-popover-details">
           {description.details.map((line, i) => (

@@ -33,6 +33,13 @@
   }
 }
 
+/* Clear of the line that closes off the video, where the screen has the height for it. */
+@media (orientation: portrait) and (min-height: 700px) {
+  .section-strip {
+    padding-top: 8px;
+  }
+}
+
 /* 48 px touch target: covers the diamonds row below (when shown) and the rest upwards, never into the line. */
 .section-strip-letters::before {
   content: '';
@@ -81,7 +88,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  border: 1px dashed var(--lime-edge);
+  border: 1px solid var(--lime-dark);
   border-radius: 4px;
   background: var(--lime-fill);
   color: var(--lime);
@@ -91,7 +98,7 @@
 }
 
 .section-strip-part[data-changed='true'] .section-strip-part-box {
-  border-style: solid;
+  border-color: var(--lime-edge);
 }
 
 .section-strip-part[data-playing='true'] .section-strip-part-box {
@@ -103,7 +110,6 @@
 
 .section-strip-part[aria-pressed='true'] .section-strip-part-box {
   background: var(--lime);
-  border-style: solid;
   border-color: var(--lime);
   color: var(--bg);
   font-weight: 800;
@@ -227,6 +233,13 @@
   color: var(--fg);
   font: 800 1.125rem/1.2 var(--font);
   overflow-wrap: anywhere;
+}
+
+.section-popover-span {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .section-popover-times,

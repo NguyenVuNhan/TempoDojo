@@ -222,13 +222,13 @@ describe('SectionStrip', () => {
     expect(onLoop).toHaveBeenLastCalledWith(22, 42, true);
   });
 
-  it('lines up with LoopTrack via --loop-side, takes no touch, and uses dashed/solid outlines', () => {
+  it('lines up with LoopTrack via --loop-side, takes no touch, and gives a corrected mark the brighter outline', () => {
     expect(css).toMatch(/\.section-strip\b[^}]*padding:\s*0\s+var\(--loop-side,\s*38px\)/s);
     expect(css).toMatch(/\.section-strip\b[^}]*pointer-events:\s*none/s);
     expect(css).toMatch(/\.section-strip-own\b[^}]*padding:\s*0\s+var\(--loop-side,\s*38px\)/s);
     expect(css).toMatch(/\.section-strip-own\b[^}]*pointer-events:\s*none/s);
-    expect(css).toMatch(/\.section-strip-part\b[^}]*border:[^;]*dashed/s);
-    expect(css).toMatch(/\.section-strip-part\[data-changed='true'\][^}]*border-style:\s*solid/s);
+    expect(css).toMatch(/\.section-strip-part \.section-strip-part-box\s*\{[^}]*border: 1px solid var\(--lime-dark\)/s);
+    expect(css).toMatch(/\[data-changed='true'\] \.section-strip-part-box\s*\{[^}]*border-color: var\(--lime-edge\)/s);
   });
 
   describe('touch, popover, hover, and keyboard', () => {

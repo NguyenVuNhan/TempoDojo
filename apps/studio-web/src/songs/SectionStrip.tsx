@@ -48,7 +48,7 @@ export interface SectionStripProps {
   children?: ReactNode;
 }
 
-const MIN_LETTER_PX = 12;
+const MIN_LETTER_PX = 14;
 /** Width of one letter of an own section's name under the timeline. */
 const NAME_LETTER_PX = 7;
 /** Loop points are kept in tenths of a second. */
@@ -316,10 +316,15 @@ export function SectionStrip({
       targetBtn?.focus({ preventScroll: true });
     };
 
+    // A tap on YouTube's own frame never reaches this page; it only takes the focus.
+    const onBlur = () => setPopover(null);
+
     window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('blur', onBlur);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('blur', onBlur);
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [popover]);
