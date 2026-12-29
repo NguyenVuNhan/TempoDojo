@@ -1,12 +1,37 @@
 .loop-track {
-  /* Room for the outside of a bracket at each end of the rail. */
-  padding: 4px 38px 6px;
+  /* Room for the outside of a handle at each end of the rail. */
+  --loop-side: 38px;
+  position: relative;
+  padding: 4px var(--loop-side) 6px;
+}
+
+.loop-track[data-line='true'] {
+  --loop-side: 44px;
+  padding: 0 var(--loop-side);
+}
+
+.deck:has(.loop-track[data-line='true']) {
+  --loop-side: 44px;
 }
 
 .loop-rail {
   position: relative;
   height: 52px;
   overflow: visible;
+}
+
+.loop-track[data-line='true'] .loop-rail {
+  height: 32px;
+}
+
+.loop-track[data-line='true'] .loop-rail[data-seekable='true']::before,
+.loop-track[data-line='true'] .loop-bracket::after {
+  content: '';
+  position: absolute;
+  top: calc(100% - 48px);
+  right: 0;
+  bottom: 0;
+  left: 0;
 }
 
 .loop-rail[data-seekable='true'] {
@@ -67,19 +92,59 @@
   transform: translateY(-50%);
 }
 
-.loop-time {
+/* Thin line variant */
+.loop-line,
+.loop-line-played,
+.loop-line-range {
   position: absolute;
-  bottom: 0;
-  left: 50%;
-  transform: translateX(-50%);
-  padding-inline: 4px;
-  background: #000;
+  top: 50%;
+  height: 3px;
+  border-radius: 1.5px;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.loop-line {
+  inset-inline: 0;
+  background: #4a4f55;
+}
+
+.loop-line-played {
+  left: 0;
+  background: var(--fg);
+}
+
+.loop-line-range {
+  background: var(--lime);
+}
+
+.loop-track[data-loop='false'] .loop-line-range {
+  opacity: 0.55;
+}
+
+.loop-end {
+  position: absolute;
+  top: 50%;
+  width: var(--loop-side);
   color: var(--fg-soft);
   font-size: 11px;
   line-height: 1;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   pointer-events: none;
+  transform: translateY(-50%);
+}
+
+.loop-end-now {
+  left: 0;
+  padding-right: 6px;
+  text-align: right;
+}
+
+.loop-end-total {
+  right: 0;
+  padding-left: 6px;
+  text-align: left;
 }
 
 .loop-playhead:focus-visible {
@@ -91,9 +156,25 @@
   inset: 2px 0;
   border-left: 2px solid var(--fg);
   pointer-events: none;
+  z-index: 2;
 }
 
-/* 48 px to grab, 2 px drawn: 38 px outside the loop, 10 px inside, so the brackets of a one-bar loop don't fight. */
+.loop-track[data-line='true'] .loop-playhead {
+  inset: auto;
+  top: 50%;
+  width: 12px;
+  height: 12px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--fg);
+  transform: translate(-50%, -50%);
+}
+
+.loop-track[data-line='true'] .loop-playhead:focus-visible {
+  outline-offset: 2px;
+}
+
+/* 48 px to grab, 4 px drawn: 38 px outside the loop, 10 px inside, so close handles don't fight. */
 .loop-bracket {
   position: absolute;
   top: 0;
@@ -102,6 +183,7 @@
   touch-action: none;
   cursor: ew-resize;
   color: var(--lime);
+  z-index: 1;
 }
 
 .loop-bracket[data-edge='a'] {
@@ -115,56 +197,53 @@
 .loop-bracket::before {
   content: '';
   position: absolute;
-  top: -2px;
-  bottom: -2px;
-  width: 10px;
-  border: 2px solid currentColor;
-  filter: drop-shadow(0 0 6px rgba(200, 255, 0, 0.85));
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  border-radius: 2px;
+  background: currentColor;
 }
 
 .loop-bracket[data-edge='a']::before {
-  right: 0;
-  border-right: 0;
+  right: 8px;
 }
 
 .loop-bracket[data-edge='b']::before {
-  left: 0;
-  border-left: 0;
+  left: 8px;
 }
 
-.loop-track[data-loop='false'] .loop-bracket::before {
-  filter: none;
-  opacity: 0.75;
-}
-
-.loop-bracket span {
-  position: absolute;
+.loop-track[data-line='true'] .loop-bracket::before {
   top: 50%;
-  width: 18px;
-  padding: 5px 0;
-  border-radius: 3px;
-  background: var(--lime);
-  color: #000;
-  font: 800 0.6875rem/1 var(--font);
-  text-align: center;
-  box-shadow: var(--glow-lime);
+  bottom: auto;
+  height: 16px;
   transform: translateY(-50%);
 }
 
-.loop-bracket[data-edge='a'] span {
-  right: 11px;
-}
-
-.loop-bracket[data-edge='b'] span {
-  left: 11px;
-}
-
-.loop-track[data-loop='false'] .loop-bracket span {
-  box-shadow: none;
-  opacity: 0.8;
+.loop-track[data-loop='false'] .loop-bracket,
+.loop-bracket[data-set='false'] {
+  color: var(--lime-edge);
 }
 
 .loop-bracket[aria-disabled='true'] {
   opacity: 0.4;
   cursor: default;
+}
+
+.loop-drag-label {
+  position: absolute;
+  bottom: calc(100% + 4px);
+  padding: 2px 4px;
+  border-radius: 3px;
+  background: #000;
+  color: var(--lime);
+  font-size: 11px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.loop-track[data-line='true'] .loop-drag-label {
+  bottom: calc(50% + 12px);
 }

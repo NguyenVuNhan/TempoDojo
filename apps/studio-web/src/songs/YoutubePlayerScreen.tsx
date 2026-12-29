@@ -863,15 +863,13 @@ export function YoutubePlayerScreen({
   const currentRange = loopOn ? setRange : null;
   const shownA = draft?.a ?? pointA;
   const shownB = draft?.b ?? pointB;
-  let trackTime: string | undefined;
-  if (draft) trackTime = `A ${formatTime(draft.a)} – B ${formatTime(draft.b)}`;
-  else if (clock.duration > 0) trackTime = `${formatTime(clock.time)} / ${formatTime(clock.duration)}`;
+  const trackEnds =
+    clock.duration > 0 ? { now: formatTime(clock.time), total: formatTime(clock.duration) } : { now: '', total: '' };
   const mix = current.mix ?? DEFAULT_MIX;
   const hasBeats = splitHasBeats(split);
   const clickOn = mix.click && mix.clickLevel > 0;
   const headBaseBpm = following ? (tempoAt(clock.time) ?? currentFeltBpm) : current.bpm;
 
-  const minuteMarks = Array.from({ length: Math.max(0, Math.ceil(clock.duration / 60) - 1) }, (_, i) => (i + 1) * 60);
   const removeLoopIcon = (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
       <path d="M6 6l12 12M18 6L6 18" />
@@ -1010,11 +1008,11 @@ export function YoutubePlayerScreen({
             b={pointB}
             loopOn={loopOn}
             position={clock.time}
-            time={trackTime}
+            ends={trackEnds}
             turned={fill.turned}
             step={0.5}
             minGap={MIN_LOOP_SEC}
-            marks={minuteMarks}
+            marks={[]}
             describe={(_, v) => formatTime(v)}
             onChange={handleBracketChange}
             onDraft={setDraft}

@@ -1,6 +1,6 @@
-/* Visual-only section strip lined up with LoopTrack's 38 px side padding. */
+/* Visual-only section strip lined up with LoopTrack via --loop-side. */
 .section-strip {
-  padding: 0 38px;
+  padding: 0 var(--loop-side, 38px);
   display: grid;
   gap: 2px;
   pointer-events: none;
@@ -68,7 +68,7 @@
 }
 
 .section-strip-own {
-  padding: 0 38px 2px;
+  padding: 0 var(--loop-side, 38px) 2px;
   display: grid;
   gap: 2px;
   pointer-events: none;

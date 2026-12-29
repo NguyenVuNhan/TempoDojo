@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import './loop-track.css';
 
 export interface LoopTrackProps {
@@ -10,8 +10,8 @@ export interface LoopTrackProps {
   loopOn: boolean;
   /** Playback position in track units. */
   position: number;
-  /** Optional visual readout below the playhead. */
-  time?: string;
+  /** Current and total readouts flanking the thin line; without them the track keeps its wave and marks. */
+  ends?: { now: string; total: string };
   /** The rail has been rotated clockwise with the screen. */
   turned?: boolean;
   /** Smallest distance a bracket moves with the arrow keys and snaps to when dragged. */
@@ -69,12 +69,54 @@ interface Press {
   hold?: number;
 }
 
-/** The song from end to end with a playhead and draggable [A — B] brackets. */
-export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
+const SIDE_LINE_PX = 44;
+const SIDE_WAVE_PX = 38;
+const LABEL_EDGE_PAD_PX = 2;
+const LABEL_GAP_PX = 4;
+
+const estimateLabelWidth = (text: string) => Math.ceil(text.length * 7 + 8);
+
+function placeLabels(
+  size: number,
+  sidePad: number,
+  posA: number,
+  posB: number,
+  showA: boolean,
+  showB: boolean,
+  widthA: number,
+  widthB: number,
+): { a?: number; b?: number } {
+  if (size <= 0) return {};
+  const minX = -sidePad + LABEL_EDGE_PAD_PX;
+  const maxX = size + sidePad - LABEL_EDGE_PAD_PX;
+  const clamp = (x: number, w: number) => Math.max(minX, Math.min(maxX - w, x));
+
+  if (showA && !showB) return { a: clamp(posA - widthA / 2, widthA) };
+  if (showB && !showA) return { b: clamp(posB - widthB / 2, widthB) };
+  if (!showA && !showB) return {};
+
+  let leftA = clamp(posA - widthA / 2, widthA);
+  let leftB = clamp(posB - widthB / 2, widthB);
+  if (leftA + widthA + LABEL_GAP_PX > leftB) {
+    const mid = (posA + posB) / 2;
+    const total = widthA + LABEL_GAP_PX + widthB;
+    leftA = Math.max(minX, Math.min(maxX - total, mid - total / 2));
+    leftB = leftA + widthA + LABEL_GAP_PX;
+  }
+  return { a: leftA, b: leftB };
+}
+
+/** The song from end to end with a playhead and draggable A/B handles. */
+export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
+  const isLine = ends !== undefined;
   const rail = useRef<HTMLDivElement>(null);
   /** The rail as it lay when the finger came down: a notice that moves it must not move what is being dragged. */
   const held = useRef<DOMRect | null>(null);
   const press = useRef<Press | null>(null);
+  const labelARef = useRef<HTMLSpanElement>(null);
+  const labelBRef = useRef<HTMLSpanElement>(null);
+  const [railSize, setRailSize] = useState(0);
+  const [labelWidths, setLabelWidths] = useState({ a: 0, b: 0 });
   const [offset, setOffset] = useState(0);
   const [carrying, setCarrying] = useState(false);
   const [scrub, setScrub] = useState<number | null>(null);
@@ -91,10 +133,28 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
   const start = draft?.edge === 'a' ? draft.value : (a ?? 0) + offset;
   const end = draft?.edge === 'b' ? draft.value : (b ?? length) + offset;
   const drafting = draft?.moved === true || offset !== 0;
+  const showLabelA = (draft?.edge === 'a' && draft.moved) || carrying;
+  const showLabelB = (draft?.edge === 'b' && draft.moved) || carrying;
+  const labelAText = showLabelA ? `A ${describe('a', start)}` : '';
+  const labelBText = showLabelB ? `B ${describe('b', end)}` : '';
+
+  useLayoutEffect(() => {
+    if (!showLabelA && !showLabelB) return;
+    const wa = labelARef.current?.offsetWidth ?? 0;
+    const wb = labelBRef.current?.offsetWidth ?? 0;
+    setLabelWidths((prev) => (prev.a === wa && prev.b === wb ? prev : { a: wa, b: wb }));
+  }, [showLabelA, showLabelB, labelAText, labelBText]);
+
   const onDraftRef = useRef(onDraft);
   onDraftRef.current = onDraft;
   useEffect(() => onDraftRef.current?.(drafting ? { a: start, b: end } : null), [drafting, start, end]);
   const pct = (v: number) => (usable ? Math.min(100, Math.max(0, (v / length) * 100)) : 0);
+
+  const captureRail = () => {
+    const box = rail.current?.getBoundingClientRect() ?? null;
+    held.current = box;
+    setRailSize(box ? (turned ? box.height : box.width) : 0);
+  };
 
   const clampEdge = (edge: Edge, raw: number) => {
     const snapped = Math.round(raw / step) * step;
@@ -131,6 +191,7 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
 
   const handle = (edge: Edge) => {
     const value = edge === 'a' ? start : end;
+    const isSet = (edge === 'a' ? a : b) !== null;
     const cancel = (e: PointerEvent<HTMLDivElement>) => {
       const d = draftRef.current;
       if (d?.edge !== edge || d.pointer !== e.pointerId) return;
@@ -140,17 +201,18 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
     return {
       role: 'slider',
       tabIndex: usable ? 0 : -1,
+      'data-set': isSet,
       'aria-label': edge === 'a' ? 'Loop start A' : 'Loop end B',
       'aria-valuemin': edge === 'a' ? 0 : Math.min(length, start + minGap),
       'aria-valuemax': edge === 'a' ? Math.max(0, end - minGap) : length,
       'aria-valuenow': value,
-      'aria-valuetext': (edge === 'a' ? a : b) === null ? 'Not set' : describe(edge, value),
+      'aria-valuetext': !isSet ? 'Not set' : describe(edge, value),
       'aria-disabled': !usable,
       onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
         e.stopPropagation();
         if (!usable || e.button > 0 || press.current || draftRef.current) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        held.current = rail.current?.getBoundingClientRect() ?? null;
+        captureRail();
         const startAxis = pointerAxis(e);
         setDraft({ edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value, moved: false });
       },
@@ -194,7 +256,7 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
   };
 
   const wave = useMemo(() => {
-    if (!levels || levels.length === 0) return null;
+    if (isLine || !levels || levels.length === 0) return null;
     const n = levels.length;
     // Mirrored filled envelope contour + thin spiky inner bars, all derived strictly from levels.
     const heights = levels.map((v) => Math.max(2, Math.min(1, v) * 90));
@@ -213,12 +275,43 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
         <path className="loop-wave-bars" d={bars} />
       </svg>
     );
-  }, [levels]);
+  }, [isLine, levels]);
 
-  const inset = `inset(0 ${100 - pct(end)}% 0 ${pct(start)}%)`;
+  const shownPos = scrub ?? (onPreview && draft?.moved ? draft.value : position);
+  const startPct = pct(start);
+  const endPct = pct(end);
+  const showRange = loopOn || (a !== null && b !== null) || drafting;
+  const inset = `inset(0 ${100 - endPct}% 0 ${startPct}%)`;
+  const nowText = ends ? (scrub !== null ? describe('a', scrub) : ends.now) : '';
+  const totalText = ends?.total ?? '';
+  const placed = placeLabels(
+    railSize,
+    isLine ? SIDE_LINE_PX : SIDE_WAVE_PX,
+    (startPct / 100) * railSize,
+    (endPct / 100) * railSize,
+    showLabelA,
+    showLabelB,
+    labelWidths.a || estimateLabelWidth(labelAText),
+    labelWidths.b || estimateLabelWidth(labelBText),
+  );
+  const labelStyle = (edge: Edge, edgePct: number) => {
+    const left = placed[edge];
+    return left !== undefined ? { left: `${left}px` } : { left: `${edgePct}%`, transform: 'translateX(-50%)' };
+  };
 
   return (
-    <div className="loop-track" data-loop={loopOn} data-dragging={draft !== null} data-scrubbing={scrub !== null}>
+    <div
+      className="loop-track"
+      data-line={isLine}
+      data-loop={loopOn}
+      data-dragging={draft !== null}
+      data-scrubbing={scrub !== null}
+    >
+      {isLine && nowText && (
+        <span className="loop-end loop-end-now" aria-hidden="true">
+          {nowText}
+        </span>
+      )}
       <div
         className="loop-rail"
         ref={rail}
@@ -227,7 +320,7 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
         onPointerDown={(e) => {
           if (!usable || !onSeek || e.button > 0 || press.current || draftRef.current) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
-          held.current = rail.current?.getBoundingClientRect() ?? null;
+          captureRail();
           const p: Press = { id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0 };
           press.current = p;
           const at = valueAt(p.startAxis);
@@ -262,16 +355,34 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
         onPointerCancel={(e) => finishPress(e, true)}
         onLostPointerCapture={(e) => finishPress(e, true)}
       >
-        <div className="loop-wave">{wave}</div>
-        <div className="loop-wave loop-wave-in" style={{ clipPath: inset }}>
-          {wave}
-        </div>
-        {marks.map((m) => (
-          <span key={m} className="loop-mark" style={{ left: `${pct(m)}%` }} aria-hidden="true" />
-        ))}
+        {isLine ? (
+          <>
+            <div className="loop-line" aria-hidden="true" />
+            {!loopOn && <div className="loop-line-played" style={{ width: `${pct(shownPos)}%` }} aria-hidden="true" />}
+            {showRange && (
+              <div
+                className="loop-line-range"
+                style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
+                aria-hidden="true"
+              />
+            )}
+          </>
+        ) : (
+          <>
+            <div className="loop-wave">{wave}</div>
+            <div className="loop-wave loop-wave-in" style={{ clipPath: inset }}>
+              {wave}
+            </div>
+            {marks.map((m) => (
+              <span key={m} className="loop-mark" style={{ left: `${pct(m)}%` }} aria-hidden="true" />
+            ))}
+          </>
+        )}
+        <div className="loop-bracket" data-edge="a" style={{ left: `${startPct}%` }} {...handle('a')} />
+        <div className="loop-bracket" data-edge="b" style={{ left: `${endPct}%` }} {...handle('b')} />
         <div
           className="loop-playhead"
-          style={{ transform: `translateX(${pct(scrub ?? (onPreview && draft?.moved ? draft.value : position))}%)` }}
+          style={isLine ? { left: `${pct(shownPos)}%` } : { transform: `translateX(${pct(shownPos)}%)` }}
           {...(onSeek
             ? {
                 role: 'slider',
@@ -292,15 +403,34 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
               }
             : { 'aria-hidden': true })}
         />
-        <div className="loop-bracket" data-edge="a" style={{ left: `${pct(start)}%` }} {...handle('a')}>
-          <span aria-hidden="true">A</span>
-        </div>
-        <div className="loop-bracket" data-edge="b" style={{ left: `${pct(end)}%` }} {...handle('b')}>
-          <span aria-hidden="true">B</span>
-        </div>
-        {/* Last, so that no bracket or playhead runs through the digits. */}
-        {time && <span className="loop-time" aria-hidden="true">{time}</span>}
+        {showLabelA && (
+          <span
+            ref={labelARef}
+            className="loop-drag-label"
+            data-edge="a"
+            style={labelStyle('a', startPct)}
+            aria-hidden="true"
+          >
+            {labelAText}
+          </span>
+        )}
+        {showLabelB && (
+          <span
+            ref={labelBRef}
+            className="loop-drag-label"
+            data-edge="b"
+            style={labelStyle('b', endPct)}
+            aria-hidden="true"
+          >
+            {labelBText}
+          </span>
+        )}
       </div>
+      {isLine && totalText && (
+        <span className="loop-end loop-end-total" aria-hidden="true">
+          {totalText}
+        </span>
+      )}
     </div>
   );
 }
