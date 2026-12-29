@@ -1,4 +1,4 @@
-/* Visual-only section strip lined up with LoopTrack via --loop-side. */
+/* Section strip lined up with LoopTrack via --loop-side. Only the marks themselves take a touch. */
 .section-strip {
   padding: 0 var(--loop-side, 38px);
   display: grid;
@@ -14,6 +14,8 @@
 
 .section-strip-letters {
   height: 20px;
+  /* The touch area of the line below reaches up to here. */
+  z-index: 1;
 }
 
 .section-strip-part {
@@ -23,11 +25,22 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  overflow: hidden;
+  padding: 0;
   border: 1px dashed var(--edge);
   border-radius: 3px;
+  background: none;
   color: var(--fg);
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
   font: 700 0.6875rem/1 var(--font);
+}
+
+/* A finger needs more height than the letters have. */
+.section-strip-part::before {
+  content: '';
+  position: absolute;
+  inset: -16px -1px -8px;
 }
 
 .section-strip-part[data-changed='true'] {
@@ -40,6 +53,10 @@
   border-color: var(--fg);
   color: var(--bg);
   font-weight: 800;
+}
+
+.section-strip-part[aria-pressed='true'] {
+  border: 1.5px solid var(--lime);
 }
 
 .section-strip-marks {
@@ -86,6 +103,22 @@
   flex-direction: column;
   align-items: center;
   gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  pointer-events: auto;
+  touch-action: manipulation;
+}
+
+.section-strip-own-item::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -8px;
+}
+
+.section-strip-own-item[aria-pressed='true'] .section-strip-own-name {
+  text-decoration: underline;
 }
 
 .section-strip-own-bar {

@@ -17,6 +17,10 @@ export interface SectionStripProps {
   time: number;
   /** Video duration in seconds. */
   duration: number;
+  /** The loop that is on, in video seconds. */
+  loop?: { start: number; end: number } | null;
+  /** A mark was pressed. Times are video seconds; `looping` says that this is the loop now. */
+  onLoop?: (start: number, end: number, looping: boolean) => void;
   /** LoopTrack sits between the found strip above and own sections below. */
   children?: ReactNode;
 }
@@ -25,6 +29,8 @@ const MIN_LETTER_PX = 12;
 /** Width of one letter of an own section's name under the timeline. */
 const NAME_LETTER_PX = 7;
 const BOUND_EPS = 1e-4;
+/** Loop points are kept in tenths of a second. */
+const LOOP_EPS = 0.06;
 
 function isPartChanged(part: FoundSection, found: FoundSections): boolean {
   if (!found.mine) return false;
@@ -64,8 +70,8 @@ function packOwnLanes(items: OwnItem[], secPerPx: number): OwnItem[][] {
   return lanes;
 }
 
-/** Visual-only strip above and below LoopTrack: section letters, drum marks, and own sections. */
-export function SectionStrip({ found, own, time, duration, children }: SectionStripProps) {
+/** Strip above and below LoopTrack: section letters and own sections, which loop when pressed, and drum marks. */
+export function SectionStrip({ found, own, time, duration, loop = null, onLoop, children }: SectionStripProps) {
   const railRef = useRef<HTMLDivElement>(null);
   const [railWidth, setRailWidth] = useState(0);
 
@@ -96,6 +102,9 @@ export function SectionStrip({ found, own, time, duration, children }: SectionSt
     return () => window.removeEventListener('resize', measure);
   }, [ready, own.length]);
 
+  const looping = (start: number, end: number) =>
+    loop !== null && Math.abs(loop.start - start) < LOOP_EPS && Math.abs(loop.end - end) < LOOP_EPS;
+
   const pct = (sec: number) => Math.min(100, Math.max(0, (sec / duration) * 100));
 
   const foundView = useMemo(() => {
@@ -107,6 +116,7 @@ export function SectionStrip({ found, own, time, duration, children }: SectionSt
     const shift = found.shift;
     const parts: {
       id: string;
+      title: string;
       letter: string;
       videoStart: number;
       videoEnd: number;
@@ -121,6 +131,7 @@ export function SectionStrip({ found, own, time, duration, children }: SectionSt
       if (videoEnd <= videoStart) continue;
       parts.push({
         id: part.id,
+        title: titles[i],
         letter: Array.from(titles[i])[0]?.toUpperCase() ?? '',
         videoStart,
         videoEnd,
@@ -165,7 +176,7 @@ export function SectionStrip({ found, own, time, duration, children }: SectionSt
   return (
     <>
       {hasParts && foundView && (
-        <div className="section-strip" aria-hidden="true">
+        <div className="section-strip" role="group" aria-label="Sections of the song">
           <div ref={railRef} className="section-strip-rail section-strip-letters">
             {foundView.parts.map((part, i) => {
               const leftPct = pct(part.videoStart);
@@ -176,21 +187,25 @@ export function SectionStrip({ found, own, time, duration, children }: SectionSt
               const showLetter = railWidth <= 0 || (widthPct / 100) * railWidth >= MIN_LETTER_PX;
 
               return (
-                <span
+                <button
                   key={part.id}
+                  type="button"
                   className="section-strip-part"
+                  aria-label={`Loop ${part.title}`}
+                  aria-pressed={looping(part.videoStart, part.videoEnd)}
+                  onClick={() => onLoop?.(part.videoStart, part.videoEnd, looping(part.videoStart, part.videoEnd))}
                   data-changed={part.changed ? 'true' : undefined}
                   data-playing={playing ? 'true' : undefined}
                   style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                 >
                   {showLetter ? part.letter : ''}
-                </span>
+                </button>
               );
             })}
           </div>
 
           {hasMarks && (
-            <div className="section-strip-rail section-strip-marks">
+            <div className="section-strip-rail section-strip-marks" aria-hidden="true">
               {foundView.fills.map((fill, i) => {
                 const leftPct = pct(fill.start);
                 const widthPct = pct(fill.end) - leftPct;
@@ -217,7 +232,7 @@ export function SectionStrip({ found, own, time, duration, children }: SectionSt
       {children}
 
       {ownLanes.length > 0 && (
-        <div className="section-strip-own" aria-hidden="true">
+        <div className="section-strip-own" role="group" aria-label="My sections">
           {ownLanes.map((lane, laneIdx) => (
             <div
               key={laneIdx}
@@ -228,14 +243,18 @@ export function SectionStrip({ found, own, time, duration, children }: SectionSt
                 const leftPct = pct(item.start);
                 const widthPct = pct(item.end) - leftPct;
                 return (
-                  <span
+                  <button
                     key={item.id}
+                    type="button"
                     className="section-strip-own-item"
+                    aria-label={`Loop ${item.name}`}
+                    aria-pressed={looping(item.start, item.end)}
+                    onClick={() => onLoop?.(item.start, item.end, looping(item.start, item.end))}
                     style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
                   >
                     <span className="section-strip-own-bar" />
                     <span className="section-strip-own-name">{item.name}</span>
-                  </span>
+                  </button>
                 );
               })}
             </div>
