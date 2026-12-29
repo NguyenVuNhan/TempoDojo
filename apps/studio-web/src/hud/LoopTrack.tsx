@@ -218,7 +218,7 @@ export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, 
   const inset = `inset(0 ${100 - pct(end)}% 0 ${pct(start)}%)`;
 
   return (
-    <div className="loop-track" data-loop={loopOn} data-dragging={draft !== null}>
+    <div className="loop-track" data-loop={loopOn} data-dragging={draft !== null} data-scrubbing={scrub !== null}>
       <div
         className="loop-rail"
         ref={rail}

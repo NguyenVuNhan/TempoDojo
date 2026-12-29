@@ -71,7 +71,7 @@
 }
 
 /* Keep the bar visible while held, dragged or focused. */
-.song-screen[data-fill='true']:has(> .fill-strip[data-dimmed='true']) > .deck:not(:active):not(:has(:focus-visible)):not(:has([data-dragging='true'])):not(:has([data-moving='true'])) {
+.song-screen[data-fill='true']:has(> .fill-strip[data-dimmed='true']) > .deck:not(:active):not(:has(:focus-visible)):not(:has([data-dragging='true'])):not(:has([data-scrubbing='true'])):not(:has([data-moving='true'])) {
   opacity: 0;
   pointer-events: none;
 }
