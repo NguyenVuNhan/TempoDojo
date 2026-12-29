@@ -21,6 +21,7 @@ import { FillBar } from './FillBar';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
 import { SectionsSheet, type FoundFinding } from './SectionsSheet';
+import { chapterNotchTimes, formatTime } from './section-marks';
 import { SectionStrip } from './SectionStrip';
 import type { Correction } from './SheetCorrect';
 import { SheetStage } from './SheetStage';
@@ -71,13 +72,6 @@ const MAX_STEP_SEC = 2.5;
 const SEEK_WAIT_MS = 2000;
 /** Play was pressed and nothing has moved by now. */
 const START_TIMEOUT_MS = 10_000;
-
-function formatTime(sec: number): string {
-  const total = Math.max(0, Math.floor(sec));
-  const minutes = Math.floor(total / 60);
-  const seconds = total % 60;
-  return `${minutes}:${String(seconds).padStart(2, '0')}`;
-}
 
 function roundTenth(sec: number): number {
   return Math.round(sec * 10) / 10;
@@ -982,6 +976,7 @@ export function YoutubePlayerScreen({
   const shownB = draft?.b ?? pointB;
   const trackEnds =
     clock.duration > 0 ? { now: formatTime(clock.time), total: formatTime(clock.duration) } : { now: '', total: '' };
+  const chapterMarks = useMemo(() => chapterNotchTimes(found, clock.duration), [found, clock.duration]);
   const mix = current.mix ?? DEFAULT_MIX;
   const hasBeats = splitHasBeats(split);
   const clickOn = mix.click && mix.clickLevel > 0;
@@ -1161,6 +1156,7 @@ export function YoutubePlayerScreen({
           time={clock.time}
           duration={clock.duration}
           loop={loopOn && pointA !== null && pointB !== null ? { start: pointA, end: pointB } : null}
+          sheetOpen={anySheetOpen || filling}
           // Pressed again, the mark of the running loop lets the song go on.
           onLoop={(start, end, on) => (on ? setLoopOn(false) : loopFrom(start, end))}
         >
@@ -1174,7 +1170,7 @@ export function YoutubePlayerScreen({
             turned={fill.turned}
             step={0.5}
             minGap={MIN_LOOP_SEC}
-            marks={[]}
+            marks={chapterMarks}
             describe={(_, v) => formatTime(v)}
             onChange={handleBracketChange}
             onDraft={setDraft}

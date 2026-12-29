@@ -122,6 +122,16 @@
   opacity: 0.55;
 }
 
+.loop-line-notch {
+  position: absolute;
+  top: 50%;
+  width: 2px;
+  height: 5px;
+  background: var(--bg);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
 .loop-end {
   position: absolute;
   top: 50%;
