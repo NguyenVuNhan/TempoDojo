@@ -24,15 +24,6 @@ export function SongName({ title, onRename }: SongNameProps) {
           onClick={() => setOpen(true)}
         >
           <span className="song-name-text">{title}</span>
-          <svg
-            className="song-name-pencil"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-            focusable="false"
-          >
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z" />
-          </svg>
         </button>
       </h1>
       {open && (

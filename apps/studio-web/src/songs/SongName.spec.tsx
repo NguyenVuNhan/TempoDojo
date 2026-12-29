@@ -99,20 +99,17 @@ describe('SongName', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('renders truncation class for long names with the pencil icon visible', () => {
+  it('cuts a long name and shows no extra sign', () => {
     const longTitle = 'A very long song title that needs ellipsis truncation in the header';
     render(<SongName title={longTitle} onRename={vi.fn()} />);
 
     const button = screen.getByRole('button', { name: `Rename ${longTitle}` });
     const text = button.querySelector('.song-name-text');
-    const pencil = button.querySelector('.song-name-pencil');
 
     expect(text?.textContent).toBe(longTitle);
-    expect(pencil).toBeTruthy();
-    expect(pencil?.getAttribute('aria-hidden')).toBe('true');
+    expect(button.querySelector('svg')).toBeNull();
 
     expect(css).toMatch(/\.song-name-text\s*\{[^}]*overflow:\s*hidden;[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/);
-    expect(css).toMatch(/\.song-name-pencil\s*\{[^}]*flex:\s*none;/);
     expect(css).toMatch(/\.song-name-button::before\s*\{[^}]*height:\s*44px;/);
   });
 });

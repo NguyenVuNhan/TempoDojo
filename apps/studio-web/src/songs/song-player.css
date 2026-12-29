@@ -42,8 +42,6 @@
 .song-name-button {
   position: relative;
   display: inline-flex;
-  align-items: center;
-  gap: 6px;
   max-width: 100%;
   min-width: 0;
   padding: 0;
@@ -73,23 +71,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.song-name-pencil {
-  flex: none;
-  width: 14px;
-  height: 14px;
-  fill: none;
-  stroke: var(--fg-soft);
-  stroke-width: 2;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-}
-
-.song-name-button:hover .song-name-pencil,
-.song-name-button:focus-visible .song-name-pencil,
-.song-name-button:active .song-name-pencil {
-  stroke: var(--accent);
 }
 
 .song-name-save {
