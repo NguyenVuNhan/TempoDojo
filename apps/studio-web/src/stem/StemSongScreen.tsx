@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type JSX } from 'react';
 import type { SongStem } from '@tempodojo/core-songlab';
 import { patiently, StemError, type LostReason, type StemSong } from '@tempodojo/stem-player';
+import type { SheetRepository } from '@tempodojo/storage';
 import { StatusLine } from '../hud/StatusLine';
 import { CodeSheet } from '../settings/CodeSection';
 import { YoutubePlayerScreen, type YoutubePlayerScreenProps } from '../songs/YoutubePlayerScreen';
 import type { StemLibrary } from '../songs/types';
 import { foundIn } from './fill-song';
 import type { Stem } from './types';
+import { useDrumSheet } from './useDrumSheet';
 import { mergeFound, useFoundSections } from './useFoundSections';
 import '../songs/song-player.css';
 
@@ -43,14 +45,24 @@ function raceAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
   });
 }
 
-export type StemSongScreenProps = Omit<YoutubePlayerScreenProps, 'library' | 'split' | 'note' | 'finding'> & {
+export type StemSongScreenProps = Omit<YoutubePlayerScreenProps, 'library' | 'split' | 'note' | 'finding' | 'tools'> & {
   library: StemLibrary;
   stem: Stem;
+  sheets?: SheetRepository;
 };
+
+function PlayerWithSheet({ stem, loaded, sheets, ...props }: YoutubePlayerScreenProps & {
+  stem: Stem;
+  loaded: StemSong | null;
+  sheets: SheetRepository;
+}) {
+  const tools = useDrumSheet(props.song, stem, loaded, Boolean(props.song.doubleBeats), sheets);
+  return <YoutubePlayerScreen {...props} tools={tools} />;
+}
 
 /** Decides once on open whether to play a YouTube song with its split or the normal video. */
 export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
-  const { song, library, stem, players, onBack, ...rest } = props;
+  const { song, library, stem, sheets, players, onBack, ...rest } = props;
   const latestSong = library.songs.find((s) => s.id === song.id) ?? song;
   const finding = useFoundSections(latestSong, library, stem);
 
@@ -343,6 +355,16 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
     );
   };
 
+  const playerProps = {
+    ...rest,
+    song: latestSong,
+    library,
+    players,
+    onBack: handleBack,
+    split: splitProp,
+    finding,
+    note: mode.kind === 'normal' && mode.note ? renderNote(mode.note) : undefined,
+  };
   return (
     <>
       {mode.kind === 'loading' ? (
@@ -367,18 +389,16 @@ export function StemSongScreen(props: StemSongScreenProps): JSX.Element {
             </div>
           </div>
         </main>
-      ) : (
-        <YoutubePlayerScreen
+      ) : sheets ? (
+        <PlayerWithSheet
           key={`${mode.kind}-${mode.run}`}
-          {...rest}
-          song={latestSong}
-          library={library}
-          players={players}
-          onBack={handleBack}
-          split={splitProp}
-          finding={finding}
-          note={mode.kind === 'normal' && mode.note ? renderNote(mode.note) : undefined}
+          {...playerProps}
+          stem={stem}
+          loaded={splitSong}
+          sheets={sheets}
         />
+      ) : (
+        <YoutubePlayerScreen key={`${mode.kind}-${mode.run}`} {...playerProps} />
       )}
       <CodeSheet
         open={codeOpen}
