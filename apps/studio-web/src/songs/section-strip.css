@@ -1,10 +1,12 @@
-/* Section strip lined up with LoopTrack via --loop-side. Only the marks themselves take a touch. */
+/* Section strip lined up with LoopTrack via --loop-side. Only the row touch areas take a touch. */
 .section-strip {
   padding: 0 var(--loop-side, 38px);
   display: grid;
   gap: 2px;
   pointer-events: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .section-strip-rail {
@@ -13,9 +15,36 @@
 }
 
 .section-strip-letters {
-  height: 20px;
-  /* The touch area of the line below reaches up to here. */
-  z-index: 1;
+  height: 28px;
+  /* Above the line's upward touch area so touches on marks and diamonds hit the chapter row. */
+  z-index: 3;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+@media (orientation: landscape) and (max-height: 479px),
+  (orientation: portrait) and (max-height: 599px) {
+  .section-strip-letters {
+    height: 24px;
+  }
+}
+
+/* 48 px touch target: covers the diamonds row below (when shown) and the rest upwards, never into the line. */
+.section-strip-letters::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 48px;
+}
+
+.section-strip-letters[data-has-marks='true']::before {
+  bottom: -12px;
 }
 
 .section-strip-part {
@@ -23,44 +52,87 @@
   top: 0;
   bottom: 0;
   display: flex;
+  align-items: stretch;
+  justify-content: center;
+  padding: 0 1px;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  cursor: pointer;
+  overflow: visible;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.section-strip-part:first-of-type {
+  padding-left: 0;
+}
+
+.section-strip-part:last-of-type {
+  padding-right: 0;
+}
+
+.section-strip-part .section-strip-part-box {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 100%;
+  display: flex;
   align-items: center;
   justify-content: center;
-  padding: 0;
-  border: 1px dashed var(--edge);
-  border-radius: 3px;
-  background: none;
-  color: var(--fg);
-  cursor: pointer;
-  pointer-events: auto;
-  touch-action: manipulation;
-  font: 700 0.6875rem/1 var(--font);
+  border: 1px dashed var(--lime-edge);
+  border-radius: 4px;
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 0.75rem/1 var(--font);
+  transform-origin: center bottom;
+  transition: transform 120ms ease-out;
 }
 
-/* A finger needs more height than the letters have. */
-.section-strip-part::before {
-  content: '';
-  position: absolute;
-  inset: -16px -1px -8px;
-}
-
-.section-strip-part[data-changed='true'] {
+.section-strip-part[data-changed='true'] .section-strip-part-box {
   border-style: solid;
-  border-color: var(--fg-soft);
 }
 
-.section-strip-part[data-playing='true'] {
+.section-strip-part[data-playing='true'] .section-strip-part-box {
   background: var(--fg);
-  border-color: var(--fg);
+  border-color: transparent;
   color: var(--bg);
   font-weight: 800;
 }
 
-.section-strip-part[aria-pressed='true'] {
-  border: 1.5px solid var(--lime);
+.section-strip-part[aria-pressed='true'] .section-strip-part-box {
+  background: var(--lime);
+  border-style: solid;
+  border-color: var(--lime);
+  color: var(--bg);
+  font-weight: 800;
+}
+
+.section-strip-part[data-hovered='true'] .section-strip-part-box {
+  border-color: var(--lime);
+}
+
+.section-strip-part[data-held='true'] {
+  z-index: 4;
+}
+
+.section-strip-part[data-held='true'] .section-strip-part-box {
+  flex: 0 0 auto;
+  min-width: max(100%, 40px);
+  border-color: var(--lime);
+  transform: scale(1.35);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .section-strip-part .section-strip-part-box {
+    transition: none;
+  }
 }
 
 .section-strip-marks {
   height: 10px;
+  pointer-events: none;
 }
 
 .section-strip-change {
@@ -84,16 +156,194 @@
   );
 }
 
+/* Tooltip and popover anchored above the mark */
+.section-tooltip {
+  position: absolute;
+  bottom: calc(100% + 8px);
+  z-index: 20;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 10px;
+  max-width: calc(100vw - 2 * var(--gutter));
+  padding: 5px 9px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  font: 700 0.75rem/1.2 var(--font);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.section-tooltip-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.section-tooltip-times {
+  color: var(--lime);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-popover {
+  position: absolute;
+  bottom: calc(100% + 18px);
+  z-index: 20;
+  width: min(280px, calc(100vw - 2 * var(--gutter)));
+  padding: 12px;
+  display: grid;
+  gap: 6px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--bg);
+  color: var(--fg);
+  pointer-events: auto;
+  cursor: default;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.section-bubble-arrow {
+  position: absolute;
+  bottom: -6px;
+  width: 10px;
+  height: 10px;
+  background: var(--bg);
+  border-right: 1.5px solid var(--lime-edge);
+  border-bottom: 1.5px solid var(--lime-edge);
+  transform: translateX(-50%) rotate(45deg);
+  pointer-events: none;
+}
+
+.section-tooltip .section-bubble-arrow {
+  bottom: -5px;
+  width: 8px;
+  height: 8px;
+}
+
+.section-popover-title {
+  margin: 0;
+  color: var(--fg);
+  font: 800 1.125rem/1.2 var(--font);
+  overflow-wrap: anywhere;
+}
+
+.section-popover-times,
+.section-popover-length {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.section-popover-times {
+  color: var(--lime);
+  font: 700 0.875rem/1.25 var(--font);
+}
+
+.section-popover-length {
+  color: var(--fg-soft);
+  font: 500 0.8125rem/1.25 var(--font);
+}
+
+.section-popover-details {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 0;
+  display: grid;
+  gap: 2px;
+  color: var(--fg-soft);
+  font: 500 0.75rem/1.3 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-popover-actions {
+  margin-top: 6px;
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  gap: 8px;
+}
+
+.section-popover-nav,
+.section-popover-loop {
+  min-height: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  color: var(--lime);
+  font: 700 0.875rem/1 var(--font);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.section-popover-nav {
+  min-width: 48px;
+}
+
+.section-popover-nav svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.section-popover-loop {
+  padding: 0 12px;
+  font-weight: 800;
+}
+
+.section-popover-loop[aria-pressed='true'] {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: var(--bg);
+}
+
+.section-popover-nav:active:not(:disabled),
+.section-popover-loop:active {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: var(--bg);
+}
+
+.section-popover-nav:disabled {
+  border-color: var(--line);
+  background: var(--bg);
+  color: var(--fg-dim);
+  cursor: default;
+}
+
+/* Own sections below the line */
 .section-strip-own {
   padding: 0 var(--loop-side, 38px) 2px;
   display: grid;
   gap: 2px;
   pointer-events: none;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .section-strip-own-lane {
   height: 18px;
+  z-index: 2;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Lane height plus 8 px below. */
+.section-strip-own-lane::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 -8px;
 }
 
 .section-strip-own-item {
@@ -107,14 +357,10 @@
   border: 0;
   background: none;
   cursor: pointer;
-  pointer-events: auto;
-  touch-action: manipulation;
-}
-
-.section-strip-own-item::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 -8px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 .section-strip-own-item[aria-pressed='true'] .section-strip-own-name {
