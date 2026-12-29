@@ -289,7 +289,7 @@ def test_hits_finder_metadata_and_licence_comment():
     assert "main" not in mf.url
     commit_match = re.search(r"/resolve/([0-9a-f]{40})/", mf.url)
     assert commit_match is not None
-    assert finder.version == f"{commit_match.group(1)[:7]}-1"
+    assert finder.version == f"{commit_match.group(1)[:7]}-2"
     assert mf.size == 2_171_762
     assert mf.sha256 == "189ca3c2bc7339a5f0fdc0bb11069d4bcc4fafabd142e945228c368c379b6227"
     assert mf.licence == "CC BY-NC-SA 4.0"
