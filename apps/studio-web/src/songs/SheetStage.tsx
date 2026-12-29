@@ -3,6 +3,7 @@ import type { DrumSheet } from '@tempodojo/core-drumsheet';
 import type { SheetColors, SheetView } from '@tempodojo/notation';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { scoreLayout } from './score-layout';
+import { SheetCorrect, type Correction } from './SheetCorrect';
 import type { PlayerFactories } from './types';
 import './sheet-stage.css';
 
@@ -15,6 +16,8 @@ interface ScoreProps {
   time: () => number;
   loop: { a: number; b: number } | null;
   onTap: (t: number) => void;
+  editing: Correction | null;
+  onReady: (ready: boolean) => void;
 }
 
 interface SheetStageProps extends ScoreProps {
@@ -23,6 +26,7 @@ interface SheetStageProps extends ScoreProps {
   count: number | null;
   onShow: () => void;
   onVideo: () => void;
+  onEdit: (next: Correction | null) => void;
 }
 
 function sheetColors(): SheetColors {
@@ -43,7 +47,7 @@ function sheetColors(): SheetColors {
   };
 }
 
-function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, onFailure }: ScoreProps & {
+function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, onFailure, editing, onReady }: ScoreProps & {
   sheet: DrumSheet;
   onFailure: () => void;
 }) {
@@ -88,8 +92,12 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
 
   useEffect(() => {
     const scroll = scrollRef.current;
-    const el = surfaceRef.current;
-    if (!scroll || !el) return;
+    const surface = surfaceRef.current;
+    if (!scroll || !surface) return;
+    // A late alphaTab import clears its entire host on destroy. Give each mount
+    // its own host so it cannot erase a newer view (including Strict Mode).
+    const el = document.createElement('div');
+    surface.append(el);
     let closed = false;
     let created: SheetView | undefined;
     let resize: ResizeObserver | undefined;
@@ -127,12 +135,27 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
       resize?.disconnect();
       offTap?.();
       created?.destroy();
+      el.remove();
     };
   }, [create]);
 
   useEffect(() => {
     view?.show(sheet);
   }, [view, sheet]);
+
+  useEffect(() => {
+    if (!view) return;
+    onReady(true);
+    return () => onReady(false);
+  }, [view, onReady]);
+
+  const selectedBar = editing?.bar;
+  const selectedBeat = editing?.beat;
+  useEffect(() => {
+    const scroll = scrollRef.current;
+    if (scroll && selectedBar !== undefined) scroll.scrollTop = 0;
+    view?.setBar(selectedBar === undefined || selectedBeat === undefined ? null : { bar: selectedBar, beat: selectedBeat });
+  }, [view, selectedBar, selectedBeat]);
 
   const a = loop?.a;
   const b = loop?.b;
@@ -141,7 +164,7 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
   }, [view, a, b]);
 
   useEffect(() => {
-    if (!view) return;
+    if (!view || editing) return;
     let frame: number;
     let last = -Infinity;
     let index = -1;
@@ -163,7 +186,7 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
     };
     frame = requestAnimationFrame(follow);
     return () => cancelAnimationFrame(frame);
-  }, [view, sheet, playing]);
+  }, [view, sheet, playing, editing]);
 
   return (
     <>
@@ -171,7 +194,7 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
         <strong>Bar {sheet.bars[bar]?.number}</strong>
         {section && <span> · {section}</span>}
       </p>
-      <div ref={scrollRef} className="gp-score" role="region" aria-label="Drum sheet" tabIndex={0}>
+      <div ref={scrollRef} className="gp-score" role="region" aria-label="Drum sheet" tabIndex={editing ? -1 : 0}>
         <div ref={surfaceRef} className="gp-score-surface" />
         {!view && <p className="sheet-loading" role="status">Loading the sheet…</p>}
       </div>
@@ -179,7 +202,7 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
   );
 }
 
-export function SheetStage({ tools, anyway, onVideo, onShow, count, ...score }: SheetStageProps) {
+export function SheetStage({ tools, anyway, onVideo, onShow, count, onEdit, ...score }: SheetStageProps) {
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const { state, doubt, sheet, look } = tools;
@@ -210,10 +233,19 @@ export function SheetStage({ tools, anyway, onVideo, onShow, count, ...score }: 
   };
   const doubtful = state === 'doubtful' && !anyway;
   const ready = sheet && !doubtful && !failed;
+  const { editing } = score;
   return (
-    <div className="sheet-stage">
+    <div
+      className="sheet-stage"
+      role={editing ? 'dialog' : undefined}
+      aria-modal={editing ? true : undefined}
+      aria-label={editing ? 'Correct drum sheet' : undefined}
+    >
       {ready ? (
-        <Score key={attempt} {...score} sheet={sheet} onFailure={() => setFailed(true)} />
+        <>
+          <Score key={attempt} {...score} sheet={sheet} onFailure={() => setFailed(true)} />
+          {editing && <SheetCorrect sheet={sheet} tools={tools} at={editing} onChange={onEdit} />}
+        </>
       ) : (
         <div className="sheet-message">
           <div role="status">

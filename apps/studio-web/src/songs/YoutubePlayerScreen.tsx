@@ -22,6 +22,7 @@ import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
 import { SectionsSheet, type FoundFinding } from './SectionsSheet';
 import { SectionStrip } from './SectionStrip';
+import type { Correction } from './SheetCorrect';
 import { SheetStage } from './SheetStage';
 import { SongBar } from './SongBar';
 import { SoundsSheet } from './SoundsSheet';
@@ -246,6 +247,26 @@ export function YoutubePlayerScreen({
   const canShowSheet = split && tools && tools.state !== 'absent' && players.sheet;
   const showingSheet = Boolean(canShowSheet && sheetOpen);
   const pictureOff = useRef(false);
+  const [sheetReady, setSheetReady] = useState(false);
+  const [selection, setSelection] = useState<Correction | null>(null);
+  const canCorrect = showingSheet && sheetReady && !filling && !sectionsOpen && Boolean(tools?.sheet?.bars.length);
+  const editing = canCorrect && selection && tools?.sheet?.bars[selection.bar]?.beats[selection.beat] ? selection : null;
+  const correctButton = useRef<HTMLButtonElement>(null);
+  const hearing = useRef(false);
+
+  useLayoutEffect(() => {
+    if (selection && !editing) setSelection(null);
+    if (!editing) return;
+    const leave = () => setSelection(null);
+    window.addEventListener('pagehide', leave);
+    return () => window.removeEventListener('pagehide', leave);
+  }, [selection, editing]);
+
+  const wasEditing = useRef(false);
+  useLayoutEffect(() => {
+    if (wasEditing.current && !editing) correctButton.current?.focus({ preventScroll: true });
+    wasEditing.current = Boolean(editing);
+  }, [editing]);
 
   const switchView = () => {
     if (!showingSheet) {
@@ -373,14 +394,14 @@ export function YoutubePlayerScreen({
       handleState(splitPlayer.state());
       offState = splitPlayer.onState(handleState);
       offLoopPass = splitPlayer.onLoopPass(() => {
-        loopStateRef.current.onPass();
+        if (!hearing.current) loopStateRef.current.onPass();
       });
     } else {
       setSplitState(null);
     }
 
     const offPlaying = video.onPlaying((p) => {
-      if (countInRunningRef.current) return;
+      if (countInRunningRef.current || hearing.current) return;
       if (p) {
         resuming.current = false;
         setStalled(false);
@@ -390,6 +411,10 @@ export function YoutubePlayerScreen({
     });
 
     const offEnded = video.onEnded?.(() => {
+      if (hearing.current) {
+        setSelection(null);
+        return;
+      }
       const { loopOn: active, pointA: a, pointB: b, countInOn: countIn } = loopStateRef.current;
       if (!active || a === null || b === null || countInRunningRef.current) return;
       // YouTube rounds the length up, so a loop to the end is over when the video is.
@@ -401,6 +426,7 @@ export function YoutubePlayerScreen({
 
     const fail = () => {
       if (cancelled) return;
+      setSelection(null);
       stopCountIn();
       setUnavailable(true);
       showPlaying(false);
@@ -433,12 +459,39 @@ export function YoutubePlayerScreen({
     };
   }, [attempt, hasSplit]);
 
+  const splitLoop = useMemo(() =>
+    loopOn && pointA !== null && pointB !== null && !(countInOn && canCountIn) ? { a: pointA, b: pointB } : null,
+  [loopOn, pointA, pointB, countInOn, canCountIn]);
   useEffect(() => {
-    const sp = splitPlayerRef.current;
-    if (!sp) return;
-    const countInActive = countInOn && canCountIn;
-    sp.setLoop(loopOn && pointA !== null && pointB !== null && !countInActive ? { a: pointA, b: pointB } : null);
-  }, [attempt, hasSplit, loopOn, pointA, pointB, countInOn, canCountIn]);
+    if (!hearing.current) splitPlayerRef.current?.setLoop(splitLoop);
+  }, [attempt, hasSplit, splitLoop]);
+
+  const preview = editing?.hearing ? tools?.sheet?.bars[editing.bar] : null;
+  const from = preview?.from;
+  const to = preview?.to;
+  // Borrow only the split player's loop. A layout cleanup runs even on Back, before
+  // the player is destroyed or its picture starts following the sound again.
+  useLayoutEffect(() => {
+    const player = splitPlayerRef.current;
+    if (!player || from === undefined || to === undefined) return;
+    const position = player.time();
+    const levels = currentRef.current.mix?.levels;
+    const a = from + beatShift;
+    hearing.current = true;
+    player.setLoop({ a, b: to + beatShift });
+    if (levels?.drums === 0) player.setLevels({ ...levels, drums: 100 });
+    player.setDrums(true);
+    player.seek(a);
+    player.play();
+    return () => {
+      player.pause();
+      player.setLoop(splitLoop);
+      player.setDrums(drumsRef.current);
+      if (levels?.drums === 0) player.setLevels(levels);
+      player.seek(position);
+      hearing.current = false;
+    };
+  }, [from, to, beatShift, splitLoop]);
 
   useEffect(() => {
     if (!allowedRates || !videoRef.current) return;
@@ -514,7 +567,7 @@ export function YoutubePlayerScreen({
       const { loopOn: active, pointA: a, pointB: b, countInOn: countIn } = loopStateRef.current;
       const video = videoRef.current;
       const seen = lap.current;
-      if (!video || !playingRef.current || previewing.current || countInRunningRef.current) {
+      if (!video || !playingRef.current || previewing.current || hearing.current || countInRunningRef.current) {
         seen.last = null;
         return;
       }
@@ -646,6 +699,24 @@ export function YoutubePlayerScreen({
     if (nextRate === effectiveRate) return;
     persist({ lastPercent: nextRate * 100 });
     videoRef.current?.setRate(nextRate);
+  };
+
+  const correct = () => {
+    const sheet = tools?.sheet;
+    const player = splitPlayerRef.current;
+    if (!sheet || !player) return;
+    const t = player.time() - beatShift;
+    const index = sheet.bars.findIndex(item => item.to > t);
+    const bar = index < 0 ? sheet.bars.length - 1 : index;
+    const beats = sheet.bars[bar].beats;
+    const next = beats.findIndex(item => item.t > t);
+    const beat = next < 0 ? beats.length - 1 : Math.max(0, next - 1);
+    stopCountIn();
+    resuming.current = false;
+    player.pause();
+    showPlaying(false);
+    log(false);
+    setSelection({ bar, beat, hearing: false });
   };
 
   // Tapped along with the video, so the song's own tempo is the tapped one at full speed.
@@ -936,11 +1007,12 @@ export function YoutubePlayerScreen({
       data-turned={fill.turned ? 'true' : undefined}
       data-docked={sectionsOpen ? 'true' : undefined}
       data-sheet={showingSheet ? 'true' : undefined}
+      data-correcting={editing ? 'true' : undefined}
     >
       <StatusLine />
 
       <header className="song-head">
-        <button type="button" className="back-button" onClick={onBack}>
+        <button type="button" className="back-button" onClick={() => { setSelection(null); onBack(); }}>
           Back
         </button>
         <div className="song-id">
@@ -966,6 +1038,14 @@ export function YoutubePlayerScreen({
           <p className="yt-head-count in-readout" aria-hidden="true">
             {count}
           </p>
+        )}
+        {canCorrect && (
+          <button ref={correctButton} type="button" className="correct-open" onClick={correct}>
+            <svg viewBox="0 0 20 20" aria-hidden="true">
+              <path d="m3 13 10-10 4 4-10 10H3Z" />
+            </svg>
+            Correct
+          </button>
         )}
         {!filling && viewButton}
         {split && (
@@ -1008,6 +1088,9 @@ export function YoutubePlayerScreen({
             create={players.sheet}
             turned={fill.turned}
             tools={tools}
+            editing={editing}
+            onEdit={setSelection}
+            onReady={setSheetReady}
             sectionAt={(t) => wordsAt(t + beatShift).now}
             playing={playing && !countInRunningRef.current}
             count={count}
@@ -1015,7 +1098,11 @@ export function YoutubePlayerScreen({
             onShow={() => setAnyway(true)}
             onVideo={switchView}
             time={() => (videoRef.current?.time() ?? 0) - beatShift}
-            onTap={(t) => jump(Math.max(0, t + beatShift))}
+            onTap={(t) => {
+              if (!editing) return jump(Math.max(0, t + beatShift));
+              const beat = tools.sheet?.bars[editing.bar].beats.findIndex(item => item.t === t);
+              if (beat !== undefined && beat >= 0) setSelection({ ...editing, beat });
+            }}
             loop={loopOn && abReady ? { a: pointA - beatShift, b: pointB - beatShift } : null}
           />
         )}
@@ -1291,6 +1378,16 @@ export function YoutubePlayerScreen({
           {!canCountIn && <p className="deck-hint">Add the song&apos;s BPM to count in.</p>}
         </section>
         <section className="field song-options-links song-options-links--stack">
+          {split && tools?.sheet && tools.canUndo && (
+            <button type="button" className="text-button" onClick={() => {
+              const player = splitPlayerRef.current;
+              if (!player || !window.confirm("Go back to STEM's draft for the whole song? You can undo this.")) return;
+              tools.say([{ say: 'draft', bar: [0, player.duration() - beatShift] }]);
+              setOptionsOpen(false);
+            }}>
+              Back to STEM&apos;s draft
+            </button>
+          )}
           <SectionsButton
             found={found}
             own={current.sections.length}
