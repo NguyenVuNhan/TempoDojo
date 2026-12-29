@@ -6,6 +6,21 @@ import workletUrl from './worklet.ts?worker&url';
 
 export type PieceUrl = (part: Part, index: number, quality: Quality) => string;
 export type AudioSetup = { context: AudioContext; node: AudioWorkletNode };
+export type EngineLoader = {
+  update(reading: number, loop: FrameLoop): void;
+  dispose(): void;
+};
+export type LocalLoaderCallbacks = {
+  onPiece: (index: number, parts: Int16Array[]) => void;
+  onDrop: (index: number) => void;
+  onError: (error: Error) => void;
+};
+export type LocalEngineOptions = {
+  frames: number;
+  /** Spreads the slow-down work more evenly, for weaker phones. */
+  split?: boolean;
+  createLoader: (callbacks: LocalLoaderCallbacks) => EngineLoader;
+};
 export type EngineOptions = {
   frames: number;
   onSignedOut?: () => void;
@@ -17,7 +32,7 @@ export type EngineOptions = {
   fetch?: (url: string, init?: RequestInit) => Promise<Response>;
 };
 
-async function openAudio(): Promise<AudioSetup> {
+export async function openAudio(): Promise<AudioSetup> {
   if (typeof AudioContext === 'undefined' || typeof AudioWorkletNode === 'undefined') throw new Error(CANNOT_PLAY);
   // Safari otherwise obeys the silent switch, as if a song were a ringtone.
   const session = (navigator as { audioSession?: { type: string } }).audioSession;
@@ -40,7 +55,7 @@ export class PlayerEngine extends EventTarget {
   readonly context: AudioContext;
   private readonly node: AudioWorkletNode;
   private readonly frames: number;
-  private readonly loader: PieceLoader;
+  private readonly loader: EngineLoader;
   private speed = 1;
   private loop: FrameLoop = null;
   private heard = 0;
@@ -59,28 +74,62 @@ export class PlayerEngine extends EventTarget {
       void context.close();
       throw error;
     });
-    await new Promise<void>((resolve) => {
+    await PlayerEngine.initWorklet(node, options.frames, options.split ?? false);
+    return new PlayerEngine(
+      options.frames,
+      (callbacks) =>
+        new PieceLoader({
+          totalFrames: options.frames,
+          pieceUrl: (part, index) => options.pieceUrl(part, index, unpacker.quality),
+          fetch: options.fetch,
+          decode: unpacker.unpack,
+          onPiece: callbacks.onPiece,
+          onDrop: callbacks.onDrop,
+          onSignedOut: options.onSignedOut,
+          onError: callbacks.onError,
+        }),
+      context,
+      node,
+    );
+  }
+
+  /** Local piece source: skips the network AAC probe and uses the caller's piece loader. */
+  static async createLocal(
+    options: LocalEngineOptions,
+    open: () => Promise<AudioSetup> = openAudio,
+  ): Promise<PlayerEngine> {
+    const { context, node } = await open();
+    try {
+      await PlayerEngine.initWorklet(node, options.frames, options.split ?? false);
+    } catch (error) {
+      void context.close();
+      throw error;
+    }
+    return new PlayerEngine(options.frames, options.createLoader, context, node);
+  }
+
+  private static initWorklet(node: AudioWorkletNode, totalFrames: number, split: boolean): Promise<void> {
+    return new Promise<void>((resolve) => {
       node.port.onmessage = (event: MessageEvent<FromWorklet>) => {
         if (event.data.type === 'ready') resolve();
       };
-      node.port.postMessage({ type: 'init', totalFrames: options.frames, split: options.split ?? false } satisfies ToWorklet);
+      node.port.postMessage({ type: 'init', totalFrames, split } satisfies ToWorklet);
     });
-    return new PlayerEngine(options, unpacker, context, node);
   }
 
-  private constructor(options: EngineOptions, unpacker: Unpacker, context: AudioContext, node: AudioWorkletNode) {
+  private constructor(
+    frames: number,
+    createLoader: (callbacks: LocalLoaderCallbacks) => EngineLoader,
+    context: AudioContext,
+    node: AudioWorkletNode,
+  ) {
     super();
     this.context = context;
     this.node = node;
-    this.frames = options.frames;
-    this.loader = new PieceLoader({
-      totalFrames: options.frames,
-      pieceUrl: (part, index) => options.pieceUrl(part, index, unpacker.quality),
-      fetch: options.fetch,
-      decode: unpacker.unpack,
+    this.frames = frames;
+    this.loader = createLoader({
       onPiece: (index, parts) => this.send({ type: 'piece', index, parts }, parts.map((p) => p.buffer as ArrayBuffer)),
       onDrop: (index) => this.send({ type: 'drop', index }),
-      onSignedOut: options.onSignedOut,
       onError: (error) => {
         if (error.message === DELETED) {
           this.pause();
