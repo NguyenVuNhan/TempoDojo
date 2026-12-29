@@ -362,7 +362,7 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     });
     const { video, library } = await setup({ finding: makeTools(found) });
     const seeks = vi.spyOn(video, 'seek');
-    const mark = await screen.findByRole('button', { name: 'Loop Verse' });
+    const mark = await screen.findByRole('button', { name: 'Loop Verse, 0:16 to 0:37' });
     fireEvent.click(mark);
     expect(library.update).toHaveBeenLastCalledWith(
       expect.objectContaining({ loop: { kind: 'time', startSec: 16.7, endSec: 37 } }),
@@ -578,5 +578,37 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     expect(fillScreenCss).toMatch(/300px/);
     expect(fillScreenCss).toMatch(/min-width:\s*200px/);
     expect(fillScreenCss).toMatch(/min-height:\s*200px/);
+  });
+
+  it('draws chapter notches on the thin line (including in fullscreen) and closes mark popover when a sheet opens', async () => {
+    const found = makeFound({
+      list: [
+        { id: 's1', start: 0, kind: 'intro' },
+        { id: 's2', start: 40, kind: 'verse' },
+        { id: 's3', start: 100, kind: 'chorus' },
+      ],
+      duration: 240,
+    });
+    const { video } = await setup({ withSplit: true, finding: makeTools(found) });
+
+    // Notches appear for every section start except the first.
+    const notches = [...document.querySelectorAll('.loop-line-notch')] as HTMLElement[];
+    expect(notches).toHaveLength(2);
+
+    // Open mark popover via ArrowDown; Space outside popover buttons keeps toggling Play, while opening a sheet closes the popover.
+    const firstMark = screen.getByRole('button', { name: 'Loop Intro, 0:00 to 0:40' });
+    firstMark.focus();
+    fireEvent.keyDown(firstMark, { key: 'ArrowDown' });
+    expect(screen.getByRole('dialog', { name: 'Intro' })).toBeTruthy();
+
+    // Opening Song options closes the popover.
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    expect(screen.queryByRole('dialog', { name: 'Intro' })).toBeNull();
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Song options' })).getByRole('button', { name: 'Done' }));
+
+    // Enter fullscreen: chapter marks stay hidden via CSS, notches remain in the line.
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    expect(document.querySelectorAll('.loop-line-notch')).toHaveLength(2);
+    expect(video).toBeTruthy();
   });
 });
