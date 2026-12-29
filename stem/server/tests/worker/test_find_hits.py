@@ -215,3 +215,50 @@ def test_peak_rss_works_without_resource(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setitem(sys.modules, "resource", None)
     peak = peak_rss_mib()
     assert isinstance(peak, int) and peak >= 0
+
+
+def test_doubt_rules_extensible_without_extra_rule_enabled():
+    beats = [{"t": i * 0.5, "down": i % 4 == 0} for i in range(41)]
+    hits = (
+        [{"t": i * 1.0, "kind": "kick"} for i in range(10)]
+        + [{"t": i * 2.0 + 0.5, "kind": "snare"} for i in range(8)]
+        + [{"t": i * 0.5 + 0.25, "kind": "tom"} for i in range(24)]
+    )
+    loud = {"kick": -10.0, "snare": -11.0, "tom": -10.5}
+    # Default rules do not include "more toms than snares".
+    assert detect_doubt(hits, loud, beats) is None
+
+    def more_toms_than_snares(ctx: find_hits.DoubtContext) -> str | None:
+        return "few" if ctx.counts.get("tom", 0) > ctx.counts.get("snare", 0) else None
+
+    assert detect_doubt(hits, loud, beats, rules=(*find_hits.DOUBT_RULES, more_toms_than_snares)) == "few"
+
+
+def test_cli_treats_runtime_alloc_error_as_out_of_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    def boom(_parts: Path, _models: Path):
+        raise RuntimeError("Failed to allocate memory for requested buffer")
+
+    monkeypatch.setattr(find_hits, "find", boom)
+    rc = main([str(tmp_path), str(tmp_path / "out.json"), str(tmp_path), "cpu", "1536"])
+    assert rc == OUT_OF_MEMORY
+    assert not (tmp_path / "out.json").exists()
+
+
+def test_find_hits_runs_as_standalone_script_without_pythonpath():
+    import os
+    import subprocess
+
+    script = Path(find_hits.__file__).resolve()
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    res = subprocess.run(
+        [sys.executable, str(script)],
+        cwd=str(script.parent),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    # Exits with usage error rather than ModuleNotFoundError when launched as a direct script.
+    assert "Usage: find_hits.py" in res.stderr
+    assert "ModuleNotFoundError" not in res.stderr
