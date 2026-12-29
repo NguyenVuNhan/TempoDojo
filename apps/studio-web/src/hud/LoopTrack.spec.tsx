@@ -44,7 +44,9 @@ describe('turned LoopTrack', () => {
     expect(onPreview).not.toHaveBeenCalled();
     fireEvent.pointerMove(rail, { pointerId: 1, clientX: 180, clientY: 90 });
     expect(onPreview).toHaveBeenLastCalledWith(25);
+    expect(rail.parentElement!.dataset.scrubbing).toBe('true');
     fireEvent.pointerUp(rail, { pointerId: 1, clientX: 180, clientY: 100 });
+    expect(rail.parentElement!.dataset.scrubbing).toBe('false');
     expect(onPreview).toHaveBeenLastCalledWith(null);
     expect(onSeek).toHaveBeenCalledWith(30);
   });
