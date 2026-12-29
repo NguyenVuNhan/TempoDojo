@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import { useAboveKeyboard } from './useAboveKeyboard';
 import './sheet.css';
 
 export interface SheetProps {
@@ -25,6 +26,8 @@ export function Sheet({
 }: SheetProps) {
   const titleId = useId();
   const panel = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  useAboveKeyboard(backdrop, open && !docked);
 
   // Focus moves in on open and goes back to whatever opened the sheet on close.
   useEffect(() => {
@@ -98,7 +101,7 @@ export function Sheet({
 
   if (docked) return dialog;
   return (
-    <div className="sheet-backdrop" onClick={onClose}>
+    <div ref={backdrop} className="sheet-backdrop" onClick={onClose}>
       {dialog}
     </div>
   );
