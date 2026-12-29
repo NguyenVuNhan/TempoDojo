@@ -201,6 +201,7 @@ export function App({ deps }: { deps?: AppDeps }) {
             key={openSong.id}
             {...common}
             stem={stem}
+            sheets={resolved.sheets}
             engine={resolved.engine}
             exercises={ladder.catalogue}
             onOpenExercise={openExerciseFromSong}

@@ -12,6 +12,7 @@ export interface FillBarProps {
   onDrums: (on: boolean) => void;
   onExit: () => void;
   onSettings: () => void;
+  viewButton?: ReactNode;
   /** Count-in digit shown in the right strip. */
   count?: number | null;
   /** Notices shown at the bottom of the left strip's side, beside the video. */
@@ -40,6 +41,7 @@ export function FillBar({
   onDrums,
   onExit,
   onSettings,
+  viewButton,
   count,
   notice,
   now,
@@ -102,6 +104,8 @@ export function FillBar({
             <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" />
           </svg>
         </button>
+
+        {viewButton}
 
         {notice ? (
           <div className="fill-notice">{notice}</div>
@@ -196,7 +200,7 @@ export function FillBar({
         </div>
       </div>
 
-      {/* Catches the first touch over the YouTube iframe so it wakes the bar instead of pausing the video. */}
+      {/* The first touch wakes the bar without pausing the video or jumping on the sheet. */}
       <div className="fill-wake" data-dimmed={dimAttr} aria-hidden="true" />
     </>
   );

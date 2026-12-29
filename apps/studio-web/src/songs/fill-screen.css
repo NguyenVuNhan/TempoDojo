@@ -128,6 +128,14 @@
   transition: none;
 }
 
+.song-screen[data-fill='true'] .sheet-position {
+  display: none;
+}
+
+.song-screen[data-fill='true'][data-sheet='true'][data-docked='true'] .yt-stage {
+  height: auto;
+}
+
 .fill-strip {
   min-height: 0;
   background: #000;
@@ -148,6 +156,14 @@
 .fill-left:not(.fill-left--notice) {
   width: calc(64px + var(--fill-safe-left));
   max-width: calc(64px + var(--fill-safe-left));
+}
+
+.fill-left .song-view {
+  margin-bottom: auto;
+}
+
+.fill-left .song-view ~ .fill-btn--settings {
+  margin-top: auto;
 }
 
 .fill-words {

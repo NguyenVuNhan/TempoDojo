@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
@@ -16,17 +16,20 @@ import { SoundBanner } from '../platform/SoundBanner';
 import { useSoundState } from '../platform/useSoundState';
 import { useWakeLock } from '../platform/useWakeLock';
 import type { FoundTools } from '../stem/useFoundSections';
+import type { SheetTools } from '../stem/useDrumSheet';
 import { FillBar } from './FillBar';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
 import { SectionsSheet, type FoundFinding } from './SectionsSheet';
 import { SectionStrip } from './SectionStrip';
+import { SheetStage } from './SheetStage';
 import { SongBar } from './SongBar';
 import { SoundsSheet } from './SoundsSheet';
 import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
 import { useFillScreen } from './useFillScreen';
 import { useLoopTrainer } from './useLoopTrainer';
+import { ViewButton } from './ViewButton';
 import './song-player.css';
 import './fill-screen.css';
 
@@ -55,6 +58,7 @@ export interface YoutubePlayerScreenProps {
   /** Shown above the controls. */
   note?: ReactNode;
   finding?: FoundTools;
+  tools?: SheetTools;
 }
 
 /** Shortest A–B loop. */
@@ -115,6 +119,7 @@ export function YoutubePlayerScreen({
   split,
   note,
   finding,
+  tools,
 }: YoutubePlayerScreenProps) {
   const [current, setCurrent] = useState<Song>(song);
   const currentRef = useRef(current);
@@ -236,6 +241,30 @@ export function YoutubePlayerScreen({
   const filling = fill.active;
   const fillingRef = useRef(filling);
   fillingRef.current = filling;
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [anyway, setAnyway] = useState(false);
+  const canShowSheet = split && tools && tools.state !== 'absent' && players.sheet;
+  const showingSheet = Boolean(canShowSheet && sheetOpen);
+  const pictureOff = useRef(false);
+
+  const switchView = () => {
+    if (!showingSheet) {
+      // YouTube must already be paused when React hides the frame.
+      splitPlayerRef.current?.showPicture(false);
+      pictureOff.current = true;
+    }
+    setSheetOpen(!showingSheet);
+    screenRef.current?.querySelector<HTMLButtonElement>('.song-view')?.focus({ preventScroll: true });
+  };
+
+  useLayoutEffect(() => {
+    // Seek and resume only once the video box is visible again.
+    if (!showingSheet && pictureOff.current) {
+      pictureOff.current = false;
+      splitPlayerRef.current?.showPicture(true);
+      setSheetOpen(false);
+    }
+  }, [showingSheet]);
 
   useEffect(() => {
     if (!filling) setAllSettingsOpen(false);
@@ -528,6 +557,11 @@ export function YoutubePlayerScreen({
     }, pollMs);
     return () => clearInterval(id);
   }, [pollMs]);
+
+  const jump = (time: number) => {
+    if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
+    videoRef.current?.seek(time);
+  };
 
   const handleBracketChange = (a: number, b: number) => {
     const range = normalizeRange({ kind: 'time', startSec: a, endSec: b }, { durationSec: clock.duration });
@@ -826,11 +860,9 @@ export function YoutubePlayerScreen({
     return null;
   };
 
-  const fillWords = useMemo<{ now?: string; next?: string; fill?: boolean }>(() => {
-    if (!filling || !found || found.state !== 'ready' || clock.duration <= 0) return {};
+  const wordsAt = useMemo<(time: number) => { now?: string; next?: string; fill?: boolean }>(() => {
+    if ((!filling && !showingSheet) || !found || found.state !== 'ready' || clock.duration <= 0) return () => ({});
     const list = shownList(found);
-    if (list.length === 0) return {};
-
     const titles = sectionTitles(list);
     const shift = found.shift;
     const parts: { id: string; title: string; videoStart: number; videoEnd: number }[] = [];
@@ -842,21 +874,22 @@ export function YoutubePlayerScreen({
       parts.push({ id: list[i].id, title: titles[i], videoStart, videoEnd });
     }
 
-    const idx = parts.findIndex((p, i) => {
-      const isLast = i + 1 === parts.length;
-      return clock.time >= p.videoStart && (isLast ? clock.time <= p.videoEnd : clock.time < p.videoEnd);
-    });
-    if (idx < 0) return {};
-
-    const nextPart = parts[idx + 1];
-    const fill = nextPart ? fillsBefore(found).some((f) => f.section === nextPart.id) : false;
-
-    return {
-      now: parts[idx].title,
-      next: nextPart?.title,
-      fill,
+    const fills = fillsBefore(found);
+    return (time) => {
+      const idx = parts.findIndex((p, i) => {
+        const isLast = i + 1 === parts.length;
+        return time >= p.videoStart && (isLast ? time <= p.videoEnd : time < p.videoEnd);
+      });
+      if (idx < 0) return {};
+      const next = parts[idx + 1];
+      return {
+        now: parts[idx].title,
+        next: next?.title,
+        fill: next ? fills.some((f) => f.section === next.id) : false,
+      };
     };
-  }, [filling, found, clock.time, clock.duration]);
+  }, [filling, showingSheet, found, clock.duration]);
+  const fillWords = wordsAt(clock.time);
 
   const abReady = pointA !== null && pointB !== null;
   const setRange: LoopRange | null = abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
@@ -877,6 +910,9 @@ export function YoutubePlayerScreen({
   );
 
   const splitNotice = renderSplitNotice();
+  const viewButton = canShowSheet && (
+    <ViewButton sheet={showingSheet} filling={filling} onSwitch={switchView} />
+  );
   const hasNotice = Boolean(note || splitNotice || sound.blocked || stalled);
   const noticeContent = hasNotice ? (
     <>
@@ -899,6 +935,7 @@ export function YoutubePlayerScreen({
       data-fill={filling ? 'true' : undefined}
       data-turned={fill.turned ? 'true' : undefined}
       data-docked={sectionsOpen ? 'true' : undefined}
+      data-sheet={showingSheet ? 'true' : undefined}
     >
       <StatusLine />
 
@@ -925,11 +962,12 @@ export function YoutubePlayerScreen({
             {removeLoopIcon}
           </button>
         )}
-        {count !== null && (
+        {count !== null && !showingSheet && (
           <p className="yt-head-count in-readout" aria-hidden="true">
             {count}
           </p>
         )}
+        {!filling && viewButton}
         {split && (
           <button type="button" className="song-fill" aria-label="Fill screen" onClick={fill.enter}>
             <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
@@ -946,7 +984,7 @@ export function YoutubePlayerScreen({
       </header>
 
       <div className="stage yt-stage">
-        {unavailable && (
+        {unavailable && !showingSheet && (
           <div className="stage-error">
             <p role="alert">This video can&apos;t play here. Check your connection, or that its owner allows it outside YouTube.</p>
             <button
@@ -962,10 +1000,26 @@ export function YoutubePlayerScreen({
             </button>
           </div>
         )}
-        <div className="yt-video-box" hidden={unavailable}>
+        <div className="yt-video-box" hidden={unavailable || showingSheet}>
           <div ref={videoSlotRef} className="yt-video-slot" />
         </div>
-        {!unavailable && (count !== null || shownA !== null) && (
+        {showingSheet && tools && players.sheet && (
+          <SheetStage
+            create={players.sheet}
+            turned={fill.turned}
+            tools={tools}
+            sectionAt={(t) => wordsAt(t + beatShift).now}
+            playing={playing && !countInRunningRef.current}
+            count={count}
+            anyway={anyway}
+            onShow={() => setAnyway(true)}
+            onVideo={switchView}
+            time={() => (videoRef.current?.time() ?? 0) - beatShift}
+            onTap={(t) => jump(Math.max(0, t + beatShift))}
+            loop={loopOn && abReady ? { a: pointA - beatShift, b: pointB - beatShift } : null}
+          />
+        )}
+        {!unavailable && !showingSheet && (count !== null || shownA !== null) && (
           <div className="yt-readout">
             {count !== null ? (
               <p className="stage-count yt-count" aria-hidden="true">
@@ -1016,10 +1070,7 @@ export function YoutubePlayerScreen({
             describe={(_, v) => formatTime(v)}
             onChange={handleBracketChange}
             onDraft={setDraft}
-            onSeek={(time) => {
-              if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
-              videoRef.current?.seek(time);
-            }}
+            onSeek={jump}
             onPreview={(time) => {
               previewing.current = time !== null;
               // Avoid restarting YouTube buffering on every pointer event. Flush on release.
@@ -1052,11 +1103,12 @@ export function YoutubePlayerScreen({
           drums={drums}
           onDrums={handleDrums}
           onExit={fill.exit}
+          viewButton={viewButton}
           onSettings={() => {
             closeSectionsForSheet();
             setAllSettingsOpen(true);
           }}
-          count={count}
+          count={showingSheet ? null : count}
           notice={noticeContent}
           now={fillWords.now}
           next={fillWords.next}
