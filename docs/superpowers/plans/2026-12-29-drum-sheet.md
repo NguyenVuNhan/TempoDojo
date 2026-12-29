@@ -226,12 +226,27 @@ export interface SheetView {
   follow(t: number, playing: boolean): void;
   setLoop(range: { a: number; b: number } | null): void;
   onTap(cb: (t: number) => void): () => void;
-  /** Correcting: only this bar, with one beat framed. Null shows everything again. */
+  /** Correcting: only this bar, with one beat framed (0-based indexes into sheet.bars and beats). Null shows everything again. */
   setBar(at: { bar: number; beat: number } | null): void;
   setLayout(layout: ScoreLayout): void;
   destroy(): void;
 }
-export function createSheetView(el: HTMLElement, opts: NotationOptions): SheetView;
+export interface SheetColors {
+  note: string;
+  grey: string;
+  staffLine: string;
+  barLine: string;
+  barNumber: string;
+  cursor: string;
+  playingBar: string;
+  loop: string;
+  frame: string;
+}
+export interface SheetViewOptions extends NotationOptions {
+  fontDirectory: string;
+  colors: SheetColors;
+}
+export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetView;
 ```
 
 - `sheet-score.ts` builds alphaTab's `Score` directly, not through a file: one percussion staff, a neutral clef, one voice, stems up, articulations as in the design (staff lines: kick 7, snare 3, toms 1, 2 and 5, hi-hat −1, cymbals −2; diamond U+E0DD). A note lasts until the next in its beat. Grey through `note.style`.

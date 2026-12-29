@@ -1,6 +1,13 @@
 import * as alphaTab from '@coderline/alphatab';
 import type { ScoreInfo } from '@tempodojo/core-songlab';
 import {
+  applyDocumentThemeColors,
+  createRowScroller,
+  ensureAlphaTabStyles,
+  HIDDEN_INFO_ELEMENTS,
+  hideNotationElements,
+} from './alphatab-common';
+import {
   NotationError,
   type NotationOptions,
   type NotationPlayer,
@@ -8,47 +15,6 @@ import {
   type TrackInfo,
 } from './notation-player';
 import { barRangeToTicks, giveDrumsNoteHeads, noteEnvelope, pickDrumTrack, scoreInfoFrom } from './score-helpers';
-
-const STYLE_ELEMENT_ID = 'tempodojo-alphatab-styles';
-
-/** Left above the current row, px. */
-const ROW_MARGIN = 12;
-
-function ensureStyles(): void {
-  if (typeof document === 'undefined' || document.getElementById(STYLE_ELEMENT_ID)) {
-    return;
-  }
-  const style = document.createElement('style');
-  style.id = STYLE_ELEMENT_ID;
-  style.textContent = [
-    '.at-cursor-bar { background: color-mix(in srgb, var(--lime) 15%, transparent); }',
-    // The amber beat cursor shows only while playing.
-    // alphaTab styles the cursor inline, hence !important.
-    '.at-cursor-beat { background: var(--amber); width: 3px; visibility: hidden !important; }',
-    '[data-at-playing] .at-cursor-beat { visibility: visible !important; }',
-    '.at-selection div { background: color-mix(in srgb, var(--lime) 20%, transparent); }',
-    '.at-highlight * { fill: var(--amber); stroke: var(--amber); }',
-  ].join('\n');
-  document.head.appendChild(style);
-}
-
-function applyThemeColors(settings: alphaTab.Settings): void {
-  const styles = getComputedStyle(document.documentElement);
-  const inkValue = styles.getPropertyValue('--fg').trim();
-  if (!inkValue) {
-    return;
-  }
-  const inkColor = alphaTab.model.Color.fromJson(inkValue);
-  if (!inkColor) {
-    return;
-  }
-  settings.display.resources.mainGlyphColor = inkColor;
-  // Dimmer than the notes, which then stand out from further away.
-  settings.display.resources.staffLineColor = alphaTab.model.Color.fromJson(styles.getPropertyValue('--fg-dim').trim()) ?? inkColor;
-  settings.display.resources.barSeparatorColor = inkColor;
-  settings.display.resources.barNumberColor = inkColor;
-  settings.display.resources.scoreInfoColor = inkColor;
-}
 
 function findBarAtTick(masterBars: alphaTab.model.MasterBar[], tick: number): number | null {
   for (let i = 0; i < masterBars.length; i++) {
@@ -72,7 +38,7 @@ export async function probeScore(bytes: Uint8Array): Promise<ScoreInfo> {
 }
 
 export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): NotationPlayer {
-  ensureStyles();
+  ensureAlphaTabStyles();
 
   const settings = new alphaTab.Settings();
   settings.player.playerMode = alphaTab.PlayerMode.EnabledSynthesizer;
@@ -92,63 +58,20 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
   settings.display.layoutMode = alphaTab.LayoutMode.Page;
   settings.display.staveProfile = alphaTab.StaveProfile.Score;
   // The page already shows the title; keep the score to the notation itself.
-  for (const el of [
-    alphaTab.NotationElement.ScoreTitle,
-    alphaTab.NotationElement.ScoreSubTitle,
-    alphaTab.NotationElement.ScoreArtist,
-    alphaTab.NotationElement.ScoreAlbum,
-    alphaTab.NotationElement.ScoreWords,
-    alphaTab.NotationElement.ScoreMusic,
-    alphaTab.NotationElement.ScoreWordsAndMusic,
-    alphaTab.NotationElement.ScoreCopyright,
-    alphaTab.NotationElement.GuitarTuning,
-    alphaTab.NotationElement.ChordDiagrams,
-    alphaTab.NotationElement.TrackNames,
-  ]) {
-    settings.notation.elements.set(el, false);
-  }
+  hideNotationElements(settings, HIDDEN_INFO_ELEMENTS);
   settings.display.barsPerRow = opts.barsPerRow;
   settings.display.scale = opts.scale ?? 1;
-  applyThemeColors(settings);
+  applyDocumentThemeColors(settings);
 
   const api = new alphaTab.AlphaTabApi(el, settings);
   api.midiEventsPlayedFilter = [alphaTab.midi.MidiEventType.AlphaTabMetronome];
-  let lastSystemY = -1;
-  const centerOnBeat = (beatBounds: alphaTab.rendering.BeatBounds, force: boolean) =>
-    centerOnBar(beatBounds.barBounds.masterBarBounds, force);
-  const centerOnBar = (bar: alphaTab.rendering.MasterBarBounds, force: boolean) => {
-    const barBounds = bar.visualBounds;
-    if (!force && barBounds.y === lastSystemY) {
-      return;
-    }
-    lastSystemY = barBounds.y;
-    // The row being played goes to the top: the room is for the ones to come.
-    const targetY = Math.max(0, Math.round(barBounds.y - ROW_MARGIN));
-    api.uiFacade.scrollToY(
-      api.uiFacade.getScrollContainer(),
-      targetY,
-      force ? 0 : api.settings.player.scrollSpeed,
-    );
-  };
+  const scroller = createRowScroller(api);
   /** The cursor reaches a new position a moment later, so go by the bar rather than by the cursor. */
-  const showBar = (bar: number) => {
-    const bounds = api.boundsLookup?.findMasterBarByIndex(bar - 1);
-    if (bounds) centerOnBar(bounds, true);
-  };
-  api.customScrollHandler = {
-    [Symbol.dispose]() {
-      lastSystemY = -1;
-    },
-    forceScrollTo(currentBeatBounds) {
-      centerOnBeat(currentBeatBounds, true);
-    },
-    onBeatCursorUpdating(startBeat) {
-      centerOnBeat(startBeat, false);
-    },
-  };
+  const showBar = (bar: number) => scroller.scrollToBarIndex(bar - 1, true);
+  api.customScrollHandler = scroller.handler;
   // A new size or width moves every row, so find the current one again.
   const offRendered = api.postRenderFinished.on(() => {
-    lastSystemY = -1;
+    scroller.reset();
     api.scrollToCursor();
     markLoop();
   });
@@ -160,7 +83,7 @@ export function createAlphaTabPlayer(el: HTMLElement, opts: NotationOptions): No
 
   // Re-ink the score when the OS scheme or the page theme changes while it is open.
   const rethemeScore = () => {
-    applyThemeColors(api.settings);
+    applyDocumentThemeColors(api.settings);
     api.updateSettings();
     if (api.score) api.render();
   };
