@@ -184,6 +184,29 @@ describe('withMarks', () => {
   });
 });
 
+describe('notes played a little before the bar line', () => {
+  const hits: Hit[] = [
+    [1.98, 'kick', 1, 0.9],
+    [2.98, 'snare', 1, 0.9],
+    [3.98, 'kick', 1, 0.9],
+  ];
+
+  it('belong to the bar after it: calling a bar right replaces its own first note and leaves the next bar alone', () => {
+    const right = mark('m1', 100, [2, 4], { say: 'right', notes: [[2.5, 'tom']] });
+    expect(withMarks(hits, [right]).map(({ t, kind }) => [t, kind])).toEqual([
+      [2.5, 'tom'],
+      [3.98, 'kick'],
+    ]);
+  });
+
+  it('go back to the draft with their own bar', () => {
+    const early = mark('m1', 100, [2, 4], { say: 'not', t: 1.98, kind: 'kick' });
+    expect(withMarks(hits, [early])).toHaveLength(2);
+    expect(withMarks(hits, [early, mark('m2', 200, [0, 2], { say: 'draft' })])).toHaveLength(2);
+    expect(withMarks(hits, [early, mark('m2', 200, [2, 4], { say: 'draft' })])).toHaveLength(3);
+  });
+});
+
 describe('lastMark', () => {
   it('returns the newest mark that has not been undone, stepping back across multiple undos', () => {
     expect(lastMark([])).toBeNull();

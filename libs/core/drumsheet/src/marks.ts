@@ -3,6 +3,13 @@ import type { Hit, SheetMark } from './types';
 /** Two events of one drum family within 50 ms count as the same note (from rules.md). */
 export const MERGE_WINDOW_SEC = 0.05;
 
+/** Drummers play a little early: a note this close before a bar line belongs to the bar after it. */
+const EARLY_SEC = 0.045;
+
+function inBar(t: number, [from, to]: [from: number, to: number]): boolean {
+  return t >= from - EARLY_SEC && t < to - EARLY_SEC;
+}
+
 export interface MarkedNote {
   t: number;
   kind: string;
@@ -66,11 +73,10 @@ export function withMarks(hits: Hit[], marks: SheetMark[]): MarkedNote[] {
   const effective: Exclude<SheetMark, { say: 'undo' | 'draft' }>[] = [];
   for (const mark of active) {
     if (mark.say === 'draft') {
-      const [from, to] = mark.bar;
       for (let i = effective.length - 1; i >= 0; i--) {
         const prev = effective[i];
         const refTime = prev.say === 'right' ? (prev.bar[0] + prev.bar[1]) / 2 : prev.t;
-        if (refTime >= from && refTime < to) {
+        if (inBar(refTime, mark.bar)) {
           effective.splice(i, 1);
         }
       }
@@ -129,8 +135,7 @@ export function withMarks(hits: Hit[], marks: SheetMark[]): MarkedNote[] {
         (note) => familyOf(note.kind) !== fam || Math.abs(note.t - mark.t) > MERGE_WINDOW_SEC,
       );
     } else if (mark.say === 'right') {
-      const [from, to] = mark.bar;
-      notes = notes.filter((note) => note.t < from || note.t >= to);
+      notes = notes.filter((note) => !inBar(note.t, mark.bar));
       for (const [t, kind] of mark.notes) {
         notes.push({ t, kind, sure: 1, said: true });
       }
