@@ -5,6 +5,7 @@ import {
   type PracticeEvent,
   type WeeklyTarget,
 } from '@tempodojo/core-practice';
+import type { SheetRepository } from './sheet-repository';
 import { TempoDojoDb } from './db';
 import { createPresetRepositoryFromDb } from './preset-repository';
 import {
@@ -57,6 +58,7 @@ export function createDexieRepositories(dbName = 'tempodojo'): {
   events: EventRepository;
   prefs: PrefsRepository;
   kv: KvRepository;
+  sheets: SheetRepository;
   songs: SongRepository;
   files: FileRepository;
   db: TempoDojoDb;

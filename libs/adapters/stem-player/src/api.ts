@@ -1,3 +1,4 @@
+import type { Hit, SheetAnswer, SheetMark, SheetNews } from '@tempodojo/core-drumsheet';
 import type {
   DrumMarks,
   FoundSection,
@@ -112,6 +113,60 @@ function parseSectionsAnswer(value: unknown): SectionsAnswer | null {
   };
 }
 
+function parseSheetNews(value: unknown): SheetNews | null {
+  if (!isObject(value)) return null;
+  const { state, run, marksAt } = value;
+  if (state !== 'waiting' && state !== 'ready' && state !== 'none') return null;
+  if (run !== null && typeof run !== 'string') return null;
+  if (!isFiniteNumber(marksAt) || marksAt < 0) return null;
+  return { state, run, marksAt };
+}
+
+function isHit(value: unknown): value is Hit {
+  return Array.isArray(value) && value.length === 4 &&
+    isFiniteNumber(value[0]) && typeof value[1] === 'string' &&
+    isFiniteNumber(value[2]) && isFiniteNumber(value[3]);
+}
+
+function parseMark(value: unknown): SheetMark | null {
+  if (!isObject(value)) return null;
+  const { id, base, at, bar, say, of, notes, t, kind } = value;
+  if (typeof id !== 'string' || typeof base !== 'string' || !isFiniteNumber(at)) return null;
+  if (!Array.isArray(bar) || bar.length !== 2 || !bar.every(isFiniteNumber)) return null;
+  const common = { id, base, at, bar: bar as [number, number] };
+  switch (say) {
+    case 'draft':
+      return { ...common, say };
+    case 'undo':
+      return typeof of === 'string' ? { ...common, say, of } : null;
+    case 'right':
+      if (!Array.isArray(notes) || !notes.every((note) =>
+        Array.isArray(note) && note.length === 2 && isFiniteNumber(note[0]) && typeof note[1] === 'string'
+      )) return null;
+      return { ...common, say, notes };
+    case 'is':
+    case 'not':
+      return isFiniteNumber(t) && typeof kind === 'string' ? { ...common, say, t, kind } : null;
+    default:
+      return null;
+  }
+}
+
+function parseSheet(data: Record<string, unknown>): SheetAnswer {
+  const news = parseSheetNews(data);
+  const { hits, doubt } = data;
+  if (!news || !Array.isArray(hits) || hits.length > 20_000 || !hits.every(isHit)) throw away();
+  if (doubt !== null && doubt !== 'soft' && doubt !== 'few') throw away();
+  if (!Array.isArray(data.marks)) throw away();
+  const marks: SheetMark[] = [];
+  for (const raw of data.marks) {
+    const mark = parseMark(raw);
+    if (!mark) throw away();
+    marks.push(mark);
+  }
+  return { ...news, hits, doubt, marks };
+}
+
 async function readJsonObject(response: Response): Promise<Record<string, unknown> | null> {
   const contentType = response.headers.get('content-type') ?? '';
   if (!contentType.toLowerCase().startsWith('application/json')) return null;
@@ -209,11 +264,13 @@ export function createStemApi(
 
   function parseSong(data: Record<string, unknown>): StemSong {
     if (typeof data.id !== 'string' || typeof data.status !== 'string') throw away();
-    if (!('sections' in data)) return data as unknown as StemSong;
-    const sections = parseSectionsAnswer(data.sections);
-    const { sections: ignored, ...rest } = data;
-    void ignored;
-    return (sections ? { ...rest, sections } : rest) as unknown as StemSong;
+    const { sections, sheet, ...rest } = data;
+    const song = rest as unknown as StemSong;
+    const found = parseSectionsAnswer(sections);
+    const news = parseSheetNews(sheet);
+    if (found) song.sections = found;
+    if (news) song.sheet = news;
+    return song;
   }
 
   function parseSaveSections(data: Record<string, unknown>): { mine: MySections; kept: string[] } {
@@ -254,6 +311,15 @@ export function createStemApi(
     },
     async used(id) {
       await requestEmpty('POST', `/songs/${encode(id)}/used`);
+    },
+    async sheet(id) {
+      return parseSheet(await requestJson('GET', `/songs/${encode(id)}/sheet`));
+    },
+    async saveMarks(id, marks) {
+      const { kept, marksAt } = await requestJson('PUT', `/songs/${encode(id)}/sheet`, { marks });
+      if (!Array.isArray(kept) || !kept.every((id) => typeof id === 'string') ||
+          !isFiniteNumber(marksAt) || marksAt < 0) throw away();
+      return { kept, marksAt };
     },
     async saveSections(id, body) {
       return parseSaveSections(await requestJson('PUT', `/songs/${encode(id)}/sections`, body));

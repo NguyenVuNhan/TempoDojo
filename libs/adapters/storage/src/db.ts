@@ -3,6 +3,7 @@ import type { Preset } from '@tempodojo/core-metronome';
 import type { Progress } from '@tempodojo/core-ladder';
 import type { PracticeEvent } from '@tempodojo/core-practice';
 import type { Song } from '@tempodojo/core-songlab';
+import type { StoredSheet } from './sheet-repository';
 import type { StoredFile } from './song-repository';
 
 export interface KvRow {
@@ -16,6 +17,7 @@ export class TempoDojoDb extends Dexie {
   progress!: Table<Progress, string>;
   events!: Table<PracticeEvent, string>;
   songs!: Table<Song, string>;
+  sheets!: Table<StoredSheet, string>;
   files!: Table<StoredFile, string>;
 
   constructor(name: string) {
@@ -38,5 +40,6 @@ export class TempoDojoDb extends Dexie {
       songs: 'id, lastOpenedAt',
       files: 'id',
     });
+    this.version(4).stores({ sheets: 'songId' });
   }
 }

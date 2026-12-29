@@ -30,6 +30,12 @@ export function fakeStemApi(song = stemSong()): { [K in keyof StemApi]: Mock<Ste
     song: vi.fn<StemApi['song']>().mockResolvedValue(song),
     remove: vi.fn<StemApi['remove']>().mockResolvedValue(undefined),
     used: vi.fn<StemApi['used']>().mockResolvedValue(undefined),
+    sheet: vi.fn<StemApi['sheet']>().mockResolvedValue({
+      state: 'waiting', run: null, hits: [], doubt: null, marks: [], marksAt: 0,
+    }),
+    saveMarks: vi.fn<StemApi['saveMarks']>().mockImplementation(async (_id, marks) => ({
+      kept: marks.map((mark) => mark.id), marksAt: Date.now(),
+    })),
     saveSections: vi.fn<StemApi['saveSections']>().mockImplementation(async (_id, body) => ({
       mine: { base: body.base, list: body.list, checked: body.checked, changedAt: body.changedAt },
       kept: body.changes.map((c) => c.id),
@@ -65,6 +71,7 @@ export class FakeSplitPlayer extends FakeVideoPlayer implements SplitPlayer {
   setLevels = vi.fn<SplitPlayer['setLevels']>();
   setClick = vi.fn<SplitPlayer['setClick']>();
   setDouble = vi.fn<SplitPlayer['setDouble']>();
+  showPicture = vi.fn<SplitPlayer['showPicture']>();
   playWithoutPicture = vi.fn<SplitPlayer['playWithoutPicture']>();
   state = () => this.current;
 

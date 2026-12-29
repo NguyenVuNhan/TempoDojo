@@ -262,7 +262,14 @@ Tests with the fakes: switching while playing, stopped, waiting for the picture,
 Files: `contract.ts`, `api.ts` in `stem-player` (`StemSong.sheet?: SheetNews`, `sheet(id)`, `saveMarks(id, marks)`), `libs/adapters/storage/src/db.ts` (version 4, table `sheets: 'songId'`), new `sheet-repository.ts`, `backup.ts`, new `apps/studio-web/src/stem/useDrumSheet.ts`, their specs.
 
 ```ts
-export interface StoredSheet { songId: string; answer: SheetAnswer; /** Not in STEM yet, oldest first. */ unsent: SheetMark[] }
+export interface StoredSheet {
+  songId: string;
+  answer: SheetAnswer;
+  /** Not in STEM yet, oldest first. */
+  unsent: SheetMark[];
+  beats: [t: number, down: 0 | 1][];
+  duration: number;
+}
 export interface SheetTools {
   state: 'absent' | 'waiting' | 'none' | 'doubtful' | 'ready';
   doubt: 'soft' | 'few' | 'bars' | null;
@@ -274,9 +281,10 @@ export interface SheetTools {
   /** Asks STEM again while waiting, at most every 30 s. */
   look(): void;
 }
-export function useDrumSheet(song: Song, stem: Stem, beats: StemSong['beats'], double: boolean): SheetTools;
+export function useDrumSheet(song: Song, stem: Stem, loaded: StemSong | null, double: boolean, sheets: SheetRepository): SheetTools;
 ```
 
+- Reuse the loaded song. With no answer yet, draw from stored beats and duration and refresh when STEM is available. Each call to say is one undo step with one increasing timestamp shared by its marks.
 - Sending as in `useFoundSections`: 2 s after the last change, on leaving, and when STEM answers again; what isn't in `kept` stays. Up to 20 steps can be undone, also after closing.
 - The answer is fetched only if `run` or `marksAt` is new. An answer that doesn't fit the type counts as missing; fields the app doesn't know are ignored and don't make it unfit. A failed fetch keeps what is stored.
 - The backup carries `sheets` as an optional field. An older app must still read it: test with today's `importBackup`. Removing a song removes its row.
@@ -287,6 +295,7 @@ export function useDrumSheet(song: Song, stem: Stem, beats: StemSong['beats'], d
 
 Files: `YoutubePlayerScreen.tsx`, `FillBar.tsx`, `StemSongScreen.tsx`, `song-player.css`, `fill-screen.css`, new `SheetStage.tsx`, `sheet-stage.css`, `ViewButton.tsx` in `apps/studio-web/src`, `songs/types.ts` (`PlayerFactories.sheet`), `default-players.ts`, `apps/studio-web/DESIGN.md`, specs.
 
+- StemSongScreen passes mode.song to useDrumSheet for a split, null otherwise, and the sheet repository from the app.
 - `ViewButton` in the head line beside `Fill screen` and in the left strip, words and icon as in pictures 1 to 4. Only with `split` and `tools.state !== 'absent'`.
 - The video box stays in the page, invisible and without touch, and `showPicture(false)` is called **before** it disappears. No second player is made, and turning the phone or changing to fullscreen keeps the view.
 - `SheetStage`: `SheetView`, the line `Bar 26 · Chorus 1`, `Correct` (nothing behind it until step 12, so not shown), the large count-in, and the words for each state with `Back to the video` and `Show it anyway`. The latter lasts until one leaves the song.

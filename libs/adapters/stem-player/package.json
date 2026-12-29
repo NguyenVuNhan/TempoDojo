@@ -22,6 +22,7 @@
     ]
   },
   "dependencies": {
+    "@tempodojo/core-drumsheet": "*",
     "@tempodojo/core-songlab": "*",
     "@tempodojo/youtube": "*"
   }

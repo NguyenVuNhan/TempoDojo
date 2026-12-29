@@ -3,6 +3,7 @@ import type { MetronomeSettings, Preset } from '@tempodojo/core-metronome';
 import type { Progress } from '@tempodojo/core-ladder';
 import type { PracticeEvent } from '@tempodojo/core-practice';
 import type { Song } from '@tempodojo/core-songlab';
+import type { StoredSheet } from './sheet-repository';
 import type { createDexieRepositories, Prefs } from './repositories';
 
 export const BACKUP_FILE = 'tempodojo.json';
@@ -31,6 +32,7 @@ export interface BackupData {
   events: PracticeEvent[];
   prefs: Prefs;
   songs: Song[];
+  sheets?: StoredSheet[];
   files: BackupFile[];
 }
 
@@ -47,7 +49,7 @@ export async function exportBackup(
   repos: Repositories,
   now: () => number = Date.now,
 ): Promise<Uint8Array> {
-  const [presets, lastSettings, progressMap, events, prefs, songs, storedFiles] = await Promise.all([
+  const [presets, lastSettings, progressMap, events, prefs, songs, storedFiles, sheets] = await Promise.all([
     repos.presets.list(),
     repos.presets.loadLast(),
     repos.progress.all(),
@@ -55,6 +57,7 @@ export async function exportBackup(
     repos.prefs.load(),
     repos.songs.list(),
     repos.files.all(),
+    repos.sheets.all(),
   ]);
 
   const json = {
@@ -66,6 +69,7 @@ export async function exportBackup(
     events,
     prefs,
     songs,
+    sheets,
     files: storedFiles.map(({ id, name, type, size, addedAt }) => ({
       id,
       name,
@@ -138,6 +142,9 @@ export async function readBackup(zip: Uint8Array): Promise<BackupData> {
       throw new BackupError('corrupt');
     }
 
+    if (record.sheets !== undefined && !Array.isArray(record.sheets)) {
+      throw new BackupError('corrupt');
+    }
     songs = record.songs as Song[];
     files = record.files.map((item) => {
       if (
@@ -182,7 +189,7 @@ export async function importBackup(repos: Repositories, data: BackupData): Promi
   const { db } = repos;
   await db.transaction(
     'rw',
-    [db.presets, db.kv, db.progress, db.events, db.songs, db.files],
+    [db.presets, db.kv, db.progress, db.events, db.songs, db.files, db.sheets],
     async () => {
       await db.presets.clear();
       if (data.presets.length > 0) {
@@ -202,6 +209,11 @@ export async function importBackup(repos: Repositories, data: BackupData): Promi
       await db.songs.clear();
       if (data.songs.length > 0) {
         await db.songs.bulkPut(data.songs);
+      }
+
+      await db.sheets.clear();
+      if (data.sheets?.length) {
+        await db.sheets.bulkPut(data.sheets);
       }
 
       await db.files.clear();
