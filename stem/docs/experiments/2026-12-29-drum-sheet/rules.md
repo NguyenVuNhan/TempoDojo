@@ -68,7 +68,7 @@ All five extra songs are Kevin MacLeod, **CC BY 4.0**, 44.1 kHz stereo, from `ht
 | Clean Soul (CC BY 4) | No drums | 93 (4) | 0 / 0 / 0 / 0 / 0 | — (0 bars) | `few` ✓ | `few` ✓ |
 | Allada (CC BY 4) | Hand drums (djembe) | 90 (1) | 255 / 86 / **292** / 354 / 9 | 9.1 (all loud) | `None` ✗ | **`few` ✓** |
 
-Loud hand drums (*Allada*) slip past `soft` and `few` because djembe tones trigger loud kicks, snares, hi-hats, and **29.3% toms** (`tom/snare = 3.40`, vs max 11.7% and 0.33 across all six kit songs). Adding `tom > snare` (or `tom share > 25%`) as a third non-kit check raises Doubt to **10/10**; left out of `find_hits.py` pending owner decision.
+Loud hand drums (*Allada*) slip past `soft` and `few` because djembe tones trigger loud kicks, snares, hi-hats, and **29.3% toms** (`tom/snare = 3.40`, vs max 11.7% and 0.33 across all six kit songs). Adding `tom > snare` (or `tom share > 25%`) as a third non-kit check raises Doubt to **10/10**; the owner said yes, so `find_hits.py` calls a song doubtful when it has more toms than snares **and** more than 25 % toms.
 
 ## 5. Effort & pictures
 

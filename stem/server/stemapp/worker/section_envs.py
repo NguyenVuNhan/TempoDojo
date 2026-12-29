@@ -246,7 +246,7 @@ FINDERS: tuple[Finder, ...] = (
     # drafts deleted.
     Finder(
         model="hits.adtof",
-        version="d0e809b-1",
+        version="d0e809b-2",
         program="find_hits.py",
         project="",
         device="cpu",

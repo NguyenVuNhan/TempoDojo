@@ -217,21 +217,35 @@ def test_peak_rss_works_without_resource(monkeypatch: pytest.MonkeyPatch):
     assert isinstance(peak, int) and peak >= 0
 
 
-def test_doubt_rules_extensible_without_extra_rule_enabled():
-    beats = [{"t": i * 0.5, "down": i % 4 == 0} for i in range(41)]
-    hits = (
-        [{"t": i * 1.0, "kind": "kick"} for i in range(10)]
-        + [{"t": i * 2.0 + 0.5, "kind": "snare"} for i in range(8)]
-        + [{"t": i * 0.5 + 0.25, "kind": "tom"} for i in range(24)]
+def _kit(kicks: int, snares: int, toms: int) -> list[dict]:
+    return (
+        [{"t": i * 1.0, "kind": "kick"} for i in range(kicks)]
+        + [{"t": i * 1.0 + 0.5, "kind": "snare"} for i in range(snares)]
+        + [{"t": i * 0.5 + 0.25, "kind": "tom"} for i in range(toms)]
     )
+
+
+@pytest.mark.parametrize(
+    ("kicks", "snares", "toms", "doubt"),
+    [
+        (10, 8, 24, "few"),  # hand drums: more toms than snares, and many of them
+        (20, 20, 20, None),  # many toms, but as many snares
+        (30, 8, 10, None),  # more toms than snares, but few toms in the whole song
+        (22, 8, 10, None),  # exactly a quarter toms
+    ],
+)
+def test_more_toms_than_snares_is_doubtful(kicks: int, snares: int, toms: int, doubt: str | None):
+    beats = [{"t": i * 0.5, "down": i % 4 == 0} for i in range(81)]
     loud = {"kick": -10.0, "snare": -11.0, "tom": -10.5}
-    # Default rules do not include "more toms than snares".
+    assert detect_doubt(_kit(kicks, snares, toms), loud, beats) == doubt
+
+
+def test_more_doubt_rules_can_be_given():
+    beats = [{"t": i * 0.5, "down": i % 4 == 0} for i in range(81)]
+    hits = _kit(20, 20, 0)
+    loud = {"kick": -10.0, "snare": -11.0}
     assert detect_doubt(hits, loud, beats) is None
-
-    def more_toms_than_snares(ctx: find_hits.DoubtContext) -> str | None:
-        return "few" if ctx.counts.get("tom", 0) > ctx.counts.get("snare", 0) else None
-
-    assert detect_doubt(hits, loud, beats, rules=(*find_hits.DOUBT_RULES, more_toms_than_snares)) == "few"
+    assert detect_doubt(hits, loud, beats, rules=(*find_hits.DOUBT_RULES, lambda _ctx: "few")) == "few"
 
 
 def test_cli_treats_runtime_alloc_error_as_out_of_memory(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):

@@ -49,6 +49,7 @@ MERGE_WINDOW = 0.050  # seconds for matching drums and full-mix hearings
 LOUDNESS_WINDOW = 0.070  # seconds after each hit for median RMS loudness
 SOFT_GAP_DB = 15.0
 SOFT_SHARE = 0.5
+TOM_SHARE = 0.25
 MIN_ACTIVE_BARS = 8
 
 # Sureness mapping verified in step 1 (rules.md):
@@ -331,11 +332,20 @@ def _doubt_too_soft(ctx: DoubtContext) -> str | None:
     return None
 
 
+def _doubt_more_toms_than_snares(ctx: DoubtContext) -> str | None:
+    """Hand drums are heard as toms. A drum kit song had 12 % toms at most, a djembe song 29 %."""
+    toms = ctx.counts.get("tom", 0)
+    if toms > ctx.counts.get("snare", 0) and toms / len(ctx.hits) > TOM_SHARE:
+        return "few"
+    return None
+
+
 # Checked in order; first non-None reason wins. Add new whole-song doubt checks here.
 DOUBT_RULES: tuple[DoubtRule, ...] = (
     _doubt_no_snare_or_hihat,
     _doubt_too_few_bars,
     _doubt_too_soft,
+    _doubt_more_toms_than_snares,
 )
 
 

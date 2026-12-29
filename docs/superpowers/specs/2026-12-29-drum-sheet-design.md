@@ -30,9 +30,9 @@ Measured in step 1 (`stem/docs/experiments/2026-12-29-drum-sheet/rules.md`) with
 | Which hi-hat for The Fate of Ophelia? | Drums track: 13.0 % found. Drums track plus the full song's hi-hats: **87.0 % found, 93.1 % right** (85.8 % overall) |
 | May the full song add snares too? | No. Right snares fall from **100.0 %** to **82.4 %** |
 | Does score + hearing agreement show what is sure? | **Yes.** Plan's original rank-third table misses (87.5 % white / 61.4 % grey); a simpler rule (`both` +0.15, `mix` hi-hat +0.20, `drums`-only −0.15, white ≥ 0.70 & ≤ 45 ms) gives **90.5 % white, 51.3 % grey, 17.2 % grey share** (GProTab; 90.2 / 46.3 / 17.2 % BitMidi) |
-| What sets non-kit songs apart? | Snowman has 69 % hi-hats 21.4 dB below kicks (`soft`); Viva La Vida and Clean Soul trigger `few`. Loud hand drums (*Allada*, djembe) slip past `soft`/`few` (9/10); adding `tom > snare` catches them (10/10) |
+| What sets non-kit songs apart? | Snowman has 69 % hi-hats 21.4 dB below kicks (`soft`); Viva La Vida and Clean Soul trigger `few`. Loud hand drums (*Allada*, djembe) slip past `soft`/`few` (9/10); the added check for more toms than snares, with toms above 25 %, catches them (10/10) |
 
-All steady-bar numbers hold with **one** fixed offset for the whole song. Ophelia's reference rests on 11 preview bars. Step 1 results and open owner choices (confirming the simpler sureness rule and whether to add `tom > snare` for hand drums) are in `stem/docs/experiments/2026-12-29-drum-sheet/rules.md`.
+All steady-bar numbers hold with **one** fixed offset for the whole song. Ophelia's reference rests on 11 preview bars. Step 1 results are in `stem/docs/experiments/2026-12-29-drum-sheet/rules.md`.
 
 ## 1. On the PC
 
