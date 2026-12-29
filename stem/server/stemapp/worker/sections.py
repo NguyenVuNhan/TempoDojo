@@ -24,7 +24,9 @@ logger = logging.getLogger(__name__)
 
 DRUMS_VERSION = "1"
 GPU_LIMIT_MIB = 5120
+CPU_LIMIT_MIB = 1536
 RUN_LIMIT = 30 * 60
+CPU_RUN_LIMIT = 10 * 60
 ALIVE_EVERY = 5.0
 DELIVER_LIMIT = 5 * 60
 # 5.75 GiB free on the card, 4.5 GiB free normal memory, under 30% card load.
@@ -106,6 +108,27 @@ def _default_command(home: Path, model: str) -> list[str]:
     if model == "drums":
         return [sys.executable, "-m", "stemapp.worker.find_drums"]
     return section_envs.command(home, model)
+
+
+def _model_device(model: str) -> str:
+    if model == "drums":
+        return "cpu"
+    finder = section_envs.finder_for(model)
+    return finder.device if finder is not None else "cuda"
+
+
+def _model_parts(model: str) -> tuple[str, ...]:
+    if model == "drums":
+        return ("drums",)
+    finder = section_envs.finder_for(model)
+    return finder.parts if finder is not None else PARTS
+
+
+def _model_limits(model: str) -> tuple[int, float]:
+    finder = section_envs.finder_for(model)
+    if finder is not None and finder.device == "cpu":
+        return CPU_LIMIT_MIB, CPU_RUN_LIMIT
+    return GPU_LIMIT_MIB, RUN_LIMIT
 
 
 def _tail(text: str) -> str:
@@ -223,9 +246,9 @@ class SectionWork:
     def _offered_models(self, now: float) -> dict[str, str]:
         every = {"drums": DRUMS_VERSION, **self._ready(self.home)}
         working = {name: ver for name, ver in every.items() if len(self._broken.get(name, ())) < MOST_BROKEN}
-        models = {name: ver for name, ver in working.items() if name == "drums"}
-        installed = {name: ver for name, ver in working.items() if name != "drums"}
-        if not installed or now < self._models_not_before:
+        models = {name: ver for name, ver in working.items() if _model_device(name) == "cpu"}
+        gpu_models = {name: ver for name, ver in working.items() if _model_device(name) != "cpu"}
+        if not gpu_models or now < self._models_not_before:
             return models
         if self._room_first_ok is not None and now - self._room_first_ok > ROOM_LOOK_MAX_GAP:
             self._room_first_ok = None
@@ -240,7 +263,7 @@ class SectionWork:
             return models
         self._room_first_ok = None
         if self._check_room():
-            models.update(installed)
+            models.update(gpu_models)
         else:
             self._models_not_before = now + NO_ROOM_WAIT
             logger.info("No room on the PC for section models; trying again in 10 minutes")
@@ -285,7 +308,7 @@ class SectionWork:
         parts_dir = audio_root / song_id
         parts_dir.mkdir(parents=True, exist_ok=True)
 
-        needed = ("drums",) if model == "drums" else PARTS
+        needed = _model_parts(model)
         for part in needed:
             part_dir = parts_dir / part
             part_dir.mkdir(parents=True, exist_ok=True)
@@ -330,7 +353,8 @@ class SectionWork:
         version = claim["version"]
         pieces = int(claim["pieces"])
         beats = claim.get("beats") or []
-        device = "cpu" if model == "drums" else "cuda"
+        device = _model_device(model)
+        limit_mib, run_limit = _model_limits(model)
         logger.info("Finding %s (%s) sections for %s", model, version, song_id)
 
         task_stop = threading.Event()
@@ -379,9 +403,9 @@ class SectionWork:
             base_cmd = self._command(self.home, model)
             out_json.unlink(missing_ok=True)
             out_part.unlink(missing_ok=True)
-            cmd = [*base_cmd, str(parts_dir), str(out_json), str(models_dir), device, str(GPU_LIMIT_MIB)]
+            cmd = [*base_cmd, str(parts_dir), str(out_json), str(models_dir), device, str(limit_mib)]
             env = {**os.environ, "OMP_NUM_THREADS": "2"}
-            stderr_detail = _run_subprocess(cmd, task_stop, env=env, limit=RUN_LIMIT, low_priority=True)
+            stderr_detail = _run_subprocess(cmd, task_stop, env=env, limit=run_limit, low_priority=True)
         except Stopped:
             alive_done.set()
             keeper.join(timeout=5.0)
