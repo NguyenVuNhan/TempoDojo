@@ -215,6 +215,17 @@ export function TrialScreen() {
     manualEngineRef.current?.setSpeed(pct);
   };
 
+  /** Tones with a beat at 120 BPM, for a phone without a long song on it. */
+  const openTestSound = async () => {
+    try {
+      const answer = await fetch('/trial/test-sound-5-minutes.mp3');
+      if (!answer.ok) throw new Error(String(answer.status));
+      await onFileSelected(new File([await answer.blob()], 'test-sound-5-minutes.mp3', { type: 'audio/mpeg' }));
+    } catch {
+      setFileError("The test sound couldn't be loaded. Check your connection.");
+    }
+  };
+
   const handleToggleClick = () => {
     const next = !clickOn;
     setClickOn(next);
@@ -338,6 +349,15 @@ export function TrialScreen() {
         >
           {loadingFile ? 'Opening song...' : 'Choose a song'}
         </button>
+        <button
+          type="button"
+          className="trial-button"
+          style={{ marginTop: 10 }}
+          disabled={loadingFile || running}
+          onClick={() => void openTestSound()}
+        >
+          Or use our 5 minute test sound
+        </button>
 
         {fileError && (
           <p className="trial-error" role="alert" data-testid="file-error">
@@ -438,7 +458,7 @@ export function TrialScreen() {
       <section className="trial-card">
         <h2 className="trial-card-title">3. Run the test</h2>
         <p className="trial-hint">
-          Runs by itself in under 2 minutes using your song plus short tones made on this device.
+          Runs by itself in about 4 minutes using your song plus short tones made on this device.
         </p>
 
         <button
