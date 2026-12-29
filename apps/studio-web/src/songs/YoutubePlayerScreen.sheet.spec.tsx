@@ -107,7 +107,7 @@ describe('Drum sheet on the song page', () => {
     expect(view.show).toHaveBeenCalledWith(sheet);
     expect(view.follow).toHaveBeenCalledWith(2.25, playing);
     expect(screen.getByText('Bar 26').parentElement?.textContent).toBe('Bar 26 · Chorus 1');
-    expect(screen.queryByText('Correct')).toBeNull();
+    expect(button('Correct')).toBeTruthy();
     player.t = 7.125;
     await tick(80);
     expect(view.follow).toHaveBeenLastCalledWith(4.125, playing);
