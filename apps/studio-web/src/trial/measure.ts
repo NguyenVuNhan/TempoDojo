@@ -348,10 +348,10 @@ export async function unlockTrialAudioContext(): Promise<AudioContext | null> {
 }
 
 /** Call first thing in a tap. */
-export function makeContextInTap(): AudioContext {
+export function makeContextInTap(latencyHint: AudioContextLatencyCategory = 'interactive'): AudioContext {
   const session = (navigator as { audioSession?: { type: string } }).audioSession;
   if (session) session.type = 'playback';
-  const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint: 'interactive' });
+  const context = new AudioContext({ sampleRate: SAMPLE_RATE, latencyHint });
   void context.resume().catch(() => undefined);
   return context;
 }
@@ -378,7 +378,7 @@ export function note(text: string): void {
 export function runLog(): string {
   return [`Audio trial ${TRIAL_VERSION} stopped`, navigator.userAgent, ...log.slice(-60)].join('\n');
 }
-export const TRIAL_VERSION = 'version 4';
+export const TRIAL_VERSION = 'version 5';
 
 function withTimeout<T>(work: Promise<T>, ms: number, what: string): Promise<T> {
   return new Promise<T>((resolve, reject) => {

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openAudio, PlayerEngine } from '@tempodojo/stem-player';
+import { CrackleCompare } from './CrackleCompare';
 import { WorkerDecoderClient, type LocalDecoderHandle } from './local-decoder';
 import { LocalPieceLoader } from './local-loader';
 import {
@@ -336,6 +337,8 @@ export function TrialScreen() {
           </button>
         </section>
       )}
+
+      <CrackleCompare disabled={running || playing} beforePlay={() => manualEngineRef.current?.pause()} />
 
       {/* 1. Choose a song */}
       <section className="trial-card">
