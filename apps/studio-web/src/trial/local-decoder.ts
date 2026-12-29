@@ -8,6 +8,12 @@ import {
 import type { WorkerRequest, WorkerResponse } from './decode.worker';
 import DecodeWorker from './decode.worker?worker';
 
+type WorkerRequestBody = WorkerRequest extends infer T
+  ? T extends WorkerRequest
+    ? Omit<T, 'id'>
+    : never
+  : never;
+
 type PendingCall = {
   resolve: (value: WorkerResponse) => void;
   reject: (reason: unknown) => void;
@@ -82,7 +88,7 @@ export class WorkerDecoderClient {
         const gen = this.generation;
         const onAbort = () => {
           this.generation++;
-          void this.call({ type: 'cancel', generation: this.generation }).catch(() => {});
+          void this.call({ type: 'cancel', generation: this.generation }).catch(() => undefined);
         };
         signal?.addEventListener('abort', onAbort, { once: true });
         try {
@@ -103,7 +109,7 @@ export class WorkerDecoderClient {
       },
       cancelPending: () => {
         this.generation++;
-        void this.call({ type: 'cancel', generation: this.generation }).catch(() => {});
+        void this.call({ type: 'cancel', generation: this.generation }).catch(() => undefined);
       },
       memoryStats: async (resetPeak = false) => {
         const reply = await this.call({ type: 'memory', resetPeak });
@@ -113,7 +119,7 @@ export class WorkerDecoderClient {
       lastMemoryStats: () => this.lastMem,
       close: async () => {
         if (this.terminated) return;
-        await this.call({ type: 'close' }).catch(() => {});
+        await this.call({ type: 'close' }).catch(() => undefined);
       },
     };
   }
@@ -138,7 +144,7 @@ export class WorkerDecoderClient {
     this.worker.terminate();
   }
 
-  private call(request: Omit<WorkerRequest, 'id'>): Promise<WorkerResponse> {
+  private call(request: WorkerRequestBody): Promise<WorkerResponse> {
     if (this.terminated) {
       return Promise.reject(new AudioDecodeError('Decoder worker is terminated.'));
     }

@@ -1,7 +1,7 @@
 import { DELETED, PARTS, PIECE_FRAMES, SAMPLE_RATE, type Beat, type Part, type Range } from '../types';
 import type { FromWorklet, ToWorklet } from './core';
 import { PieceLoader, type FrameLoop } from './loader';
-import { CANNOT_PLAY, findUnpacker, type Quality, type Unpacker } from './pieces';
+import { CANNOT_PLAY, findUnpacker, type Quality } from './pieces';
 import workletUrl from './worklet.ts?worker&url';
 
 export type PieceUrl = (part: Part, index: number, quality: Quality) => string;

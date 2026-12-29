@@ -228,12 +228,16 @@ describe('LocalPieceLoader piece limit and loop over a piece border', () => {
     }
     expect(pieces.has(0)).toBe(true);
     expect(pieces.has(1)).toBe(true);
-    expect(pieces.get(0)![0].length).toBe(PIECE_FRAMES * 2);
-    expect(pieces.get(1)![0].length).toBe((probed.info.frames - PIECE_FRAMES) * 2);
+    const p0Parts = pieces.get(0);
+    const p1Parts = pieces.get(1);
+    expect(p0Parts).toBeDefined();
+    expect(p1Parts).toBeDefined();
+    const p0 = (p0Parts ?? [])[0];
+    const p1 = (p1Parts ?? [])[0];
+    expect(p0.length).toBe(PIECE_FRAMES * 2);
+    expect(p1.length).toBe((probed.info.frames - PIECE_FRAMES) * 2);
 
     // Verify seamless 440 Hz waveform continuity right across frame PIECE_FRAMES - 1 -> PIECE_FRAMES
-    const p0 = pieces.get(0)![0];
-    const p1 = pieces.get(1)![0];
     const combined = new Float32Array(44100);
     for (let i = 0; i < 22050; i++) {
       combined[i] = p0[(PIECE_FRAMES - 22050 + i) * 2] / 32768;

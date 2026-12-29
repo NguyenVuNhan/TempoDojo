@@ -106,10 +106,10 @@ function makeBlobOpenSource(file: Blob): OpenSource {
 }
 
 function reply(msg: WorkerResponse, transfer: Transferable[] = []): void {
-  (self as unknown as Worker).postMessage(msg, transfer);
+  (globalThis as unknown as Worker).postMessage(msg, transfer);
 }
 
-self.onmessage = (event: MessageEvent<WorkerRequest>) => {
+(globalThis as unknown as Worker).onmessage = (event: MessageEvent<WorkerRequest>) => {
   void handleMessage(event.data);
 };
 
