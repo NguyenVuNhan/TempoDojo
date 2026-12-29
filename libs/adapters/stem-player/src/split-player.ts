@@ -71,6 +71,8 @@ export function createSplitPlayer(
 
   let engine: SoundEngine | null = null;
   let pictureReady = false;
+  let pictureShown = true;
+  let pictureFailed = false;
   let started = false;
   /** False once stopped: an engine whose start is still pending must then stay silent. */
   let wanted = false;
@@ -214,7 +216,7 @@ export function createSplitPlayer(
   };
 
   const playPicture = (): void => {
-    if (state.soundOnly) return;
+    if (pictureFailed || !pictureShown) return;
     pictureEnded = false;
     clearPicStop();
     callingPicture = true;
@@ -227,7 +229,7 @@ export function createSplitPlayer(
   };
 
   const pausePicture = (): void => {
-    if (state.soundOnly) return;
+    if (pictureFailed) return;
     clearPicStop();
     lastPictureCallAt = now();
     callingPicture = true;
@@ -240,7 +242,7 @@ export function createSplitPlayer(
   };
 
   const seekPicture = (sec: number): void => {
-    if (state.soundOnly) return;
+    if (pictureFailed || !pictureShown) return;
     pictureEnded = false;
     lastPictureCallAt = now();
     picture.seek(sec);
@@ -256,7 +258,8 @@ export function createSplitPlayer(
     if (
       destroyed ||
       state.lost ||
-      state.soundOnly ||
+      pictureFailed ||
+      !pictureShown ||
       !pictureReady ||
       !engine?.playing ||
       engine.buffering ||
@@ -269,7 +272,8 @@ export function createSplitPlayer(
       if (
         destroyed ||
         state.lost ||
-        state.soundOnly ||
+        pictureFailed ||
+        !pictureShown ||
         !pictureReady ||
         !engine?.playing ||
         engine.buffering ||
@@ -330,7 +334,7 @@ export function createSplitPlayer(
     if (state.waiting !== 'sound') return;
     clearWait();
     setState({ waiting: null, long: false });
-    if (!state.soundOnly && pictureReady && engine?.playing && !engine.buffering) {
+    if (!pictureFailed && pictureShown && pictureReady && engine?.playing && !engine.buffering) {
       picture.mute?.();
       const t = currentTime();
       if (t < picture.duration() && Math.abs(picture.time() - t) > 0.05) {
@@ -430,7 +434,8 @@ export function createSplitPlayer(
     if (
       !destroyed &&
       seekSeq === before &&
-      !state.soundOnly &&
+      !pictureFailed &&
+      pictureShown &&
       pictureReady &&
       engine.playing &&
       !engine.buffering &&
@@ -479,13 +484,18 @@ export function createSplitPlayer(
   };
 
   const failPicture = (): void => {
-    if (destroyed || state.soundOnly) return;
+    if (destroyed || pictureFailed) return;
+    pictureFailed = true;
     pictureReady = false;
     clearPicStop();
     stopFollow();
     const wasWaiting = state.waiting === 'picture';
     if (wasWaiting) clearWait();
-    setState(wasWaiting ? { soundOnly: true, waiting: null, long: false } : { soundOnly: true });
+    if (pictureShown) {
+      setState(wasWaiting ? { soundOnly: true, waiting: null, long: false } : { soundOnly: true });
+    } else if (wasWaiting) {
+      setState({ waiting: null, long: false });
+    }
     if (engine) finishReady();
     if (wasWaiting && engine && !state.lost) {
       started = true;
@@ -528,7 +538,12 @@ export function createSplitPlayer(
     if (on) {
       pictureEnded = false;
       clearPicStop();
-      if (callingPicture || state.lost || state.soundOnly || !engine) return;
+      if (callingPicture || pictureFailed) return;
+      if (!pictureShown) {
+        pausePicture();
+        return;
+      }
+      if (state.lost || !engine) return;
       if (state.waiting === 'sound') {
         pausePicture();
         return;
@@ -550,7 +565,7 @@ export function createSplitPlayer(
       ensureEnginePos();
       startEngine();
     } else {
-      if (callingPicture || state.lost || state.soundOnly || !engine) return;
+      if (callingPicture || state.lost || pictureFailed || !pictureShown || !engine) return;
       if (!engine.playing || engine.buffering || state.waiting !== null) return;
       const dur = picture.duration();
       if (pictureEnded || (dur > 0 && picture.time() >= dur - 0.1)) return;
@@ -559,7 +574,17 @@ export function createSplitPlayer(
       picStoppedAt = picture.time();
       picStopTimer = setTimeout(() => {
         picStopTimer = undefined;
-        if (destroyed || state.lost || !engine?.playing || engine.buffering || state.waiting !== null) return;
+        if (
+          destroyed ||
+          state.lost ||
+          pictureFailed ||
+          !pictureShown ||
+          !engine?.playing ||
+          engine.buffering ||
+          state.waiting !== null
+        ) {
+          return;
+        }
         if (picturePlaying) return;
         if (Math.abs(picture.time() - picStoppedAt) > 0.01) return;
         pause();
@@ -574,10 +599,11 @@ export function createSplitPlayer(
 
   picture.ready.then(
     () => {
-      if (destroyed || state.soundOnly) return;
+      if (destroyed || pictureFailed) return;
       pictureReady = true;
       if (rate !== 1) picture.setRate(rate);
       if (engine) finishReady();
+      if (!pictureShown) return;
       if (state.waiting === 'picture') {
         picture.mute?.();
         if (Math.abs(picture.time() - pos) > 0.001) seekPicture(pos);
@@ -616,7 +642,7 @@ export function createSplitPlayer(
       engine.addEventListener('change', onEngineChange);
       engine.addEventListener('ended', onEngineEnded);
       engine.addEventListener('wrapped', onEngineWrapped);
-      if (pictureReady || state.soundOnly) finishReady();
+      if (pictureReady || pictureFailed || !pictureShown) finishReady();
       else readyTimer = setTimeout(finishReady, READY_WAIT_MS);
     },
     () => {
@@ -639,7 +665,7 @@ export function createSplitPlayer(
       void engine.context.resume().catch(() => undefined);
       if (state.blocked) setState({ blocked: false });
       if (engine.playing || state.waiting === 'picture') return;
-      if (!started && !state.soundOnly) {
+      if (!started && !pictureFailed && pictureShown) {
         if (seekTimer !== undefined) ensureEnginePos();
         startPictureWait();
         return;
@@ -647,7 +673,7 @@ export function createSplitPlayer(
       started = true;
       ensureEnginePos();
       startEngine();
-      if (!state.soundOnly && pictureReady) {
+      if (!pictureFailed && pictureShown && pictureReady) {
         picture.mute?.();
         if (pos < picture.duration() && Math.abs(picture.time() - pos) > 0.05) seekPicture(pos);
         playPicture();
@@ -672,7 +698,8 @@ export function createSplitPlayer(
           if (destroyed || state.lost) return;
           engine?.seek(toSound(pos));
           if (
-            !state.soundOnly &&
+            !pictureFailed &&
+            pictureShown &&
             pictureReady &&
             engine?.playing &&
             !engine.buffering &&
@@ -685,7 +712,7 @@ export function createSplitPlayer(
         engine?.seek(toSound(pos));
       }
 
-      if (!state.soundOnly && pictureReady) {
+      if (!pictureFailed && pictureShown && pictureReady) {
         if (engine?.playing && !engine.buffering && state.waiting === null) {
           jumpFollower();
         } else {
@@ -703,11 +730,11 @@ export function createSplitPlayer(
       if (destroyed) return;
       rate = nextRate;
       engine?.setSpeed(nextRate * 100);
-      if (!state.soundOnly && pictureReady) picture.setRate(nextRate);
+      if (!pictureFailed && pictureReady) picture.setRate(nextRate);
       follower.rest();
     },
     rates() {
-      if (state.soundOnly || !pictureReady) return [...DEFAULT_RATES];
+      if (pictureFailed || !pictureReady) return [...DEFAULT_RATES];
       const picRates = picture.rates();
       return picRates.length > 0 ? picRates : [...DEFAULT_RATES];
     },
@@ -741,6 +768,54 @@ export function createSplitPlayer(
       started = true;
       ensureEnginePos();
       startEngine();
+    },
+    showPicture(on: boolean) {
+      if (destroyed || on === pictureShown) return;
+      pictureShown = on;
+
+      if (!on) {
+        clearPicStop();
+        stopFollow(true);
+        const wasWaiting = state.waiting === 'picture';
+        if (wasWaiting) clearWait();
+        pausePicture();
+        if (wasWaiting || state.soundOnly) {
+          setState({
+            ...(wasWaiting ? { waiting: null, long: false } : {}),
+            soundOnly: false,
+          });
+        }
+        if (engine) finishReady();
+        if (wasWaiting && engine && !state.lost) {
+          void engine.context.resume().catch(() => undefined);
+          started = true;
+          ensureEnginePos();
+          startEngine();
+        }
+        return;
+      }
+
+      if (pictureFailed) {
+        setState({ soundOnly: true });
+        return;
+      }
+      if (!pictureReady || state.lost) return;
+
+      picture.mute?.();
+      const t = currentTime();
+      const dur = picture.duration();
+      if (engine?.playing && !engine.buffering && state.waiting === null) {
+        if (dur > 0 && t >= dur) {
+          if (picture.time() < dur - 0.05) seekPicture(dur);
+          return;
+        }
+        seekPicture(t);
+        lastFollowerJumpAt = now();
+        playPicture();
+        startFollow();
+      } else {
+        seekPicture(dur > 0 ? Math.min(t, dur) : t);
+      }
     },
     state: () => ({ ...state }),
     onState: (cb) => subscribe(stateListeners, cb),
