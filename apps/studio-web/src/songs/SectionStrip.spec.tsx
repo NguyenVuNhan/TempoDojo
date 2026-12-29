@@ -1,7 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import type { FoundSection, FoundSections, Section } from '@tempodojo/core-songlab';
+import { HOLD_MS, TAP_TOAST_MS } from './section-marks';
 import { SectionStrip } from './SectionStrip';
 
 const css = readFileSync(resolve(import.meta.dirname, 'section-strip.css'), 'utf8');
@@ -208,7 +209,7 @@ describe('SectionStrip', () => {
       <SectionStrip found={makeFound({ shift: 2 })} own={[ownSection]} time={0} duration={122} loop={loop} onLoop={onLoop} />
     );
     const { rerender } = render(strip(null));
-    const verse = screen.getByRole('button', { name: 'Loop Verse' });
+    const verse = screen.getByRole('button', { name: 'Loop Verse, 0:22 to 0:42' });
     expect(verse.getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(verse);
     expect(onLoop).toHaveBeenLastCalledWith(22, 42, false);
@@ -221,12 +222,344 @@ describe('SectionStrip', () => {
     expect(onLoop).toHaveBeenLastCalledWith(22, 42, true);
   });
 
-  it('lines up with LoopTrack via --loop-side, takes no touch, and uses dashed/solid outlines', () => {
+  it('lines up with LoopTrack via --loop-side, takes no touch, and gives a corrected mark the brighter outline', () => {
     expect(css).toMatch(/\.section-strip\b[^}]*padding:\s*0\s+var\(--loop-side,\s*38px\)/s);
     expect(css).toMatch(/\.section-strip\b[^}]*pointer-events:\s*none/s);
     expect(css).toMatch(/\.section-strip-own\b[^}]*padding:\s*0\s+var\(--loop-side,\s*38px\)/s);
     expect(css).toMatch(/\.section-strip-own\b[^}]*pointer-events:\s*none/s);
-    expect(css).toMatch(/\.section-strip-part\b[^}]*border:[^;]*dashed/s);
-    expect(css).toMatch(/\.section-strip-part\[data-changed='true'\][^}]*border-style:\s*solid/s);
+    expect(css).toMatch(/\.section-strip-part \.section-strip-part-box\s*\{[^}]*border: 1px solid var\(--lime-dark\)/s);
+    expect(css).toMatch(/\[data-changed='true'\] \.section-strip-part-box\s*\{[^}]*border-color: var\(--lime-edge\)/s);
+  });
+
+  describe('touch, popover, hover, and keyboard', () => {
+    afterEach(() => {
+      vi.useRealTimers();
+      vi.restoreAllMocks();
+    });
+
+    function mockRail(container: HTMLElement, width = 240, left = 44) {
+      const row = container.querySelector('.section-strip-letters') as HTMLElement;
+      vi.spyOn(row, 'getBoundingClientRect').mockReturnValue(new DOMRect(left, 200, width, 28));
+      return row;
+    }
+
+    it('taps to loop and shows the title tooltip for 1.2 s', () => {
+      vi.useFakeTimers();
+      const onLoop = vi.fn();
+      const { container } = render(
+        <SectionStrip found={makeFound()} own={[]} time={0} duration={120} onLoop={onLoop} />,
+      );
+      const row = mockRail(container, 240, 44);
+
+      // Verse is 20..40 of 120 -> 40..80 px on 240 px rail; tap at x = 44 + 60 = 104.
+      fireEvent.pointerDown(row, { pointerId: 1, pointerType: 'touch', clientX: 104, clientY: 214 });
+      fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 104, clientY: 214 });
+      // Browsers may focus the tapped button after pointerup; tap toast stays title-only and still clears.
+      const verseBtn = container.querySelectorAll('.section-strip-part')[1] as HTMLButtonElement;
+      act(() => {
+        verseBtn.focus();
+      });
+
+      expect(onLoop).toHaveBeenCalledWith(20, 40, false);
+      const tip = screen.getByRole('tooltip');
+      expect(tip.textContent).toBe('Verse');
+
+      act(() => vi.advanceTimersByTime(TAP_TOAST_MS));
+      expect(screen.queryByRole('tooltip')).toBeNull();
+    });
+
+    it('hits a narrow mark when tapped inside its expanded zone beside it', () => {
+      const onLoop = vi.fn();
+      const list: FoundSection[] = [
+        { id: 's1', start: 0, kind: 'intro' }, // 0..60 px
+        { id: 's2', start: 60, kind: 'break' }, // 60..66 px (6 px wide)
+        { id: 's3', start: 66, kind: 'chorus' }, // 66..126 px
+      ];
+      const { container } = render(
+        <SectionStrip
+          found={makeFound({ list, duration: 126, drums: { changes: [], fills: [] } })}
+          own={[]}
+          time={0}
+          duration={126}
+          onLoop={onLoop}
+        />,
+      );
+      const row = mockRail(container, 126, 44);
+
+      // Break's drawn mark is 60..66 px, but its expanded hit zone is 43..83 px.
+      // Tapping at 50 px (10 px left of the drawn mark, inside Intro's visual area) hits Break.
+      fireEvent.pointerDown(row, { pointerId: 1, pointerType: 'touch', clientX: 44 + 50, clientY: 214 });
+      fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 44 + 50, clientY: 214 });
+
+      expect(onLoop).toHaveBeenCalledWith(60, 66, false);
+      expect(screen.getByRole('tooltip').textContent).toBe('Break');
+    });
+
+    it('opens popover on 300 ms hold, slides to neighbour, keeps open on release without looping, and enters hold immediately on slide', () => {
+      vi.useFakeTimers();
+      const onLoop = vi.fn();
+      const vibrate = vi.fn();
+      Object.defineProperty(navigator, 'vibrate', { value: vibrate, configurable: true });
+
+      const { container } = render(
+        <SectionStrip found={makeFound()} own={[]} time={0} duration={120} onLoop={onLoop} />,
+      );
+      const row = mockRail(container, 240, 44);
+
+      // Hold on Verse (40..80 px -> clientX 104).
+      fireEvent.pointerDown(row, { pointerId: 1, pointerType: 'touch', clientX: 104, clientY: 214 });
+      act(() => vi.advanceTimersByTime(HOLD_MS));
+
+      expect(vibrate).toHaveBeenCalledWith(10);
+      expect(screen.getByRole('dialog', { name: 'Verse' })).toBeTruthy();
+      expect(screen.getByRole('dialog', { name: 'Verse' }).getAttribute('aria-modal')).toBeNull();
+      expect(container.querySelectorAll('.section-strip-part')[1].getAttribute('data-held')).toBe('true');
+
+      // Slide over to Chorus (120..160 px -> clientX 184).
+      fireEvent.pointerMove(row, { pointerId: 1, pointerType: 'touch', clientX: 184, clientY: 214 });
+      expect(screen.getByRole('dialog', { name: 'Chorus' })).toBeTruthy();
+      expect(container.querySelectorAll('.section-strip-part')[3].getAttribute('data-held')).toBe('true');
+
+      // Release keeps popover open and does NOT loop.
+      fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 184, clientY: 214 });
+      expect(screen.getByRole('dialog', { name: 'Chorus' })).toBeTruthy();
+      expect(onLoop).not.toHaveBeenCalled();
+
+      // Pointer cancel closes.
+      fireEvent.pointerDown(row, { pointerId: 2, pointerType: 'touch', clientX: 60, clientY: 214 });
+      fireEvent.pointerCancel(row, { pointerId: 2, pointerType: 'touch', clientX: 60, clientY: 214 });
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      // Sliding >= 6 px before 300 ms counts as hold immediately, never as tap.
+      fireEvent.pointerDown(row, { pointerId: 3, pointerType: 'touch', clientX: 104, clientY: 214 });
+      fireEvent.pointerMove(row, { pointerId: 3, pointerType: 'touch', clientX: 112, clientY: 214 });
+      expect(screen.getByRole('dialog', { name: 'Verse' })).toBeTruthy();
+      fireEvent.pointerUp(row, { pointerId: 3, pointerType: 'touch', clientX: 112, clientY: 214 });
+      expect(onLoop).not.toHaveBeenCalled();
+      expect(screen.getByRole('dialog', { name: 'Verse' })).toBeTruthy();
+    });
+
+    it('loops and stops loop from the popover while keeping it open, and moves with previous/next disabling at ends', () => {
+      vi.useFakeTimers();
+      const onLoop = vi.fn();
+      const { container, rerender } = render(
+        <SectionStrip found={makeFound()} own={[]} time={0} duration={120} loop={null} onLoop={onLoop} />,
+      );
+      const row = mockRail(container, 240, 44);
+
+      // Hold Intro (index 0, 0..40 px -> clientX 60).
+      fireEvent.pointerDown(row, { pointerId: 1, pointerType: 'touch', clientX: 60, clientY: 214 });
+      act(() => vi.advanceTimersByTime(HOLD_MS));
+      fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 60, clientY: 214 });
+
+      let dialog = screen.getByRole('dialog', { name: 'Intro' });
+      const prevBtn = within(dialog).getByRole('button', { name: 'Previous section' }) as HTMLButtonElement;
+      const nextBtn = within(dialog).getByRole('button', { name: 'Next section' }) as HTMLButtonElement;
+      expect(prevBtn.disabled).toBe(true);
+      expect(nextBtn.disabled).toBe(false);
+
+      // Main button Loop keeps popover open.
+      const loopBtn = within(dialog).getByRole('button', { name: 'Loop' });
+      expect(loopBtn.getAttribute('aria-pressed')).toBe('false');
+      fireEvent.click(loopBtn);
+      expect(onLoop).toHaveBeenLastCalledWith(0, 20, false);
+      expect(screen.getByRole('dialog', { name: 'Intro' })).toBeTruthy();
+
+      // When looping, label becomes Stop loop and aria-pressed=true.
+      rerender(
+        <SectionStrip
+          found={makeFound()}
+          own={[]}
+          time={0}
+          duration={120}
+          loop={{ start: 0, end: 20 }}
+          onLoop={onLoop}
+        />,
+      );
+      dialog = screen.getByRole('dialog', { name: 'Intro' });
+      const stopBtn = within(dialog).getByRole('button', { name: 'Stop loop' });
+      expect(stopBtn.getAttribute('aria-pressed')).toBe('true');
+      fireEvent.click(stopBtn);
+      expect(onLoop).toHaveBeenLastCalledWith(0, 20, true);
+      expect(screen.getByRole('dialog', { name: 'Intro' })).toBeTruthy();
+
+      // Next moves through to last section where Next is disabled.
+      for (let i = 0; i < 5; i += 1) {
+        fireEvent.click(screen.getByRole('button', { name: 'Next section' }));
+      }
+      dialog = screen.getByRole('dialog', { name: 'Outro' });
+      expect((within(dialog).getByRole('button', { name: 'Next section' }) as HTMLButtonElement).disabled).toBe(true);
+      expect((within(dialog).getByRole('button', { name: 'Previous section' }) as HTMLButtonElement).disabled).toBe(false);
+      expect(container.querySelectorAll('.section-strip-part')[5].getAttribute('data-held')).toBe('true');
+    });
+
+    it('closes popover on outside tap, Escape (restoring focus to the mark), and sheetOpen', () => {
+      vi.useFakeTimers();
+      const { container, rerender } = render(
+        <div>
+          <button type="button">Outside</button>
+          <SectionStrip found={makeFound()} own={[]} time={0} duration={120} />
+        </div>,
+      );
+      const row = mockRail(container, 240, 44);
+
+      const openVerse = () => {
+        fireEvent.pointerDown(row, { pointerId: 1, pointerType: 'touch', clientX: 104, clientY: 214 });
+        act(() => vi.advanceTimersByTime(HOLD_MS));
+        fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 104, clientY: 214 });
+        expect(screen.getByRole('dialog', { name: 'Verse' })).toBeTruthy();
+      };
+
+      // Outside tap closes.
+      openVerse();
+      fireEvent.pointerDown(screen.getByRole('button', { name: 'Outside' }), { pointerId: 2, pointerType: 'touch' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      // Escape closes and returns focus to Verse mark.
+      openVerse();
+      fireEvent.keyDown(window, { key: 'Escape' });
+      expect(screen.queryByRole('dialog')).toBeNull();
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Loop Verse, 0:20 to 0:40' }));
+
+      // sheetOpen closes.
+      openVerse();
+      rerender(
+        <div>
+          <button type="button">Outside</button>
+          <SectionStrip found={makeFound()} own={[]} time={0} duration={120} sheetOpen />
+        </div>,
+      );
+      expect(screen.queryByRole('dialog')).toBeNull();
+    });
+
+    it('ignores a second finger while the first pointer is active', () => {
+      vi.useFakeTimers();
+      const onLoop = vi.fn();
+      const { container } = render(
+        <SectionStrip found={makeFound()} own={[]} time={0} duration={120} onLoop={onLoop} />,
+      );
+      const row = mockRail(container, 240, 44);
+
+      fireEvent.pointerDown(row, { pointerId: 1, pointerType: 'touch', clientX: 104, clientY: 214 });
+      // Second finger down/move/up on Chorus should be completely ignored.
+      fireEvent.pointerDown(row, { pointerId: 2, pointerType: 'touch', clientX: 184, clientY: 214 });
+      fireEvent.pointerMove(row, { pointerId: 2, pointerType: 'touch', clientX: 204, clientY: 214 });
+      fireEvent.pointerUp(row, { pointerId: 2, pointerType: 'touch', clientX: 204, clientY: 214 });
+
+      expect(onLoop).not.toHaveBeenCalled();
+      expect(screen.queryByRole('dialog')).toBeNull();
+
+      // First finger up still completes the tap on Verse.
+      fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 104, clientY: 214 });
+      expect(onLoop).toHaveBeenCalledTimes(1);
+      expect(onLoop).toHaveBeenCalledWith(20, 40, false);
+    });
+
+    it('shows hover tooltip and outline only for mouse pointers and hides on leave', () => {
+      const { container } = render(<SectionStrip found={makeFound()} own={[]} time={0} duration={120} />);
+      const row = mockRail(container, 240, 44);
+      const parts = container.querySelectorAll('.section-strip-part');
+
+      // Touch pointerMove does not trigger hover.
+      fireEvent.pointerMove(row, { pointerType: 'touch', clientX: 104, clientY: 214 });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      expect(parts[1].getAttribute('data-hovered')).toBeNull();
+
+      // Mouse pointerMove shows title + times and sets data-hovered.
+      fireEvent.pointerMove(row, { pointerType: 'mouse', clientX: 104, clientY: 214 });
+      const tip = screen.getByRole('tooltip');
+      expect(tip.textContent).toContain('Verse');
+      expect(tip.textContent).toContain('0:20 \u2013 0:40');
+      expect(parts[1].getAttribute('data-hovered')).toBe('true');
+      // No native title attribute on marks.
+      expect(parts[1].getAttribute('title')).toBeNull();
+
+      fireEvent.pointerLeave(row, { pointerType: 'mouse' });
+      expect(screen.queryByRole('tooltip')).toBeNull();
+      expect(parts[1].getAttribute('data-hovered')).toBeNull();
+    });
+
+    it('uses roving tabindex, stops arrow keys from bubbling, shows focus tooltip, and opens popover on ArrowDown', () => {
+      const parentKeyDown = vi.fn();
+      const { container } = render(
+        <div onKeyDown={parentKeyDown}>
+          <SectionStrip found={makeFound()} own={[]} time={0} duration={120} />
+        </div>,
+      );
+      const parts = [...container.querySelectorAll('.section-strip-part')] as HTMLButtonElement[];
+      expect(parts.map((b) => b.tabIndex)).toEqual([0, -1, -1, -1, -1, -1]);
+
+      act(() => {
+        parts[0].focus();
+      });
+      expect(screen.getByRole('tooltip').textContent).toContain('Intro');
+
+      fireEvent.keyDown(parts[0], { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(parts[1]);
+      expect(parts.map((b) => b.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1]);
+
+      fireEvent.keyDown(parts[1], { key: 'End' });
+      expect(document.activeElement).toBe(parts[5]);
+
+      fireEvent.keyDown(parts[5], { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(parts[4]);
+
+      fireEvent.keyDown(parts[4], { key: 'Home' });
+      expect(document.activeElement).toBe(parts[0]);
+
+      // ArrowDown opens popover with focus on its main button.
+      fireEvent.keyDown(parts[0], { key: 'ArrowDown' });
+      const dialog = screen.getByRole('dialog', { name: 'Intro' });
+      expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Loop' }));
+
+      // None of Left/Right/Home/End/ArrowDown leaked to parent handlers.
+      expect(parentKeyDown).not.toHaveBeenCalled();
+    });
+
+    it('shows description lines for found sections and own sections in popover, and disables growth transition under reduced motion', () => {
+      vi.useFakeTimers();
+      const base = makeFound();
+      const modified = base.list.map((p) => (p.id === 's4' ? { ...p, start: 60, name: 'Chorus 2' } : p));
+      const found = makeFound({
+        mine: { base: 'run-1', list: modified, checked: false, changedAt: 1 },
+      });
+
+      const { container } = render(
+        <SectionStrip
+          found={found}
+          own={[{ ...ownSection, bestCleanPercent: 85 }]}
+          time={0}
+          duration={120}
+        />,
+      );
+      const row = mockRail(container, 240, 44);
+
+      // Hold Chorus 2 (60..80 -> 120..160 px -> clientX 184).
+      fireEvent.pointerDown(row, { pointerId: 1, pointerType: 'touch', clientX: 184, clientY: 214 });
+      act(() => vi.advanceTimersByTime(HOLD_MS));
+      fireEvent.pointerUp(row, { pointerId: 1, pointerType: 'touch', clientX: 184, clientY: 214 });
+
+      const dialog = screen.getByRole('dialog', { name: 'Chorus 2' });
+      expect(dialog.textContent).toContain('1:00 \u2013 1:20');
+      expect(dialog.textContent).toContain('20 s \u00b7 5 bars');
+      expect(dialog.textContent).toContain('Fill before it');
+      expect(dialog.textContent).toContain('Drums change at 1:04');
+      expect(dialog.textContent).toContain('Corrected by you');
+
+      // Hold own section lane.
+      const ownLane = container.querySelector('.section-strip-own-lane') as HTMLElement;
+      vi.spyOn(ownLane, 'getBoundingClientRect').mockReturnValue(new DOMRect(44, 260, 240, 18));
+      // ownSection is 50..70 of 120 -> 100..140 px -> centre 120 px -> clientX 164.
+      fireEvent.pointerDown(ownLane, { pointerId: 2, pointerType: 'touch', clientX: 164, clientY: 268 });
+      act(() => vi.advanceTimersByTime(HOLD_MS));
+      fireEvent.pointerUp(ownLane, { pointerId: 2, pointerType: 'touch', clientX: 164, clientY: 268 });
+
+      const ownDialog = screen.getByRole('dialog', { name: 'My hard part' });
+      expect(ownDialog.textContent).toContain('0:50 \u2013 1:10');
+      expect(ownDialog.textContent).toContain('Best clean 85 %');
+
+      // Reduced motion rule disables transition on the mark box.
+      expect(css).toMatch(/@media\s*\(prefers-reduced-motion:\s*reduce\)\s*\{[^}]*\.section-strip-part-box\s*\{[^}]*transition:\s*none;/s);
+    });
   });
 });

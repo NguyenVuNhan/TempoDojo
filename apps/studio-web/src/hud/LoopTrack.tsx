@@ -366,6 +366,17 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, 
                 aria-hidden="true"
               />
             )}
+            {usable &&
+              marks.map((m, i) =>
+                m > 0 && m < length ? (
+                  <span
+                    key={`${m}-${i}`}
+                    className="loop-line-notch"
+                    style={{ left: `${pct(m)}%` }}
+                    aria-hidden="true"
+                  />
+                ) : null,
+              )}
           </>
         ) : (
           <>
