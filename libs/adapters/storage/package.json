@@ -21,6 +21,7 @@
     ]
   },
   "dependencies": {
+    "@tempodojo/core-drumsheet": "*",
     "@tempodojo/core-ladder": "*",
     "@tempodojo/core-metronome": "*",
     "@tempodojo/core-practice": "*",

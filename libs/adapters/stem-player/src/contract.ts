@@ -1,3 +1,4 @@
+import type { SheetAnswer, SheetMark, SheetNews } from '@tempodojo/core-drumsheet';
 import type { MySections, SectionChange, SectionsAnswer, SongLevels } from '@tempodojo/core-songlab';
 import type { VideoPlayer } from '@tempodojo/youtube';
 
@@ -22,6 +23,7 @@ export interface StemSong {
   beats?: [t: number, down: 0 | 1][];
   /** Found sections and drum marks. Missing from an older STEM or if malformed. */
   sections?: SectionsAnswer;
+  sheet?: SheetNews;
 }
 
 /**
@@ -51,6 +53,8 @@ export interface StemApi {
   remove(id: string): Promise<void>;
   /** Playing started. */
   used(id: string): Promise<void>;
+  sheet(id: string): Promise<SheetAnswer>;
+  saveMarks(id: string, marks: SheetMark[]): Promise<{ kept: string[]; marksAt: number }>;
   saveSections(
     id: string,
     body: MySections & { changes: SectionChange[] },
