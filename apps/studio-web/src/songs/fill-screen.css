@@ -62,6 +62,9 @@
   --fill-track-on: var(--fill-on);
   --fill-track-icon: var(--fill-icon);
   --fill-track-word: var(--fill-word);
+  /* Above .fill-wake (z-index: 1) so the upward touch area wins while shown. */
+  position: relative;
+  z-index: 2;
   margin: 0;
   /* Clear of the video above, and of the screen's edge below. */
   padding: 4px 0 calc(6px + var(--fill-safe-bottom));
@@ -88,16 +91,7 @@
 }
 
 .song-screen[data-fill='true'] .loop-rail {
-  height: 48px;
-}
-
-.song-screen[data-fill='true'] .loop-wave-in,
-.song-screen[data-fill='true'] .loop-bracket::before {
-  filter: none;
-}
-
-.song-screen[data-fill='true'] .loop-rail[data-moving='true'] .loop-wave-in {
-  background: color-mix(in srgb, currentColor 22%, transparent);
+  height: 30px;
 }
 
 .song-screen[data-fill='true'] .yt-stage {
