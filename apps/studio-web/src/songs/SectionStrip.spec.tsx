@@ -202,10 +202,10 @@ describe('SectionStrip', () => {
     expect(container.querySelector('.section-strip')).toBeNull();
   });
 
-  it('lines up with LoopTrack via 38 px side padding, takes no touch, and uses dashed/solid outlines', () => {
-    expect(css).toMatch(/\.section-strip\b[^}]*padding:\s*0\s+38px/s);
+  it('lines up with LoopTrack via --loop-side, takes no touch, and uses dashed/solid outlines', () => {
+    expect(css).toMatch(/\.section-strip\b[^}]*padding:\s*0\s+var\(--loop-side,\s*38px\)/s);
     expect(css).toMatch(/\.section-strip\b[^}]*pointer-events:\s*none/s);
-    expect(css).toMatch(/\.section-strip-own\b[^}]*padding:\s*0\s+38px/s);
+    expect(css).toMatch(/\.section-strip-own\b[^}]*padding:\s*0\s+var\(--loop-side,\s*38px\)/s);
     expect(css).toMatch(/\.section-strip-own\b[^}]*pointer-events:\s*none/s);
     expect(css).toMatch(/\.section-strip-part\b[^}]*border:[^;]*dashed/s);
     expect(css).toMatch(/\.section-strip-part\[data-changed='true'\][^}]*border-style:\s*solid/s);
