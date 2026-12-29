@@ -660,15 +660,18 @@ export function YoutubePlayerScreen({
     screenRef.current?.querySelector<HTMLButtonElement>('.dock-play')?.focus();
   };
 
-  const handleLoopSection = (section: Section) => {
-    if (section.range.kind !== 'time') return;
-    const a = roundTenth(section.range.startSec);
-    const b = roundTenth(section.range.endSec);
+  const loopFrom = (from: number, to: number) => {
+    const a = roundTenth(from);
+    const b = roundTenth(to);
     const start = Math.min(a, b);
     const end = Math.max(a, b);
     setLoopPoints(start, end);
     setLoopOn(true);
     videoRef.current?.seek(start);
+  };
+
+  const handleLoopSection = (section: Section) => {
+    if (section.range.kind === 'time') loopFrom(section.range.startSec, section.range.endSec);
   };
 
   const setLoopPointsRef = useRef(setLoopPoints);
@@ -1011,7 +1014,15 @@ export function YoutubePlayerScreen({
       </div>
 
       <section className="deck" aria-label="Loop">
-        <SectionStrip found={found} own={current.sections} time={clock.time} duration={clock.duration}>
+        <SectionStrip
+          found={found}
+          own={current.sections}
+          time={clock.time}
+          duration={clock.duration}
+          loop={loopOn && pointA !== null && pointB !== null ? { start: pointA, end: pointB } : null}
+          // Pressed again, the mark of the running loop lets the song go on.
+          onLoop={(start, end, on) => (on ? setLoopOn(false) : loopFrom(start, end))}
+        >
           <LoopTrack
             length={clock.duration}
             a={pointA}
