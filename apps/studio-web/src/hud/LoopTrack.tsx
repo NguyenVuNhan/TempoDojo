@@ -10,6 +10,10 @@ export interface LoopTrackProps {
   loopOn: boolean;
   /** Playback position in track units. */
   position: number;
+  /** Optional visual readout below the playhead. */
+  time?: string;
+  /** The rail has been rotated clockwise with the screen. */
+  turned?: boolean;
   /** Smallest distance a bracket moves with the arrow keys and snaps to when dragged. */
   step: number;
   /** Shortest loop. */
@@ -37,7 +41,7 @@ interface Draft {
   edge: Edge;
   value: number;
   pointer: number;
-  startX: number;
+  startAxis: number;
   /** How far from its edge the bracket was taken, so it doesn't jump to the finger. */
   grab: number;
   /** Past the slop: until then the press may still be a tap. */
@@ -59,15 +63,17 @@ const keyStep = (key: string): number =>
 /** A press on the rail: a tap until it moves (then it scrubs) or is held still inside the loop (then it carries it). */
 interface Press {
   id: number;
-  x: number;
+  startAxis: number;
   mode: 'tap' | 'scrub' | 'move';
   offset: number;
   hold?: number;
 }
 
 /** The song from end to end with a playhead and draggable [A — B] brackets. */
-export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
+export function LoopTrack({ length, a, b, loopOn, position, time, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
   const rail = useRef<HTMLDivElement>(null);
+  /** The rail as it lay when the finger came down: a notice that moves it must not move what is being dragged. */
+  const held = useRef<DOMRect | null>(null);
   const press = useRef<Press | null>(null);
   const [offset, setOffset] = useState(0);
   const [carrying, setCarrying] = useState(false);
@@ -95,12 +101,17 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
     return edge === 'a' ? Math.max(0, Math.min(end - minGap, snapped)) : Math.min(length, Math.max(start + minGap, snapped));
   };
 
-  const valueAt = (clientX: number) => {
-    const box = rail.current?.getBoundingClientRect();
-    return box && box.width > 0 ? ((clientX - box.left) / box.width) * length : 0;
+  const pointerAxis = (e: PointerEvent<HTMLDivElement>) => (turned ? e.clientY : e.clientX);
+
+  const valueAt = (axis: number) => {
+    const box = held.current ?? rail.current?.getBoundingClientRect();
+    if (!box) return 0;
+    const size = turned ? box.height : box.width;
+    const origin = turned ? box.top : box.left;
+    return size > 0 ? ((axis - origin) / size) * length : 0;
   };
 
-  const timeAt = (clientX: number) => Math.max(0, Math.min(length, valueAt(clientX)));
+  const timeAt = (axis: number) => Math.max(0, Math.min(length, valueAt(axis)));
 
   const commit = (edge: Edge, value: number) => onChange(edge === 'a' ? value : start, edge === 'b' ? value : end);
 
@@ -114,7 +125,7 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
     setScrub(null);
     if (p.mode === 'scrub') onPreview?.(null);
     if (cancel) return;
-    if (p.mode !== 'move') onSeek?.(timeAt(e.clientX));
+    if (p.mode !== 'move') onSeek?.(timeAt(pointerAxis(e)));
     else if (p.offset && a !== null && b !== null) onChange(a + p.offset, b + p.offset);
   };
 
@@ -139,13 +150,16 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         e.stopPropagation();
         if (!usable || e.button > 0 || press.current || draftRef.current) return;
         e.currentTarget.setPointerCapture?.(e.pointerId);
-        setDraft({ edge, value, pointer: e.pointerId, startX: e.clientX, grab: valueAt(e.clientX) - value, moved: false });
+        held.current = rail.current?.getBoundingClientRect() ?? null;
+        const startAxis = pointerAxis(e);
+        setDraft({ edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value, moved: false });
       },
       onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
         const d = draftRef.current;
         if (d?.edge !== edge || d.pointer !== e.pointerId) return;
-        if (!d.moved && Math.abs(e.clientX - d.startX) < TAP_SLOP) return;
-        const next = clampEdge(edge, valueAt(e.clientX) - d.grab);
+        const axis = pointerAxis(e);
+        if (!d.moved && Math.abs(axis - d.startAxis) < TAP_SLOP) return;
+        const next = clampEdge(edge, valueAt(axis) - d.grab);
         if (!d.moved || next !== d.value) onPreview?.(next);
         setDraft({ ...d, moved: true, value: next });
       },
@@ -213,9 +227,10 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         onPointerDown={(e) => {
           if (!usable || !onSeek || e.button > 0 || press.current || draftRef.current) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
-          const p: Press = { id: e.pointerId, x: e.clientX, mode: 'tap', offset: 0 };
+          held.current = rail.current?.getBoundingClientRect() ?? null;
+          const p: Press = { id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0 };
           press.current = p;
-          const at = valueAt(e.clientX);
+          const at = valueAt(p.startAxis);
           if (a !== null && b !== null && at >= a && at <= b) {
             p.hold = window.setTimeout(() => {
               p.mode = 'move';
@@ -226,19 +241,20 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         onPointerMove={(e) => {
           const p = press.current;
           if (!p || p.id !== e.pointerId) return;
+          const axis = pointerAxis(e);
           if (p.mode === 'tap') {
-            if (Math.abs(e.clientX - p.x) < TAP_SLOP) return;
+            if (Math.abs(axis - p.startAxis) < TAP_SLOP) return;
             window.clearTimeout(p.hold);
             p.mode = 'scrub';
           }
           if (p.mode === 'scrub') {
-            const time = timeAt(e.clientX);
+            const time = timeAt(axis);
             setScrub(time);
             onPreview?.(time);
             return;
           }
           if (a === null || b === null) return;
-          const delta = Math.round((valueAt(e.clientX) - valueAt(p.x)) / step) * step;
+          const delta = Math.round((valueAt(axis) - valueAt(p.startAxis)) / step) * step;
           p.offset = Math.max(-a, Math.min(length - b, delta));
           setOffset(p.offset);
         }}
@@ -282,6 +298,8 @@ export function LoopTrack({ length, a, b, loopOn, position, step, minGap, levels
         <div className="loop-bracket" data-edge="b" style={{ left: `${pct(end)}%` }} {...handle('b')}>
           <span aria-hidden="true">B</span>
         </div>
+        {/* Last, so that no bracket or playhead runs through the digits. */}
+        {time && <span className="loop-time" aria-hidden="true">{time}</span>}
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-/* Fullscreen playback: black frame, full-height 16:9 video in the middle, quiet strips left and right. */
+/* Fullscreen playback: 16:9 video above the loop track, with controls on either side. */
 .song-screen[data-fill='true'],
 .fill-strip {
   --fill-icon: #8d939b;
@@ -46,14 +46,57 @@
     minmax(calc(64px + var(--fill-safe-left)), auto)
     minmax(0, 1fr)
     minmax(calc(64px + var(--fill-safe-right)), auto);
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: 'fill-left stage fill-right';
+  grid-template-rows: minmax(0, 1fr) auto;
+  grid-template-areas:
+    'fill-left stage fill-right'
+    'fill-left deck fill-right';
   padding: 0;
   background: #000;
 }
 
-.song-screen[data-fill='true'] :is(.song-head, .deck, .yt-readout) {
+.song-screen[data-fill='true'] :is(.song-head, .yt-readout, .section-strip, .section-strip-own, .section-clean) {
   display: none;
+}
+
+.hud-screen.song-screen[data-fill='true'] > .deck {
+  --fill-track-on: var(--fill-on);
+  --fill-track-icon: var(--fill-icon);
+  --fill-track-word: var(--fill-word);
+  margin: 0;
+  /* Clear of the video above, and of the screen's edge below. */
+  padding: 4px 0 calc(6px + var(--fill-safe-bottom));
+  border: 0;
+  background: #000;
+}
+
+.song-screen[data-fill='true']:has(> .fill-strip[data-dimmed='true']) > .deck {
+  --fill-track-on: var(--fill-on-dim);
+  --fill-track-icon: var(--fill-icon-dim);
+  --fill-track-word: var(--fill-word-dim);
+}
+
+.song-screen[data-fill='true'] > .deck .loop-track {
+  --lime: var(--fill-track-on);
+  --lime-dark: var(--fill-track-icon);
+  --lime-edge: var(--fill-track-icon);
+  --fg: var(--fill-track-icon);
+  --fg-soft: var(--fill-track-word);
+  --glow-lime: none;
+  display: block;
+  padding-block: 0;
+}
+
+.song-screen[data-fill='true'] .loop-rail {
+  height: 48px;
+}
+
+.song-screen[data-fill='true'] .loop-wave-in,
+.song-screen[data-fill='true'] .loop-bracket::before {
+  filter: none;
+}
+
+.song-screen[data-fill='true'] .loop-rail[data-moving='true'] .loop-wave-in {
+  background: color-mix(in srgb, currentColor 22%, transparent);
 }
 
 .song-screen[data-fill='true'] .yt-stage {
@@ -66,6 +109,7 @@
 .song-screen[data-fill='true'] .yt-video-box {
   place-self: center;
   width: min(100cqw, 100cqh * 16 / 9);
+  min-height: 0;
   aspect-ratio: 16 / 9;
 }
 
@@ -333,8 +377,10 @@
     minmax(200px, 1fr)
     64px
     minmax(0, min(300px, calc(100% - 328px - var(--fill-safe-left) - var(--fill-safe-right))));
-  grid-template-rows: minmax(0, 1fr);
-  grid-template-areas: 'fill-left stage fill-right sheet';
+  grid-template-rows: minmax(200px, 1fr) auto;
+  grid-template-areas:
+    'fill-left stage fill-right sheet'
+    'fill-left deck fill-right sheet';
 }
 
 .song-screen[data-fill='true'][data-docked='true'] .yt-stage {

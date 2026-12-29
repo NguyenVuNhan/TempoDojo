@@ -3,7 +3,7 @@ import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
 import { DEFAULT_MIX, YOUTUBE_RATES, fillsBefore, normalizeRange, sectionEnd, sectionTitles, shownList, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
-import type { LostReason, SplitPlayer, SplitState } from '@tempodojo/stem-player';
+import { feltBeats, feltBpm, tempoFinder, type LostReason, type SplitPlayer, type SplitState, type StemSong } from '@tempodojo/stem-player';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
 import { Sheet } from '@tempodojo/ui-kit';
@@ -44,6 +44,9 @@ export interface YoutubePlayerScreenProps {
     open(el: HTMLElement): SplitPlayer;
     drums: boolean;
     hasBeats?: boolean;
+    /** In times of the sound: video time minus `shift`. */
+    beats?: StemSong['beats'];
+    shift?: number;
     onDrums(on: boolean): void;
     onNormal(): void;
     onLost(why: LostReason): void;
@@ -77,6 +80,10 @@ function roundTenth(sec: number): number {
 function applyMix(player: SplitPlayer, mix: SongMix, hasBeats: boolean): void {
   player.setLevels(mix.levels);
   player.setClick(hasBeats && mix.click ? mix.clickLevel : 0);
+}
+
+function splitHasBeats(split: YoutubePlayerScreenProps['split']): boolean {
+  return Boolean(split?.hasBeats ?? split?.beats?.length);
 }
 
 function pickAllowedRate(percent: number, allowed: number[]): number {
@@ -113,6 +120,32 @@ export function YoutubePlayerScreen({
   const currentRef = useRef(current);
   currentRef.current = current;
 
+  const rawBeats = split?.beats;
+  const beatShift = split?.shift ?? 0;
+  const baseFelt = useMemo(() => feltBeats(rawBeats), [rawBeats]);
+  const baseBpm = useMemo(() => feltBpm(baseFelt), [baseFelt]);
+  const felt = useMemo(
+    () => (current.doubleBeats ? feltBeats(rawBeats, true) : baseFelt),
+    [rawBeats, current.doubleBeats, baseFelt],
+  );
+  const currentFeltBpm = useMemo(() => feltBpm(felt), [felt]);
+  /** By video time, like everything else on this page. */
+  const tempoAt = useMemo(() => {
+    const find = tempoFinder(felt);
+    return (time: number) => find(time - beatShift);
+  }, [felt, beatShift]);
+  const following = baseBpm !== null && currentFeltBpm !== null && (current.bpm === null || current.bpm === baseBpm);
+  const canCountIn = following || current.bpm !== null;
+
+  const followingRef = useRef(following);
+  followingRef.current = following;
+  const tempoAtRef = useRef(tempoAt);
+  tempoAtRef.current = tempoAt;
+  const currentFeltBpmRef = useRef(currentFeltBpm);
+  currentFeltBpmRef.current = currentFeltBpm;
+  const canCountInRef = useRef(canCountIn);
+  canCountInRef.current = canCountIn;
+
   const [allowedRates, setAllowedRates] = useState<number[] | null>(null);
   const [playing, setPlaying] = useState(false);
   const saved = song.loop?.kind === 'time' ? song.loop : null;
@@ -122,7 +155,14 @@ export function YoutubePlayerScreen({
   const [count, setCount] = useState<number | null>(null);
   const [loopOn, setLoopOn] = useState(false);
   const [countInOn, setCountInOn] = useState(false);
-  const [bpmInput, setBpmInput] = useState(() => (song.bpm !== null ? String(song.bpm) : ''));
+  const [bpmInput, setBpmInput] = useState(() =>
+    following && currentFeltBpm !== null ? String(currentFeltBpm) : song.bpm !== null ? String(song.bpm) : '',
+  );
+  useEffect(() => {
+    if (following && currentFeltBpm !== null) {
+      setBpmInput(String(currentFeltBpm));
+    }
+  }, [following, currentFeltBpm]);
   const [speedOpen, setSpeedOpen] = useState(false);
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [sectionsOpen, setSectionsOpen] = useState(false);
@@ -299,7 +339,8 @@ export function YoutubePlayerScreen({
     let offLoopPass: (() => void) | undefined;
     if (splitPlayer) {
       if (attempt > 0) splitPlayer.setDrums(drumsRef.current);
-      applyMix(splitPlayer, currentRef.current.mix ?? DEFAULT_MIX, Boolean(splitRef.current?.hasBeats));
+      applyMix(splitPlayer, currentRef.current.mix ?? DEFAULT_MIX, splitHasBeats(splitRef.current));
+      splitPlayer.setDouble(Boolean(currentRef.current.doubleBeats));
       handleState(splitPlayer.state());
       offState = splitPlayer.onState(handleState);
       offLoopPass = splitPlayer.onLoopPass(() => {
@@ -324,7 +365,7 @@ export function YoutubePlayerScreen({
       if (!active || a === null || b === null || countInRunningRef.current) return;
       // YouTube rounds the length up, so a loop to the end is over when the video is.
       resuming.current = true;
-      const playerOwnsLoop = splitPlayerRef.current !== null && !(countIn && currentRef.current.bpm !== null);
+      const playerOwnsLoop = splitPlayerRef.current !== null && !(countIn && canCountInRef.current);
       backToA.current(playerOwnsLoop ? false : lap.current.fromA);
       if (!countInRunningRef.current) video.play();
     });
@@ -366,9 +407,9 @@ export function YoutubePlayerScreen({
   useEffect(() => {
     const sp = splitPlayerRef.current;
     if (!sp) return;
-    const countInActive = countInOn && current.bpm !== null;
+    const countInActive = countInOn && canCountIn;
     sp.setLoop(loopOn && pointA !== null && pointB !== null && !countInActive ? { a: pointA, b: pointB } : null);
-  }, [attempt, hasSplit, loopOn, pointA, pointB, countInOn, current.bpm]);
+  }, [attempt, hasSplit, loopOn, pointA, pointB, countInOn, canCountIn]);
 
   useEffect(() => {
     if (!allowedRates || !videoRef.current) return;
@@ -405,7 +446,10 @@ export function YoutubePlayerScreen({
     if (!video || a === null) return;
     lap.current = { last: null, fromA: false, backAt: performance.now() };
     if (played) onPass();
-    if (played && countIn && currentRef.current.bpm !== null) {
+    const countInBaseBpm = followingRef.current
+      ? (tempoAtRef.current(a) ?? currentFeltBpmRef.current)
+      : currentRef.current.bpm;
+    if (played && countIn && countInBaseBpm !== null) {
       stopCountIn();
       countInRunningRef.current = true;
       // In this order: an ended video would start again on the jump.
@@ -425,7 +469,7 @@ export function YoutubePlayerScreen({
       countInUnsubRef.current = unsub;
       void engineRef.current.start({
         ...DEFAULT_SETTINGS,
-        bpm: Math.round(currentRef.current.bpm * effectiveRateRef.current),
+        bpm: Math.round(countInBaseBpm * effectiveRateRef.current),
         meter: { beatsPerBar: 4, denominator: 4, beatUnit: 'quarter' },
         subdivision: 1,
         countInBars: 0,
@@ -447,7 +491,7 @@ export function YoutubePlayerScreen({
       }
       if (!active || a === null || b === null) return;
       const now = video.time();
-      const playerOwnsLoop = splitPlayerRef.current !== null && !(countIn && currentRef.current.bpm !== null);
+      const playerOwnsLoop = splitPlayerRef.current !== null && !(countIn && canCountInRef.current);
       if (playerOwnsLoop) {
         if (now < b) {
           seen.backAt = -Infinity;
@@ -505,14 +549,30 @@ export function YoutubePlayerScreen({
     if (edge === 'b') setLoopOn(true);
   };
 
+  const handleDoubleBeats = (on: boolean) => {
+    splitPlayerRef.current?.setDouble(on);
+    persist({ doubleBeats: on });
+  };
+
   const commitBpm = () => {
     const trimmed = bpmInput.trim();
-    if (trimmed === '') return;
+    if (trimmed === '') {
+      if (baseBpm === null) return;
+      const shown = currentFeltBpm ?? baseBpm;
+      setBpmInput(String(shown));
+      if (currentRef.current.bpm !== baseBpm) {
+        persist({ bpm: baseBpm });
+      }
+      return;
+    }
     const n = Number(trimmed);
     if (!Number.isFinite(n)) return;
     const rounded = Math.round(n);
     if (rounded < MIN_BPM || rounded > MAX_BPM) return;
     setBpmInput(String(rounded));
+    if (following && rounded === currentFeltBpm) return;
+    // Typing the BPM as it is felt takes the doubling back.
+    if (rounded === baseBpm && currentRef.current.doubleBeats) handleDoubleBeats(false);
     if (rounded !== currentRef.current.bpm) {
       persist({ bpm: rounded });
     }
@@ -685,13 +745,13 @@ export function YoutubePlayerScreen({
   const handleMixPreview = (next: SongMix) => {
     previewingMixRef.current = true;
     const sp = splitPlayerRef.current;
-    if (sp) applyMix(sp, next, Boolean(splitRef.current?.hasBeats));
+    if (sp) applyMix(sp, next, splitHasBeats(splitRef.current));
   };
 
   const handleMixChange = (next: SongMix) => {
     previewingMixRef.current = false;
     const sp = splitPlayerRef.current;
-    if (sp) applyMix(sp, next, Boolean(splitRef.current?.hasBeats));
+    if (sp) applyMix(sp, next, splitHasBeats(splitRef.current));
     persist({ mix: next });
   };
 
@@ -700,7 +760,7 @@ export function YoutubePlayerScreen({
     if (previewingMixRef.current) {
       previewingMixRef.current = false;
       const sp = splitPlayerRef.current;
-      if (sp) applyMix(sp, currentRef.current.mix ?? DEFAULT_MIX, Boolean(splitRef.current?.hasBeats));
+      if (sp) applyMix(sp, currentRef.current.mix ?? DEFAULT_MIX, splitHasBeats(splitRef.current));
     }
   };
 
@@ -803,9 +863,13 @@ export function YoutubePlayerScreen({
   const currentRange = loopOn ? setRange : null;
   const shownA = draft?.a ?? pointA;
   const shownB = draft?.b ?? pointB;
+  let trackTime: string | undefined;
+  if (draft) trackTime = `A ${formatTime(draft.a)} – B ${formatTime(draft.b)}`;
+  else if (clock.duration > 0) trackTime = `${formatTime(clock.time)} / ${formatTime(clock.duration)}`;
   const mix = current.mix ?? DEFAULT_MIX;
-  const hasBeats = Boolean(split?.hasBeats);
+  const hasBeats = splitHasBeats(split);
   const clickOn = mix.click && mix.clickLevel > 0;
+  const headBaseBpm = following ? (tempoAt(clock.time) ?? currentFeltBpm) : current.bpm;
 
   const minuteMarks = Array.from({ length: Math.max(0, Math.ceil(clock.duration / 60) - 1) }, (_, i) => (i + 1) * 60);
   const removeLoopIcon = (
@@ -875,9 +939,9 @@ export function YoutubePlayerScreen({
             </svg>
           </button>
         )}
-        {current.bpm !== null && (
+        {headBaseBpm !== null && (
           <p className="song-bpm">
-            <span className="song-bpm-value">{Math.round(current.bpm * effectiveRate)}</span>
+            <span className="song-bpm-value">{Math.round(headBaseBpm * effectiveRate)}</span>
             <span className="song-bpm-unit">BPM</span>
           </p>
         )}
@@ -946,6 +1010,8 @@ export function YoutubePlayerScreen({
             b={pointB}
             loopOn={loopOn}
             position={clock.time}
+            time={trackTime}
+            turned={fill.turned}
             step={0.5}
             minGap={MIN_LOOP_SEC}
             marks={minuteMarks}
@@ -1147,17 +1213,32 @@ export function YoutubePlayerScreen({
               }}
             />
           </label>
+          {baseBpm !== null && (
+            <p className="deck-hint">
+              {following ? 'Follows the music.' : 'Fixed. Empty the field to follow the music.'}
+            </p>
+          )}
+          {following && (
+            <label className="check">
+              <input
+                type="checkbox"
+                checked={Boolean(current.doubleBeats)}
+                onChange={(e) => handleDoubleBeats(e.target.checked)}
+              />
+              <span>Count twice as fast</span>
+            </label>
+          )}
           <TapButton onTap={tap} taps={taps} />
           <label className="check">
             <input
               type="checkbox"
-              disabled={current.bpm === null}
+              disabled={!canCountIn}
               checked={countInOn}
               onChange={(e) => setCountInOn(e.target.checked)}
             />
             <span>Count-in</span>
           </label>
-          {current.bpm === null && <p className="deck-hint">Add the song&apos;s BPM to count in.</p>}
+          {!canCountIn && <p className="deck-hint">Add the song&apos;s BPM to count in.</p>}
         </section>
         <section className="field song-options-links song-options-links--stack">
           <SectionsButton

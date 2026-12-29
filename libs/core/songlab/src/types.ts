@@ -56,6 +56,8 @@ export interface Song {
   stem?: SongStem | null;
   /** Volumes and click of a split song. Missing: every part 100, click off at 60. */
   mix?: SongMix | null;
+  /** Count the song twice as fast as it feels. */
+  doubleBeats?: boolean;
   /** Sections found by STEM, with the person's own corrections and undo stack. */
   found?: FoundSections | null;
   createdAt: number;

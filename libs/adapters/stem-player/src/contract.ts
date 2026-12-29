@@ -84,6 +84,8 @@ export interface SplitPlayer extends VideoPlayer {
   setLevels(levels: SongLevels): void;
   /** 0–100; 0 is off. Does nothing for a song without beats. */
   setClick(volume: number): void;
+  /** Clicks twice for every beat one feels. */
+  setDouble(on: boolean): void;
   playWithoutPicture(): void;
   state(): SplitState;
   onState(cb: (state: SplitState) => void): () => void;
