@@ -1,5 +1,5 @@
 import type { FoundSections, ScoreInfo, Song, SongStem } from '@tempodojo/core-songlab';
-import type { NotationOptions, NotationPlayer } from '@tempodojo/notation';
+import type { NotationOptions, NotationPlayer, SheetView, SheetViewOptions } from '@tempodojo/notation';
 import type { PdfDoc } from '@tempodojo/pdf';
 import type { SplitPlayer, StemApi, StemSong } from '@tempodojo/stem-player';
 import type { FileRepository, SongRepository, StoredFile } from '@tempodojo/storage';
@@ -8,6 +8,7 @@ import type { VideoPlayer } from '@tempodojo/youtube';
 /** Platform players behind interfaces, so song screens are tested with fakes. */
 export interface PlayerFactories {
   notation(el: HTMLElement, opts: NotationOptions): NotationPlayer;
+  sheet?(el: HTMLElement, opts: SheetViewOptions): Promise<SheetView>;
   video(el: HTMLElement, videoId: string): VideoPlayer;
   split?(el: HTMLElement, song: StemSong, drums: boolean, api: StemApi): SplitPlayer;
   pdf(bytes: Uint8Array): Promise<PdfDoc>;

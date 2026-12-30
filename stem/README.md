@@ -1,6 +1,6 @@
 # STEM, the practice player
 
-> **Before TempoDojo is sold, shows adverts or charges for codes, SongFormer must go or MuQ needs a licence. This also goes for anything
+> **Before TempoDojo is sold, shows adverts or charges for codes, ADTOF and its drum sheet drafts must go, and SongFormer must go or MuQ needs a licence. This also goes for anything
 > trained from it.** See [LICENCES.md](LICENCES.md).
 
 The service behind TempoDojo's songs without drums, and its own web app. It came from a separate project and keeps its own tools:
@@ -82,4 +82,5 @@ Splitting: BS-Roformer SW, through [audio-separator](https://github.com/nomadkar
 Beats: [Beat This!](https://github.com/CPJKU/beat_this). Slowing down:
 [Signalsmith Stretch](https://signalsmith-audio.co.uk/code/stretch/) (MIT).
 Sections: [SongFormer](https://github.com/ASLP-lab/SongFormer) by ASLP-lab (CC BY 4.0), with MuQ and MusicFM, compared with
-[All-in-one](https://github.com/mir-aidj/all-in-one) by Taejun Kim. See [LICENCES.md](LICENCES.md).
+[All-in-one](https://github.com/mir-aidj/all-in-one) by Taejun Kim.
+Drum sheet drafts: [ADTOF](https://github.com/MZehren/ADTOF) by M. Zehren, M. Alunno and P. Bientinesi (CC BY-NC-SA 4.0). See [LICENCES.md](LICENCES.md).

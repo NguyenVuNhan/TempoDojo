@@ -7,6 +7,10 @@ import type { PlayerFactories } from './types';
 /** The real players. Loaded on demand (alphaTab and pdf.js are large), see App. */
 export const defaultPlayers: PlayerFactories = {
   notation: createAlphaTabPlayer,
+  async sheet(el, opts) {
+    const { createSheetView } = await import('./sheet-view');
+    return createSheetView(el, opts);
+  },
   video: createYouTubePlayer,
   split: openSplit,
   pdf: openPdf,

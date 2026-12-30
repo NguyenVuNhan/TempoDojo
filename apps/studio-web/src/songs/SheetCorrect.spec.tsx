@@ -1,0 +1,307 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { Hit } from '@tempodojo/core-drumsheet';
+import type { SheetView } from '@tempodojo/notation';
+import type { SheetRepository, StoredSheet } from '@tempodojo/storage';
+import { FakeEngine } from '../metronome/test-utils';
+import { FakeSplitPlayer, fakeStem } from '../stem/test-utils';
+import { useDrumSheet } from '../stem/useDrumSheet';
+import { fakeFactories, songRow } from './test-utils';
+import { YoutubePlayerScreen } from './YoutubePlayerScreen';
+
+const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
+const click = (name: string | RegExp) => fireEvent.click(button(name));
+const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+const pressed = (name: string) => button(name).getAttribute('aria-pressed') === 'true';
+const reset = "Back to STEM's draft";
+
+beforeEach(() => vi.useFakeTimers());
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  vi.useRealTimers();
+});
+
+// Use the real offline mark and undo paths. Split time 0 is video time 3.
+async function setup(hits: Hit[] = [], { pickup = false, loop = false, drums = false, strict = false } = {}) {
+  const song = songRow('local', {
+    kind: 'youtube', youtubeId: 'dQw4w9WgXcQ', stem: { id: 'split', drums, ready: true },
+    bpm: 120, loop: { kind: 'time', startSec: 5, endSec: 7 },
+    trainer: { startPercent: 50, targetPercent: 100, stepPercent: 25, everyPasses: 1 },
+    mix: { levels: { drums: 0, guitar: 75 }, click: false, clickLevel: 50 },
+  });
+  const library = {
+    loaded: true, songs: [song], rename: vi.fn(), update: vi.fn(), touch: vi.fn(), remove: vi.fn(),
+    file: vi.fn(), importFile: vi.fn(), addYoutube: vi.fn(),
+  };
+  const stem = fakeStem({ access: { kind: 'off' } });
+  let row: StoredSheet | undefined = {
+    songId: song.id, duration: 8, unsent: [],
+    beats: Array.from({ length: 16 }, (_, i) => [i / 2, i % 4 === (pickup ? 1 : 0) ? 1 : 0]),
+    answer: { state: 'ready', run: 'a', marksAt: 0, hits, marks: [], doubt: null },
+  };
+  const sheets: SheetRepository = {
+    get: async () => row,
+    all: async () => row ? [row] : [],
+    async update(_, change) { row = change(row); },
+  };
+  const player = new FakeSplitPlayer();
+  player.t = 3;
+  player.length = 11;
+  const split = {
+    open: () => player, shift: 3, drums, onNormal: vi.fn(), onDrums: vi.fn(), onLost: vi.fn(), onEnterCode: vi.fn(),
+  };
+  const view = {
+    show: vi.fn(), follow: vi.fn(), setLoop: vi.fn(), setLayout: vi.fn(), setBar: vi.fn(),
+    onTap: vi.fn<SheetView['onTap']>(() => vi.fn()), destroy: vi.fn(),
+  };
+  const players = {
+    ...fakeFactories().factories,
+    async sheet(el: HTMLElement) {
+      el.append(document.createElement('canvas'));
+      return { ...view, destroy: () => { view.destroy(); el.replaceChildren(); } };
+    },
+  };
+  const engine = new FakeEngine();
+  const onTransport = vi.fn();
+  const onBack = vi.fn();
+  function Page() {
+    const tools = useDrumSheet(song, stem, null, false, sheets);
+    return (
+      <YoutubePlayerScreen
+        song={song} library={library} players={players} engine={engine} exercises={[]} onBack={onBack}
+        onOpenExercise={vi.fn()} onTransport={onTransport} split={split} tools={tools}
+      />
+    );
+  }
+  const page = render(<Page />, { reactStrictMode: strict });
+  await tick(250);
+  if (loop) fireEvent.click(screen.getByRole('checkbox', { name: 'Loop' }));
+  click('Sheet');
+  await tick();
+  click('Correct');
+  return { ...page, player, view, split, library, onTransport, marks: () => row?.unsent ?? [] };
+}
+
+it('keeps the visible score when a late Strict Mode view clears its drawing area', async () => {
+  const { view } = await setup([], { strict: true });
+  expect(view.destroy).toHaveBeenCalledOnce();
+  expect(document.querySelectorAll('.gp-score canvas')).toHaveLength(1);
+});
+
+it('opens the playing beat from the precise clock and keeps sheet taps inside the editor', async () => {
+  const { player, view } = await setup();
+  click('Done');
+  click('Play');
+  player.t = 6.52;
+  click('Correct');
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 1, beat: 3 });
+  expect(document.activeElement).toBe(button('Done'));
+  act(() => view.onTap.mock.calls[0][0](2.5));
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 1, beat: 1 });
+  expect(player.time()).toBe(6.52);
+});
+
+it('adds and removes a note immediately offline, and undoes each tap', async () => {
+  const { marks, view } = await setup();
+  expect(button('Undo').disabled).toBe(true);
+  click('Beat 2');
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 0, beat: 1 });
+  click('Snare, 2 and');
+  expect(pressed('Snare, 2 and')).toBe(true);
+  click('Snare, 2 and');
+  expect(pressed('Snare, 2 and')).toBe(false);
+  expect(marks()).toMatchObject([
+    { say: 'is', t: 0.75, kind: 'snare', bar: [0, 2] },
+    { say: 'not', t: 0.75, kind: 'snare', bar: [0, 2] },
+  ]);
+  click('Undo');
+  expect(pressed('Snare, 2 and')).toBe(true);
+  click('Undo');
+  expect(pressed('Snare, 2 and')).toBe(false);
+  expect(button('Undo').disabled).toBe(true);
+});
+
+it('confirms and removes a late grey hit at its own time, with the drum family', async () => {
+  const { marks } = await setup([[0.06, 'tom.high', 1, 0.3]]);
+  expect(button('Beat 1, 1 unsure').textContent).toContain('•');
+  expect(button('Tom, 1, unsure').textContent).toBe('?');
+  click('Tom, 1, unsure');
+  expect(pressed('Tom, 1')).toBe(true);
+  click('Tom, 1');
+  expect(pressed('Tom, 1')).toBe(false);
+  expect(marks()).toMatchObject([
+    { say: 'is', kind: 'tom', t: 0.06 },
+    { say: 'not', kind: 'tom', t: 0.06 },
+  ]);
+  click('Undo');
+  expect(pressed('Tom, 1')).toBe(true);
+  click('Undo');
+  expect(pressed('Tom, 1, unsure')).toBe(true);
+});
+
+it('uses indexes for a pickup, bounds the arrows and can approve a bar with no notes', async () => {
+  const { marks, view } = await setup([], { pickup: true });
+  expect(document.querySelector('.correct-bar strong')?.textContent).toBe('Bar 0');
+  expect(button('Previous bar').disabled).toBe(true);
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 0, beat: 0 });
+  click('Bar is right');
+  expect(marks()[0]).toMatchObject({ say: 'right', notes: [], bar: [0, 0.5] });
+  expect(screen.getByText('No grey notes left.')).toBeTruthy();
+  click('Undo');
+  expect(marks()[1]).toMatchObject({ say: 'undo', of: marks()[0].id });
+  for (let i = 0; i < 4; i++) click('Next bar');
+  expect(button('Next bar').disabled).toBe(true);
+  click('Previous bar');
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 3, beat: 0 });
+});
+
+it('keeps early hits and details in right, skips white bars, wraps and reports the last grey note', async () => {
+  const { marks, view } = await setup([
+    [0, 'kick', 1, 0.3], [1.98, 'cymbal.ride', 1, 0.1], [2.5, 'hihat.open', 1, 1], [7, 'snare', 1, 0.2],
+  ]);
+  click('Next bar');
+  click('Bar is right');
+  expect(marks()[0]).toMatchObject({ say: 'right', bar: [2, 4], notes: [[1.98, 'cymbal.ride'], [2.5, 'hihat.open']] });
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 3, beat: 2 });
+  click('Bar is right');
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 0, beat: 0 });
+  click('Bar is right');
+  expect(screen.getByText('No grey notes left.')).toBeTruthy();
+  expect(pressed('Kick, 1')).toBe(true);
+  click('Undo');
+  expect(pressed('Kick, 1, unsure')).toBe(true);
+});
+
+it.each([3, 6, 8])('offers %i places without saving a division and undoes a new note', async division => {
+  const { marks } = await setup();
+  for (const count of [4, 6, 8]) {
+    if (count === division) break;
+    click(`Notes ${count}`);
+  }
+  expect(button(`Notes ${division}`)).toBeTruthy();
+  expect(marks()).toEqual([]);
+  const row = screen.getAllByRole('button', { name: /^Kick,/ });
+  expect(row).toHaveLength(division);
+  fireEvent.click(row[1]);
+  expect(marks()[0]).toMatchObject({ say: 'is', t: 0.5 / division, kind: 'kick' });
+  expect(row[1].getAttribute('aria-pressed')).toBe('true');
+  click('Undo');
+  expect(row[1].getAttribute('aria-pressed')).toBe('false');
+});
+
+it('takes back several notes in one step when the displayed grid groups them', async () => {
+  const { marks } = await setup([[0, 'kick', 1, 1], [0.0625, 'kick', 1, 1], [0.1875, 'snare', 1, 1]]);
+  click('Notes 8');
+  click('Kick, 1');
+  expect(marks()).toHaveLength(2);
+  expect(marks()[0].at).toBe(marks()[1].at);
+  click('Undo');
+  click('Notes 3');
+  click('Notes 4');
+  click('Notes 6');
+  expect(pressed('Kick, 1 place 1 of 8')).toBe(true);
+  expect(pressed('Kick, 1 place 2 of 8')).toBe(true);
+});
+
+it('moves through cells with arrows and Space presses the focused button without playing', async () => {
+  const { player } = await setup();
+  vi.useRealTimers();
+  const user = userEvent.setup();
+  button('Kick, 1').focus();
+  await user.keyboard('{ArrowUp}{ArrowRight}{ArrowRight} ');
+  expect(document.activeElement).toBe(button('Snare, 1 and'));
+  expect(pressed('Snare, 1 and')).toBe(true);
+  expect(player.play).not.toHaveBeenCalled();
+});
+
+it('asks before returning to the whole split draft and lets Undo restore the correction', async () => {
+  const { marks } = await setup();
+  click('Done');
+  click('Song options');
+  expect(screen.queryByText(reset)).toBeNull();
+  click('Done');
+  click('Correct');
+  click('Kick, 1');
+  click('Done');
+  click('Song options');
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  click(reset);
+  expect(marks()).toHaveLength(1);
+  click(reset);
+  expect(confirm).toHaveBeenCalledTimes(2);
+  expect(marks()[1]).toMatchObject({ say: 'draft', bar: [0, 8] });
+  click('Correct');
+  expect(pressed('Kick, 1')).toBe(false);
+  click('Undo');
+  expect(pressed('Kick, 1')).toBe(true);
+});
+
+it.each(['Done', 'Escape', 'Back', 'Video', 'Fill screen', 'ended', 'unmount'])(
+  'restores the trainer loop and muted drums on %s without logging practice',
+  async exit => {
+    const { player, view, library, onTransport, split, unmount } = await setup([], { loop: true });
+    expect(view.setBar).toHaveBeenLastCalledWith({ bar: 1, beat: 0 });
+    click('Next bar');
+    click('Hear bar');
+    expect(player.setLoop).toHaveBeenLastCalledWith({ a: 7, b: 9 });
+    expect(player.setDrums).toHaveBeenLastCalledWith(true);
+    expect(player.setLevels).toHaveBeenLastCalledWith({ drums: 100, guitar: 75 });
+    expect(player.seek).toHaveBeenLastCalledWith(7);
+    expect(player.play).toHaveBeenCalledOnce();
+    act(() => player.emitLoopPass());
+    await tick(500);
+    expect(player.seek).toHaveBeenLastCalledWith(7);
+    expect(player.setRate).toHaveBeenLastCalledWith(0.5);
+    if (exit === 'Escape') fireEvent.keyDown(window, { key: 'Escape' });
+    else if (exit === 'ended') act(() => player.emitEnded());
+    else if (exit === 'unmount') unmount();
+    else click(exit);
+    expect(player.setLoop).toHaveBeenLastCalledWith({ a: 5, b: 7 });
+    expect(player.setDrums).toHaveBeenLastCalledWith(false);
+    expect(player.setLevels).toHaveBeenLastCalledWith({ drums: 0, guitar: 75 });
+    expect(player.time()).toBe(5);
+    expect(split.onDrums).not.toHaveBeenCalled();
+    expect(onTransport).not.toHaveBeenCalled();
+    expect(library.update).not.toHaveBeenCalled();
+    if (exit === 'Done' || exit === 'Escape') {
+      expect(document.activeElement).toBe(button('Correct'));
+      expect(view.setBar).toHaveBeenLastCalledWith(null);
+      act(() => player.emitLoopPass());
+      expect(player.setRate).toHaveBeenLastCalledWith(0.75);
+    }
+  },
+);
+
+it('follows bar changes while listening, then restores an inactive loop and enabled drums', async () => {
+  const { player } = await setup([], { drums: true });
+  click('Hear bar');
+  expect(player.setLoop).toHaveBeenLastCalledWith({ a: 3, b: 5 });
+  click('Next bar');
+  expect(player.setLoop).toHaveBeenLastCalledWith({ a: 5, b: 7 });
+  click('Hear bar');
+  expect(player.setLoop).toHaveBeenLastCalledWith(null);
+  expect(player.setDrums).toHaveBeenLastCalledWith(true);
+  expect(pressed('Hear bar')).toBe(false);
+});
+
+it.each([[320, 568], [390, 844], [844, 390]])('keeps every field 48 px high at %ix%i', async (width, height) => {
+  vi.stubGlobal('innerWidth', width);
+  vi.stubGlobal('innerHeight', height);
+  const style = document.createElement('style');
+  style.textContent = readFileSync(resolve(import.meta.dirname, 'sheet-correct.css'), 'utf8');
+  document.head.append(style);
+  try {
+    await setup();
+    click('Notes 4');
+    click('Notes 6');
+    const cells = document.querySelectorAll('.beat-row button');
+    expect(cells).toHaveLength(40);
+    for (const cell of cells) expect(getComputedStyle(cell).height).toBe('48px');
+  } finally {
+    style.remove();
+  }
+});

@@ -232,7 +232,8 @@
 }
 
 /* The count before the music, read from the stool. Over the GP score it never takes touch; YouTube forbids anything over its player. */
-.stage:not(.yt-stage) .stage-count {
+.stage:not(.yt-stage) .stage-count,
+.sheet-stage .stage-count {
   position: absolute;
   inset: 0;
   z-index: 1;
@@ -246,7 +247,7 @@
   pointer-events: none;
 }
 
-.yt-stage .stage-count {
+.yt-stage .yt-count {
   margin: 0;
   color: var(--amber);
   font: 800 clamp(1.75rem, 9vw, 3.5rem) / 1 var(--font);
@@ -813,6 +814,36 @@
   fill: none;
   stroke: currentColor;
   stroke-width: 2;
+}
+
+.song-head .song-view {
+  align-content: center;
+  gap: 2px;
+  padding: 0;
+  font: 700 0.75rem/1 var(--font);
+}
+
+.song-head .song-view svg {
+  width: 20px;
+  height: 20px;
+}
+
+.song-head .song-view:active {
+  background: var(--lime);
+  color: var(--bg);
+}
+
+@media (max-width: 479px) {
+  /* The short hint or a partial timestamp would be cut off beside both view controls. */
+  .song-head:has(.song-view) .song-sub:not(:has([role='status'])) {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .song-head:has(.song-view) .song-bpm {
+    display: none;
+  }
 }
 
 /* Sections entry button in Song options and All settings. */

@@ -26,7 +26,12 @@ SILENCE_LIMIT = 300
 NOTED_EVERY = 60
 MOST_TRIES = 3
 MAX_RAW_BYTES = 1_000_000
+MAX_HITS = 20_000
+MAX_HEARD_BYTES = 600_000
 MAX_LABEL = 40
+HITS_PREFIX = "hits."
+_DOUBTS = frozenset({None, "soft", "few"})
+_HIT_KIND = re.compile(r"[a-z]+(?:\.[a-z]+)?", re.ASCII)
 MAX_SECTIONS_BYTES = 15_000
 MAX_CHANGES = 10
 MAX_NAME_CHARS = 40
@@ -62,9 +67,15 @@ def _read_beats(folder: Path) -> list[dict[str, Any]]:
     ]
 
 
-def _finite_time(value: Any, limit: float) -> float:
+def _finite_time(value: Any, limit: float, label: str = "Section") -> float:
     if type(value) not in (int, float) or not math.isfinite(value) or not (0.0 <= value <= limit):
-        raise BadFile("Section times must be finite and within the song.")
+        raise BadFile(f"{label} times must be finite and within the song.")
+    return float(value)
+
+
+def _unit_score(value: Any, label: str) -> float:
+    if type(value) not in (int, float) or not math.isfinite(value) or not (0.0 <= value <= 1.0):
+        raise BadFile(f"{label} must be a number from 0 to 1.")
     return float(value)
 
 
@@ -100,6 +111,38 @@ def _validate_raw(model: str, raw: Any, duration: float) -> str:
             if end <= start or (prev_end is not None and start < prev_end):
                 raise BadFile("Drum fills must rise without overlapping.")
             prev_end = end
+        return encoded
+
+    if model.startswith(HITS_PREFIX):
+        if set(raw) != {"format", "hits", "doubt", "heard"}:
+            raise BadFile("Hit data must contain format, hits, doubt and heard.")
+        if type(raw["format"]) is not int or raw["format"] != 1:
+            raise BadFile("Hit format must be 1.")
+        if raw["doubt"] not in _DOUBTS:
+            raise BadFile("Hit doubt must be null, soft or few.")
+        heard = raw["heard"]
+        if not isinstance(heard, dict):
+            raise BadFile("Heard data must be a JSON object.")
+        if len(json.dumps(heard, separators=(",", ":"), allow_nan=False).encode("utf-8")) > MAX_HEARD_BYTES:
+            raise BadFile("Heard data exceeds 600 kB.")
+        hits = raw["hits"]
+        if not isinstance(hits, list):
+            raise BadFile("Hits must be a list.")
+        if len(hits) > MAX_HITS:
+            raise BadFile(f"At most {MAX_HITS} hits are allowed.")
+        prev_t: float | None = None
+        for hit in hits:
+            if not isinstance(hit, list) or len(hit) != 4:
+                raise BadFile("Each hit must be a [t, kind, strength, sure] list.")
+            t = _finite_time(hit[0], limit, "Hit")
+            if prev_t is not None and t < prev_t:
+                raise BadFile("Hit times must rise.")
+            kind = hit[1]
+            if not isinstance(kind, str) or len(kind) > MAX_LABEL or _HIT_KIND.fullmatch(kind) is None:
+                raise BadFile("Hit kind must be 1 to 40 lowercase letters with an optional dot detail.")
+            _unit_score(hit[2], "Hit strength")
+            _unit_score(hit[3], "Hit sureness")
+            prev_t = t
         return encoded
 
     if set(raw) != {"segments"} or not isinstance(raw["segments"], list):
@@ -356,7 +399,7 @@ class Sections:
                 )
                 shown_json: str | None = None
                 rules: int | None = None
-                if model != "drums":
+                if model != "drums" and not model.startswith(HITS_PREFIX):
                     song_row = db.execute(
                         "SELECT duration, beats FROM section_songs WHERE song_id = ?", (song_id,)
                     ).fetchone()
@@ -518,7 +561,9 @@ class Sections:
         tries: dict[tuple[str, str, str], tuple[int, float]],
         now: float,
     ) -> tuple[dict[str, Any], str, str] | None:
-        for group in _MODEL_GROUPS:
+        hit_models = tuple(sorted(name for name in models if name.startswith(HITS_PREFIX)))
+        groups = (_MODEL_GROUPS[0], hit_models, _MODEL_GROUPS[1])
+        for group in groups:
             for song in ready:
                 for model in group:
                     version = models.get(model)

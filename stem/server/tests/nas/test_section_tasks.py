@@ -556,7 +556,7 @@ def test_parts_download_done_storage_and_raw_validation(sec):
 
 
 def test_schema_2_database_with_ready_songs_migrates_and_claims_tasks(tmp_path):
-    assert (SCHEMA, NEWEST_SCHEMA) == (3, 4)
+    assert (SCHEMA, NEWEST_SCHEMA) == (4, 4)
 
     # Set up a schema-2 database with existing user data and two ready songs on disk.
     db_path = tmp_path / "app.db"
@@ -576,7 +576,7 @@ def test_schema_2_database_with_ready_songs_migrates_and_claims_tasks(tmp_path):
     # Migrate in place from schema 2 to schema 3.
     migrate(tmp_path)
     with closing(sqlite3.connect(db_path)) as db:
-        assert db.execute("PRAGMA user_version").fetchone()[0] == 3
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 4
         assert db.execute("SELECT name FROM people").fetchall() == [("Olive",)]
     with closing(sqlite3.connect(tmp_path / "backup" / "pre-migration.db")) as saved:
         assert saved.execute("PRAGMA user_version").fetchone()[0] == 2

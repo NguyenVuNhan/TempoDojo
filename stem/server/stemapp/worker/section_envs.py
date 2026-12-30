@@ -19,8 +19,9 @@ import threading
 import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
+from stemapp.shared import PARTS
 from stemapp.worker.children import OWN_GROUP
 
 logger = logging.getLogger(__name__)
@@ -57,6 +58,8 @@ class Finder:
     program: str
     project: str
     files: tuple[ModelFile, ...]
+    device: Literal["cuda", "cpu"] = "cuda"
+    parts: tuple[str, ...] = PARTS
 
 
 def _hf(repo: str, rev: str, filename: str, path: str, size: int, sha256: str, licence: str) -> ModelFile:
@@ -86,6 +89,7 @@ _W2V2_REV = "6b36ef01c6443c67ae7ed0822876d091ab50e4aa"
 _SONGFORMER_CODE_REV = "139b2aa3b14bd1c6d961d0994e9fc975f1ef7fd5"
 _MUSICFM_CODE_REV = "b83ebedb401bcef639b26b05c0c8bee1dc2dfe71"
 _ALLINONE_REV = "379e5fd010b3fdd0ee8381ff8cbcfa51d70b5c19"
+_ADTOF_REV = "d0e809bb1c1b6fe8a4a00c576852117a0636ab5a"
 
 _ALLINONE_SNAP = f"hub/models--taejunkim--allinone/snapshots/{_ALLINONE_REV}"
 
@@ -238,6 +242,27 @@ FINDERS: tuple[Finder, ...] = (
             ),
         ),
     ),
+    # Before TempoDojo is sold, shows adverts or charges for codes, ADTOF must be replaced and its
+    # drafts deleted.
+    Finder(
+        model="hits.adtof",
+        version="d0e809b-2",
+        program="find_hits.py",
+        project="",
+        device="cpu",
+        parts=PARTS,
+        files=(
+            _hf(
+                "thebluescreen/adtof-drums-onnx",
+                _ADTOF_REV,
+                "adtof_frame_rnn.onnx",
+                "adtof.onnx",
+                2171762,
+                "189ca3c2bc7339a5f0fdc0bb11069d4bcc4fafabd142e945228c368c379b6227",
+                "CC BY-NC-SA 4.0",
+            ),
+        ),
+    ),
 )
 
 _CHECK_IMPORTS: dict[str, tuple[str, ...]] = {
@@ -272,15 +297,22 @@ class _Stopped(Exception):
     pass
 
 
-def _finder_for(model: str) -> Finder:
+def finder_for(model: str) -> Finder | None:
     for finder in FINDERS:
         if finder.model == model:
             return finder
-    raise KeyError(model)
+    return None
+
+
+def _finder_for(model: str) -> Finder:
+    finder = finder_for(model)
+    if finder is None:
+        raise KeyError(model)
+    return finder
 
 
 def _project_dir(finder: Finder) -> Path | None:
-    if not SECTIONS_DIR.is_dir():
+    if not finder.project or not SECTIONS_DIR.is_dir():
         return None
     project = SECTIONS_DIR / finder.project
     if not (project / "uv.lock").is_file():
@@ -409,17 +441,20 @@ def _active_env(home: Path, finder: Finder) -> Path | None:
 
 
 def ready(home: Path) -> dict[str, str]:
-    if not SECTIONS_DIR.is_dir():
-        return {}
     available: dict[str, str] = {}
     for finder in FINDERS:
-        if _active_env(home, finder) is not None and _models_are_ready(home, finder):
-            available[finder.model] = finder.version
+        if not _models_are_ready(home, finder):
+            continue
+        if finder.project and _active_env(home, finder) is None:
+            continue
+        available[finder.model] = finder.version
     return available
 
 
 def command(home: Path, model: str) -> list[str]:
     finder = _finder_for(model)
+    if not finder.project:
+        return [sys.executable, str(_HERE.parent / finder.program)]
     env_dir = _active_env(home, finder)
     if env_dir is None:
         raise FileNotFoundError(f"{model} environment is not ready")
@@ -650,43 +685,39 @@ def _install_models(home: Path, finder: Finder, stop: threading.Event) -> None:
     logger.info("Model files ready for %s (%s)", finder.model, finder.version)
 
 
+def _finder_needs_work(home: Path, finder: Finder) -> bool:
+    if not finder.project:
+        return not _models_are_ready(home, finder)
+    project = _project_dir(finder)
+    if project is None:
+        return False
+    lock_hash = _lock_sha256(project)
+    env_dir = home / "envs" / f"{finder.model}-{lock_hash[:12]}"
+    return not _env_is_ready(env_dir, finder, expected_lock=lock_hash) or not _models_are_ready(home, finder)
+
+
 def _needs_work(home: Path) -> bool:
-    for finder in FINDERS:
-        project = _project_dir(finder)
-        if project is None:
-            continue
-        lock_hash = _lock_sha256(project)
-        env_dir = home / "envs" / f"{finder.model}-{lock_hash[:12]}"
-        if not _env_is_ready(env_dir, finder, expected_lock=lock_hash) or not _models_are_ready(home, finder):
-            return True
-    return False
+    return any(_finder_needs_work(home, finder) for finder in FINDERS)
 
 
 def install(home: Path, stop: threading.Event) -> None:
-    if not SECTIONS_DIR.is_dir():
-        return
     while not stop.is_set():
-        if not _needs_work(home):
+        pending = [finder for finder in FINDERS if _finder_needs_work(home, finder)]
+        if not pending:
             return
-        free = _free_bytes(home)
-        if free < MIN_FREE_BYTES:
-            logger.warning(
-                "Section models need 20 GB of free space; %.1f GB available. Trying again tomorrow.",
-                free / 1024**3,
-            )
-            stop.wait(DISK_RETRY_WAIT)
-            continue
+
+        own_python = [finder for finder in pending if not finder.project]
+        env_finders = [finder for finder in pending if finder.project]
 
         disk_full = False
+        low_disk = False
         had_error = False
-        for finder in FINDERS:
+
+        # Finders with project="" use the worker's own Python, install no environment and skip the 20 GB check.
+        for finder in own_python:
             if stop.is_set():
                 return
-            project = _project_dir(finder)
-            if project is None:
-                continue
             try:
-                _install_env(home, finder, project, stop)
                 _install_models(home, finder, stop)
             except _Stopped:
                 return
@@ -701,11 +732,44 @@ def install(home: Path, stop: threading.Event) -> None:
                 logger.warning("Installing %s failed: %s", finder.model, error)
                 had_error = True
 
+        if env_finders and not disk_full and not stop.is_set():
+            free = _free_bytes(home)
+            if free < MIN_FREE_BYTES:
+                logger.warning(
+                    "Section models need 20 GB of free space; %.1f GB available. Trying again tomorrow.",
+                    free / 1024**3,
+                )
+                low_disk = True
+            else:
+                for finder in env_finders:
+                    if stop.is_set():
+                        return
+                    project = _project_dir(finder)
+                    if project is None:
+                        continue
+                    try:
+                        _install_env(home, finder, project, stop)
+                        _install_models(home, finder, stop)
+                    except _Stopped:
+                        return
+                    except OSError as error:
+                        if error.errno == errno.ENOSPC:
+                            logger.warning("Section models ran out of disk space. Trying again tomorrow.")
+                            disk_full = True
+                            break
+                        logger.warning("Installing %s failed: %s", finder.model, error)
+                        had_error = True
+                    except Exception as error:
+                        logger.warning("Installing %s failed: %s", finder.model, error)
+                        had_error = True
+
         if stop.is_set():
             return
         if disk_full:
             stop.wait(DISK_RETRY_WAIT)
         elif had_error:
             stop.wait(ERROR_RETRY_WAIT)
+        elif low_disk:
+            stop.wait(DISK_RETRY_WAIT)
         else:
             return

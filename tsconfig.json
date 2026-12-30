@@ -31,6 +31,9 @@
       "path": "./libs/core/songlab"
     },
     {
+      "path": "./libs/core/drumsheet"
+    },
+    {
       "path": "./libs/adapters/notation"
     },
     {

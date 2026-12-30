@@ -235,14 +235,18 @@ def _no_retry_stop() -> threading.Event:
 
 def test_finders_metadata_and_pinned_urls():
     models = [f.model for f in section_envs.FINDERS]
-    assert models == ["songformer", "allinone"]
+    assert models == ["songformer", "allinone", "hits.adtof"]
 
     by_model = {f.model: f for f in section_envs.FINDERS}
     for finder in section_envs.FINDERS:
         assert finder.version
         assert (Path(section_envs.__file__).resolve().parent / finder.program).is_file()
-        assert (ROOT / "sections" / finder.project / "pyproject.toml").is_file()
-        assert (ROOT / "sections" / finder.project / "uv.lock").is_file()
+        # Without a project a program runs in the worker's own Python.
+        if finder.project:
+            assert (ROOT / "sections" / finder.project / "pyproject.toml").is_file()
+            assert (ROOT / "sections" / finder.project / "uv.lock").is_file()
+        else:
+            assert finder.device == "cpu"
         assert finder.files
         for mf in finder.files:
             assert mf.url.startswith("https://")

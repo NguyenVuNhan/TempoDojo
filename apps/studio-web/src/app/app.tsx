@@ -13,6 +13,7 @@ import {
   type BackupData,
   type EventRepository,
   type FileRepository,
+  type SheetRepository,
   type SongRepository,
   type KvRepository,
   type PrefsRepository,
@@ -59,6 +60,7 @@ export interface AppDeps {
   events: EventRepository;
   progress: ProgressRepository;
   prefs: PrefsRepository;
+  sheets?: SheetRepository;
   songs: SongRepository;
   files: FileRepository;
   /** Song players; when absent the real ones load on first use (alphaTab and pdf.js are large). */
@@ -83,6 +85,7 @@ function getDefaultDeps(): AppDeps {
       events: r.events,
       progress: r.progress,
       prefs: r.prefs,
+      sheets: r.sheets,
       songs: r.songs,
       files: r.files,
       stemApi: createStemApi(),
@@ -198,6 +201,7 @@ export function App({ deps }: { deps?: AppDeps }) {
             key={openSong.id}
             {...common}
             stem={stem}
+            sheets={resolved.sheets}
             engine={resolved.engine}
             exercises={ladder.catalogue}
             onOpenExercise={openExerciseFromSong}

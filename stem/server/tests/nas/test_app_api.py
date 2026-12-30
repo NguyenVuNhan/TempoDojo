@@ -61,7 +61,7 @@ def calls(app):
     """Every route there is, with something in each gap, so that a new one can't be forgotten."""
     found = [(method, route.path.format(entry_id="f" * 16, part="drums", name="0000.m4a"))
              for route in app.routes for method in route.methods - {"HEAD"}]
-    assert len(found) == 9
+    assert len(found) == 11
     return found
 
 
@@ -113,6 +113,7 @@ def test_from_the_code_to_playing(api, nas, clock):
         "id": song["id"], "video": "aqz-KE-bpKQ", "title": "Tune", "artist": "Band", "status": "waiting", "progress": 0,
         "error": None, "worker": "away", "duration": 0, "frames": 0, "pieces": 0, "beats": [], "shift": 0,
         "sections": {"state": "waiting", "run": None, "list": [], "drums": {"changes": [], "fills": []}, "mine": None},
+        "sheet": {"state": "waiting", "run": None, "marksAt": 0},
     }
     url = f"/app/v1/songs/{song['id']}"
     early = person.http.get(f"{url}/drums/0000.m4a")
