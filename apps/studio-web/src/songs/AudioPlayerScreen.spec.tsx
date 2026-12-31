@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DEFAULT_MIX, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioRepository } from '@tempodojo/storage';
 import { AudioPlayerScreen } from './AudioPlayerScreen';
@@ -35,7 +35,7 @@ async function setup(patch: Partial<Song> = {}) {
   });
   const openLocal = vi.fn(() => player);
   vi.stubEnv('VITE_AUDIO_FILES', '1');
-  const audio: AudioRepository = { open: vi.fn().mockResolvedValue({}), cover: vi.fn(), save: vi.fn(), find: vi.fn() };
+  const audio: AudioRepository = { open: vi.fn().mockResolvedValue({}), cover: vi.fn().mockResolvedValue(undefined), save: vi.fn(), find: vi.fn() };
   repos.audio = audio;
   const onTransport = vi.fn();
   function Practice() {
@@ -45,7 +45,8 @@ async function setup(patch: Partial<Song> = {}) {
       onTransport={onTransport} pollMs={10000} />;
   }
   const view = render(<Practice />);
-  await screen.findByRole('button', { name: 'Play' });
+  // Play can render before React runs the effects that configure the new player.
+  await waitFor(() => expect(player.setLoop).toHaveBeenCalled());
   return { ...view, player, openLocal, factories, unsubscribe, onTransport,
     pass: () => act(() => pass()), count: (n: number) => act(() => count(n)),
     saved: () => songs.get(song.id) };
