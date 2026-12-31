@@ -330,8 +330,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             }}>Clear loop</button>}
           </section>
         </Sheet>
-        {/* Marks Escape as used, or fullscreen would take it too once the column has closed. */}
-        <div className="yt-sections-slot" onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault(); }}>
+        <div className="yt-sections-slot">
           <SectionsSheet open={sheet === 'sections'} docked song={current} currentRange={range}
             looping={loopOn} exercises={exercises} onChange={(sections) => persist({ sections })}
             onLoop={({ range }) => { if (range.kind === 'time') loop(range.startSec, range.endSec, true); }}
