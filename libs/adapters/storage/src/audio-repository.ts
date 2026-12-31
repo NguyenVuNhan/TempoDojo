@@ -113,7 +113,8 @@ function isAudio(song: Song): song is AudioSong {
 }
 
 export function createAudioRepository(db: TempoDojoDb): AudioRepository {
-  db.on('ready', () => recover(db), true);
+  // Dexie refuses to open when this fails, and leftovers aren't worth losing the app for.
+  db.on('ready', () => recover(db).catch(() => undefined), true);
   const tables = [db.songs, db.audioFiles, db.audioBlocks];
 
   async function find(sha256: string) {

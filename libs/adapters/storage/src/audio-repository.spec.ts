@@ -243,3 +243,19 @@ it('relinks when the metadata disappeared but old blocks remain', async () => {
   expect(await repos.audio.open(song.fileId)).toBeDefined();
   expect(await repos.db.audioBlocks.count()).toBe(3);
 });
+
+it('still opens when the clean-up at start fails', async () => {
+  const original = navigator.locks;
+  await repos.db.open();
+  await repos.db.audioFiles.add({ fileId: 'left', sha256: '', session: 'old', ready: false });
+  repos.db.close();
+  const request = () => Promise.reject(new Error('no locks here'));
+  Object.defineProperty(navigator, 'locks', { value: { request }, configurable: true });
+  const again = createDexieRepositories(repos.db.name);
+  try {
+    await expect(again.db.songs.count()).resolves.toBe(0);
+  } finally {
+    again.db.close();
+    Object.defineProperty(navigator, 'locks', { value: original, configurable: true });
+  }
+});
