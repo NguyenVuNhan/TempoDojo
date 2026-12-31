@@ -84,6 +84,7 @@ it('nudgeAndSave', async () => {
   press('Later');
   press('Save');
   expect(await saved()).toMatchObject({ bpm: 99.75, audio: { oneSec: 1.01 } });
+  press('Song options');
   press('Set beat');
   player.t = 12;
   press('One');
@@ -160,4 +161,31 @@ it('leaveDuringCount', async () => {
   expect(unsubscribe).toHaveBeenCalledTimes(2);
   expect(player.destroy).toHaveBeenCalledOnce();
   expect(onTransport).toHaveBeenLastCalledWith('stop', { kind: 'song', songId: recording.id });
+}, 20000);
+
+it('keeps speed changes in one-percent steps within the audio limits', async () => {
+  const { player, saved } = await setup({ lastPercent: 199 });
+  press('Play');
+  press(/^Speed/);
+  press('Faster by 1 %');
+  press('Faster by 5 %');
+  expect(player.setRate).toHaveBeenLastCalledWith(2);
+  press('Slower by 1 %');
+  expect(await saved()).toMatchObject({ lastPercent: 199 });
+  expect(player.play).toHaveBeenCalledOnce();
+  expect(player.pause).not.toHaveBeenCalled();
+}, 20000);
+
+it('saves count in without an anchor and keeps click unavailable', async () => {
+  const { player, saved } = await setup({ lastPercent: 25 });
+  key('ArrowDown');
+  press('Set beat');
+  fireEvent.change(screen.getByLabelText('Song BPM'), { target: { value: '110' } });
+  press('Save');
+  press('Song options');
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Count in' }));
+  press('Done');
+  expect(player.setGrid).toHaveBeenLastCalledWith([], 110, true);
+  expect(screen.queryByRole('button', { name: 'Click' })).toBeNull();
+  expect(await saved()).toMatchObject({ lastPercent: 25, bpm: 110, audio: { oneSec: null, countIn: true } });
 }, 20000);

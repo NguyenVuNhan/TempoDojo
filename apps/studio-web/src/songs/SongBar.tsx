@@ -38,7 +38,7 @@ export function SongBar({
   onSounds,
   notice,
 }: SongBarProps) {
-  if (onDrums) {
+  if (onDrums || onClickTrack) {
     return (
       <section className="dock song-dock song-dock--split" aria-label="Transport">
         {notice}
@@ -57,17 +57,19 @@ export function SongBar({
                 <small className="song-dock-label">Loop</small>
               </span>
             </label>
-            <label className="check song-dock-drums">
-              <input type="checkbox" checked={Boolean(drums)} onChange={(e) => onDrums(e.target.checked)} />
-              <span className="song-dock-face">
-                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                  <ellipse cx="12" cy="11" rx="8" ry="3" />
-                  <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
-                  <path d="M5 4l7 5M19 4l-7 5" />
-                </svg>
-                <small className="song-dock-label">Drums</small>
-              </span>
-            </label>
+            {onDrums && (
+              <label className="check song-dock-drums">
+                <input type="checkbox" checked={Boolean(drums)} onChange={(e) => onDrums(e.target.checked)} />
+                <span className="song-dock-face">
+                  <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                    <ellipse cx="12" cy="11" rx="8" ry="3" />
+                    <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+                    <path d="M5 4l7 5M19 4l-7 5" />
+                  </svg>
+                  <small className="song-dock-label">Drums</small>
+                </span>
+              </label>
+            )}
             {onClickTrack && (
               <button
                 type="button"
