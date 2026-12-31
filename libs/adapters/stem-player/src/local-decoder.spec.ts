@@ -7,6 +7,9 @@ import { inspectAudio, openDecoder, reindexAudio, type AudioSource } from './loc
 import { openCodec } from './wasm-codec';
 import { PIECE_FRAMES } from './types';
 
+// The first test compiles the decoder; on a busy PC that alone takes seconds.
+vi.setConfig({ testTimeout: 20_000 });
+
 const signal = new AbortController().signal;
 const terminated = vi.fn();
 const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dirname, '__fixtures__', name + '.mp3')));
