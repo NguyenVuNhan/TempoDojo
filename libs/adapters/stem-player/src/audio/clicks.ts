@@ -198,3 +198,43 @@ export class Timeline {
     return this.runPos[run] + fed - this.runFed[run];
   }
 }
+
+/** Four audible beats on the output clock. No song grid or song click volume is required. */
+export class CountIn {
+  private readonly track: ClickTrack;
+  private readonly beatFrames: number;
+  private elapsed = 0;
+  private digit = 0;
+  private speed = 0;
+  private origin = 0;
+
+  constructor(sampleRate: number, readonly frame: number, bpm: number) {
+    this.beatFrames = (60 * sampleRate) / bpm;
+    this.track = new ClickTrack(sampleRate, 0, 0);
+    this.track.setBeats(Int32Array.of(0, 1), Uint8Array.of(1, 0));
+    this.track.setVolume(1);
+  }
+
+  remaining(speed: number): number {
+    // A trainer can change the rate just after a wrap. Preserve the beat phase.
+    if (speed !== this.speed) {
+      this.origin = this.elapsed - (this.elapsed - this.origin) * this.speed / speed;
+      this.speed = speed;
+    }
+    return Math.max(0, this.at(4) - this.elapsed);
+  }
+
+  private at(beat: number): number {
+    return Math.round(this.origin + beat * this.beatFrames / this.speed);
+  }
+
+  render(left: Float32Array, right: Float32Array, notify: (digit: number) => void): void {
+    const end = this.elapsed + left.length;
+    while (this.digit < 4 && this.at(this.digit) < end) {
+      this.track.onRead(this.digit === 0 ? 0 : 1, 1, this.at(this.digit));
+      notify(++this.digit);
+    }
+    this.track.render(left, right, this.elapsed, end);
+    this.elapsed = end;
+  }
+}

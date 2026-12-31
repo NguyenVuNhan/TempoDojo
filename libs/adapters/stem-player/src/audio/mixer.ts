@@ -25,7 +25,7 @@ export class PartMixer {
   private tmpL = 0;
   private tmpR = 0;
 
-  constructor(totalFrames: number, pieceFrames = PIECE_FRAMES) {
+  constructor(totalFrames: number, pieceFrames = PIECE_FRAMES, private readonly local = false) {
     this.totalFrames = Math.max(0, Math.floor(totalFrames));
     this.pieceFrames = Math.max(1, Math.floor(pieceFrames));
     for (let i = 0; i < PART_COUNT; i++) {
@@ -139,7 +139,8 @@ export class PartMixer {
       if (loop !== null && pos === loop.b - 1) {
         wrapped = true;
         pos = loop.a;
-        if (loop.b - loop.a >= MIN_CROSSFADE_LOOP) {
+        // A local loop ending at EOF has no following audio to fade from.
+        if (loop.b - loop.a >= MIN_CROSSFADE_LOOP && !(this.local && loop.b === total)) {
           this.xfadeRemaining = CROSSFADE_FRAMES;
           this.xfadePos = loop.b;
           this.xfadeIndex = 0;
