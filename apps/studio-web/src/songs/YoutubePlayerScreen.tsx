@@ -384,6 +384,7 @@ export function YoutubePlayerScreen({
       if (cancelled) return;
       setSplitState(next);
       if (next.lost && !lostReported) {
+        setSelection(null);
         lostReported = true;
         splitRef.current?.onLost(next.lost);
       }
@@ -470,35 +471,63 @@ export function YoutubePlayerScreen({
     if (!hearing.current) splitPlayerRef.current?.setLoop(splitLoop);
   }, [attempt, hasSplit, splitLoop]);
 
+  const splitLoopRef = useRef(splitLoop);
+  splitLoopRef.current = splitLoop;
   const preview = editing?.hearing ? tools?.sheet?.bars[editing.bar] : null;
-  const from = preview?.from;
-  const to = preview?.to;
-  // Borrow only the split player's loop. A layout cleanup runs even on Back, before
-  // the player is destroyed or its picture starts following the sound again.
+  const beat = editing?.hearing === 'beat' ? editing.beat : undefined;
+  const from = beat === undefined ? preview?.from : preview?.beats[beat].t;
+  const to = beat === undefined ? preview?.to : preview?.beats[beat + 1]?.t ?? preview?.to;
+  const listening = Boolean(preview);
+  const onlyDrums = editing?.onlyDrums;
+  const rate = listening ? editing?.rate : undefined;
+
+  // Borrow the player once across range, speed and mix changes. Layout cleanup
+  // also runs on Back, before destruction or the picture resuming.
   useLayoutEffect(() => {
     const player = splitPlayerRef.current;
-    if (!player || from === undefined || to === undefined) return;
+    if (!player || !listening) return;
     const position = player.time();
-    const levels = currentRef.current.mix?.levels;
-    const a = from + beatShift;
+    const mix = currentRef.current.mix ?? DEFAULT_MIX;
     hearing.current = true;
-    player.setLoop({ a, b: to + beatShift });
-    if (levels?.drums === 0) player.setLevels({ ...levels, drums: 100 });
     player.setDrums(true);
-    player.seek(a);
-    player.play();
     return () => {
       player.pause();
-      player.setLoop(splitLoop);
+      player.setLoop(splitLoopRef.current);
+      player.setRate(effectiveRateRef.current);
       player.setDrums(drumsRef.current);
-      if (levels?.drums === 0) player.setLevels(levels);
+      applyMix(player, mix, splitHasBeats(splitRef.current));
       player.seek(position);
       hearing.current = false;
     };
-  }, [from, to, beatShift, splitLoop]);
+  }, [listening]);
+
+  useLayoutEffect(() => {
+    const player = splitPlayerRef.current;
+    if (!player || !listening) return;
+    const mix = currentRef.current.mix ?? DEFAULT_MIX;
+    const levels = onlyDrums
+      ? { drums: mix.levels.drums || 100, vocals: 0, bass: 0, guitar: 0, piano: 0, other: 0 }
+      : mix.levels.drums === 0 ? { ...mix.levels, drums: 100 } : mix.levels;
+    applyMix(player, { ...mix, levels }, !onlyDrums && splitHasBeats(splitRef.current));
+  }, [listening, onlyDrums]);
+
+  useLayoutEffect(() => {
+    if (rate !== undefined) splitPlayerRef.current?.setRate(rate);
+  }, [rate]);
+
+  useLayoutEffect(() => {
+    const player = splitPlayerRef.current;
+    if (!player || from === undefined || to === undefined) return;
+    // A rapid seek can be debounced. Play from paused flushes it in this tap.
+    player.pause();
+    const a = from + beatShift;
+    player.setLoop({ a, b: to + beatShift });
+    player.seek(a);
+    player.play();
+  }, [from, to, beatShift]);
 
   useEffect(() => {
-    if (!allowedRates || !videoRef.current) return;
+    if (!allowedRates || !videoRef.current || hearing.current) return;
     videoRef.current.setRate(effectiveRate);
   }, [allowedRates, effectiveRate]);
 
@@ -720,7 +749,7 @@ export function YoutubePlayerScreen({
     player.pause();
     showPlaying(false);
     log(false);
-    setSelection({ bar, beat, hearing: false });
+    setSelection({ bar, beat, hearing: null, songRate: effectiveRate, rate: effectiveRate, onlyDrums: false });
   };
 
   // Tapped along with the video, so the song's own tempo is the tapped one at full speed.

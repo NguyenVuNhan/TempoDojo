@@ -7,13 +7,17 @@ import './sheet-correct.css';
 export interface Correction {
   bar: number;
   beat: number;
-  hearing: boolean;
+  hearing: 'bar' | 'beat' | null;
+  songRate: number;
+  rate: number;
+  onlyDrums: boolean;
 }
 
 interface SheetCorrectProps {
   sheet: DrumSheet;
   tools: SheetTools;
   at: Correction;
+  time: () => number;
   onChange: (next: Correction | null) => void;
 }
 
@@ -21,7 +25,7 @@ function firstGrey(bar: SheetBar): number {
   return bar.beats.findIndex(beat => beat.places.some(place => place.notes.some(note => !note.sure)));
 }
 
-export function SheetCorrect({ sheet, tools, at, onChange }: SheetCorrectProps) {
+export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectProps) {
   const done = useRef<HTMLButtonElement>(null);
   const [finished, setFinished] = useState(false);
   const bar = sheet.bars[at.bar];
@@ -40,6 +44,16 @@ export function SheetCorrect({ sheet, tools, at, onChange }: SheetCorrectProps) 
   const open = (index: number, beat = 0) => {
     setFinished(false);
     onChange({ ...at, bar: index, beat });
+  };
+
+  const rates = [...new Set([1, 0.75, 0.5, at.songRate])];
+  const listen = (part: 'bar' | 'beat', label: string) => {
+    const active = at.hearing === part;
+    return (
+      <button type="button" aria-pressed={active} onClick={() => onChange({ ...at, hearing: active ? null : part })}>
+        {active ? '❚❚' : '▶'} {label}
+      </button>
+    );
   };
 
   const right = () => {
@@ -76,7 +90,18 @@ export function SheetCorrect({ sheet, tools, at, onChange }: SheetCorrectProps) 
         </button>
       </div>
       {finished && <p className="correct-finished" role="status">No grey notes left.</p>}
+      <div className="correct-hearing">
+        {listen('bar', 'Bar')}
+        {listen('beat', `Beat ${at.beat + 1}`)}
+        <button type="button" onClick={() => onChange({ ...at, rate: rates[(rates.indexOf(at.rate) + 1) % rates.length] })}>
+          Speed {Math.round(at.rate * 100)}%
+        </button>
+        <button type="button" aria-pressed={at.onlyDrums} onClick={() => onChange({ ...at, onlyDrums: !at.onlyDrums })}>
+          Only drums
+        </button>
+      </div>
       <BeatGrid
+        time={at.hearing ? time : null}
         key={bar.from}
         bar={bar}
         beat={at.beat}
@@ -84,7 +109,6 @@ export function SheetCorrect({ sheet, tools, at, onChange }: SheetCorrectProps) 
         say={marks => { setFinished(false); tools.say(marks); }}
       />
       <div className="correct-actions">
-        <button type="button" aria-pressed={at.hearing} onClick={() => onChange({ ...at, hearing: !at.hearing })}>Hear bar</button>
         <button type="button" onClick={right}>Bar is right</button>
       </div>
     </>
