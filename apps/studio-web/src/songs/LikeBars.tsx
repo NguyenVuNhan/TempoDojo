@@ -4,24 +4,38 @@ import {
   type DrumSheet, type LikeBar, type NoteChange, type SharedStep,
 } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
+import { EXTRA, kindsOf, LOUDNESS, ROWS, SIGNS } from './drum-choices';
 
 export function barCount(n: number) {
   return `${n} ${n === 1 ? 'bar' : 'bars'}`;
 }
 
-const names: Record<string, string> = {
-  cymbal: 'Cymbal', hihat: 'Hi-hat', tom: 'Tom', snare: 'Snare', kick: 'Kick',
-};
-
-function describe({ before, after, beat, share }: NoteChange) {
+function describe({ before, after, beat, share }: NoteChange, writes: boolean) {
   const family = familyOf(after?.kind ?? before?.kind ?? '');
+  const row = ROWS.find(item => item.family === family);
+  const name = row?.name ?? family;
   const action = !before ? 'added' : !after ? 'removed' : before.kind === after.kind ? 'made sure' : 'changed';
   const count = new Map([
     [0, ''], [1 / 4, ' e'], [1 / 2, ' &'], [3 / 4, ' a'], [1 / 3, ' trip'], [2 / 3, ' let'],
   ]).get(share);
   const division = Number.isInteger(share * 6) ? 6 : 8;
   const place = count ?? ` place ${Math.round(share * division) + 1} of ${division}`;
-  return `${names[family] ?? family} ${action} at beat ${beat + 1}${place}`;
+  const when = `at beat ${beat + 1}${place}`;
+  const details: string[] = [];
+  if (writes && row && after) {
+    const kinds = kindsOf(after);
+    if (!before || kindsOf(before).join() !== kinds.join()) {
+      const drums = row.which.filter(item => kinds.includes(item.kind)).map(item => item.name);
+      if (drums.length) details.push(drums.join(' + '));
+    }
+    for (const group of [LOUDNESS, EXTRA]) {
+      const old = before?.signs?.find(sign => group.includes(sign));
+      const next = after.signs?.find(sign => group.includes(sign));
+      if (next !== old && next) details.push(SIGNS[next].name);
+      else if (old && !next && !details.length) details.push(group === LOUDNESS ? 'Normal' : 'None');
+    }
+  }
+  return details.length ? `${name} ${when}: ${details.join(', ')}` : `${name} ${action} ${when}`;
 }
 
 // Compare the step with its own cancellations already applied. Later edits, even
@@ -59,11 +73,11 @@ export function LikeBars({ sheet, tools, options = [], changes, step, hearing, p
   const [restored, setRestored] = useState<number>();
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => { first.current?.focus({ preventScroll: true }); }, []);
-  const { marks, sheetWith, say } = tools;
+  const { marks, sheetWith, say, writes } = tools;
   const summary = useMemo(() => {
     const edits = step ? stepChanges(step, { marks, sheetWith }) : changes ?? [];
-    return edits.length > 2 ? [`${edits.length} changes`] : edits.map(describe);
-  }, [step, changes, marks, sheetWith]);
+    return edits.length > 2 ? [`${edits.length} changes`] : edits.map(edit => describe(edit, writes));
+  }, [step, changes, marks, sheetWith, writes]);
   const bars = step?.bars ?? options.map(({ bar }) => ({ bar, state: chosen.includes(bar) ? 'on' : 'back' }));
   // A fresh sync can remove a choice (for example, another device called it right).
   const included = bars.filter(item => item.state === 'on').map(item => item.bar);

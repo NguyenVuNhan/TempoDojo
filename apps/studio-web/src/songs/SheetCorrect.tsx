@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeMarks, changesIn, familyOf, likeBars, putBack, repeatIn, sharedSteps,
-  type DrumSheet, type RepeatMark, type SheetBar, type SheetMark, type SheetNote,
+  type DrumSheet, type RepeatMark, type SheetBar, type SheetMark, type SheetNote, type Sign,
 } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { BeatGrid } from './BeatGrid';
+import type { Choice, Family } from './drum-choices';
 import { barCount, LikeBars } from './LikeBars';
 import './sheet-correct.css';
 
@@ -66,8 +67,11 @@ function offerFor(sheet: DrumSheet, marks: SheetMark[], source: OpenBar) {
     }
   }
   for (const note of now) {
-    if (said('is', note) && !old.find(same(note))?.sure) {
-      first.push({ say: 'is', bar: range, t: note.t, kind: note.kind });
+    if (said('is', note) && (!old.find(same(note))?.sure || changes.some(change => change.after === note))) {
+      const stroke = live.some(mark => mark.say === 'is' && mark.t === note.t &&
+        familyOf(mark.kind) === familyOf(note.kind) && mark.signs !== undefined);
+      first.push({ say: 'is', bar: range, t: note.t, kind: note.kind,
+        ...(note.also && { also: note.also }), ...(stroke && { signs: note.signs ?? [] }) });
     }
   }
   return { options, changes, first, index };
@@ -75,6 +79,7 @@ function offerFor(sheet: DrumSheet, marks: SheetMark[], source: OpenBar) {
 
 export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectProps) {
   const done = useRef<HTMLButtonElement>(null);
+  const [taps, setTaps] = useState<Partial<Record<Family, Choice>>>({});
   const [finished, setFinished] = useState(false);
   const opened = useRef(new Map<number, OpenBar>());
   const [source, setSource] = useState<OpenBar>();
@@ -102,14 +107,16 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
   }, [list, onChange]);
   useEffect(() => {
     if (!list) done.current?.focus({ preventScroll: true });
+  }, [list]);
+  useEffect(() => {
     const escape = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
       close();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [close, list]);
+  }, [close]);
 
   const open = (index: number, beat = 0) => {
     setFinished(false);
@@ -167,8 +174,14 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
 
   const right = () => {
     setResult(undefined);
-    const notes = notesIn(bar).map((note): [number, string] => [note.t, note.kind]);
-    tools.say([{ say: 'right', bar: [bar.from, bar.to], notes }]);
+    const notes: [number, string][] = [];
+    const signs: [number, Sign[]][] = [];
+    for (const note of notesIn(bar)) {
+      if (note.signs?.length) signs.push([notes.length, note.signs]);
+      notes.push([note.t, note.kind]);
+      if (tools.writes) for (const kind of note.also ?? []) notes.push([note.t, kind]);
+    }
+    tools.say([{ say: 'right', bar: [bar.from, bar.to], notes, ...(tools.writes && { signs }) }]);
     // Wrap once so starting halfway through a song doesn't skip earlier grey notes.
     for (let offset = 1; offset < sheet.bars.length; offset++) {
       const index = (at.bar + offset) % sheet.bars.length;
@@ -253,6 +266,8 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
         </p>
       )}
       <BeatGrid
+        taps={tools.writes ? taps : undefined}
+        setTap={(family, choice) => setTaps({ ...taps, [family]: choice })}
         time={at.hearing ? time : null}
         key={bar.from}
         bar={bar}

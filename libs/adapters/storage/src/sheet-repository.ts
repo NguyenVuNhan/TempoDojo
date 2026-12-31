@@ -2,6 +2,8 @@ import type { SheetAnswer, SheetMark } from '@tempodojo/core-drumsheet';
 import type { TempoDojoDb } from './db';
 
 export interface StoredSheet {
+  /** Set only after fetching full statements with drums, strokes and wedges. */
+  format?: 2;
   songId: string;
   answer: SheetAnswer;
   /** Not in STEM yet, oldest first. */

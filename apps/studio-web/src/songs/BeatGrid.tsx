@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { familyOf, type SheetBar, type SheetBeat, type SheetNote } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
+import { lettersOf, ROWS, type Choice, type DrumRow, type Family } from './drum-choices';
+import { DrumChoices } from './DrumChoices';
+import { useHold } from './useHold';
 
-const drums = [
-  ['cymbal', 'Cymbal'],
-  ['hihat', 'Hi-hat'],
-  ['tom', 'Tom'],
-  ['snare', 'Snare'],
-  ['kick', 'Kick'],
-];
 const divisions = [3, 4, 6, 8];
 const counts: Record<number, string[]> = {
   3: ['', 'trip', 'let'],
@@ -27,10 +23,45 @@ interface BeatGridProps {
   beat: number;
   onBeat: (beat: number) => void;
   say: SheetTools['say'];
+  taps?: Partial<Record<Family, Choice>>;
+  setTap: (family: Family, choice: Choice) => void;
 }
 
-export function BeatGrid({ bar, beat, time, onBeat, say }: BeatGridProps) {
+interface Panel {
+  row: DrumRow;
+  anchor: HTMLButtonElement;
+  field?: { t: number; place: string };
+}
+
+function Field({ label, note, unsure, open, tap, move }: {
+  label: string;
+  note?: SheetNote;
+  unsure: boolean;
+  open?: (button: HTMLButtonElement) => void;
+  tap: () => void;
+  move: (event: KeyboardEvent<HTMLButtonElement>) => void;
+}) {
+  const hold = useHold(open, tap);
+  const letters = note && open && lettersOf(note);
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={!!note}
+      className={unsure ? 'beat-field unsure' : 'beat-field'}
+      {...hold}
+      onKeyDown={event => { hold.onKeyDown(event); move(event); }}
+    >
+      {letters && <span className={letters.main.length > 3 ? 'beat-many' : undefined}>{letters.main}</span>}
+      {letters && letters.corner && <i>{letters.corner}</i>}
+      {unsure && '?'}
+    </button>
+  );
+}
+
+export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap }: BeatGridProps) {
   const current = bar.beats[beat];
+  const [panel, setPanel] = useState<Panel>();
   const [choices, setChoices] = useState<Record<number, number>>({});
   const division = choices[beat] ?? (current.places.length < 3 ? 4 : current.places.length);
   const span = (bar.beats[beat + 1]?.t ?? bar.to) - current.t;
@@ -69,10 +100,14 @@ export function BeatGrid({ bar, beat, time, onBeat, say }: BeatGridProps) {
     }
   });
 
-  const press = (column: number, kind: string, notes: SheetNote[]) => {
-    const range: [number, number] = [bar.from, bar.to];
+  const range: [number, number] = [bar.from, bar.to];
+  const columnTime = (column: number) => current.t + column * span / division;
+  const tapFor = (row: DrumRow) => taps?.[row.family] ?? row.which[0];
+  const press = (column: number, row: DrumRow, notes: SheetNote[]) => {
+    const kind = row.family;
     if (notes.length === 0) {
-      say([{ say: 'is', bar: range, kind, t: current.t + column * span / division }]);
+      say([{ say: 'is', bar: range, kind: taps ? tapFor(row)?.kind ?? kind : kind,
+        t: columnTime(column), ...(taps && { signs: [] }) }]);
       return;
     }
     // Narrowing the grid can put several notes of one family together. One tap is one undo.
@@ -91,10 +126,12 @@ export function BeatGrid({ bar, beat, time, onBeat, say }: BeatGridProps) {
       default: return;
     }
     event.preventDefault();
-    if (column < 0 || column >= division || row < 0 || row >= drums.length) return;
-    event.currentTarget.closest('.beat-grid')?.querySelectorAll('button')[row * division + column]?.focus();
+    if (column < 0 || column >= division || row < 0 || row >= ROWS.length) return;
+    event.currentTarget.closest('.beat-grid')?.querySelectorAll<HTMLButtonElement>('.beat-field')[row * division + column]?.focus();
   };
 
+  const selected = panel?.field && current.places.flatMap(place => place.notes).find(note =>
+    note.t === panel.field?.t && familyOf(note.kind) === panel.row.family);
   return (
     <div className="beat-editor">
       <div className="beat-choices">
@@ -119,35 +156,65 @@ export function BeatGrid({ bar, beat, time, onBeat, say }: BeatGridProps) {
           <small>Notes</small> {division}
         </button>
       </div>
-      <div className="beat-grid" style={{ gridTemplateColumns: `auto repeat(${division}, minmax(0, 1fr))` }}>
+      <div className="beat-grid" data-choices={taps ? division : undefined}
+        style={{ gridTemplateColumns: `${taps ? '84px' : 'auto'} repeat(${division}, minmax(0, 1fr))` }}>
         {time && <div ref={frame} hidden aria-hidden="true" className="beat-frame" />}
         <span />
         {counts[division].map((label, i) => <span key={i} aria-hidden="true">{label || beat + 1}</span>)}
-        {drums.map(([kind, name], row) => (
-          <div className="beat-row" key={kind}>
-            <span>{name}</span>
+        {ROWS.map((row, index) => (
+          <div className="beat-row" key={row.family}>
+            {taps && row.which.length ? (
+              <button type="button" className="beat-name" onClick={event => setPanel({ row, anchor: event.currentTarget })}
+                aria-label={`${row.name}, a tap writes ${tapFor(row).name}`}>
+                {row.name}
+                <small>{tapFor(row).name}<svg viewBox="0 0 8 6" aria-hidden="true"><path d="M0 0h8L4 6z" /></svg></small>
+              </button>
+            ) : <span>{row.name}</span>}
             {columns.map((column, i) => {
-              const notes = column.filter(note => familyOf(note.kind) === kind);
+              const notes = column.filter(note => familyOf(note.kind) === row.family);
+              const t = columnTime(i);
+              notes.sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t));
+              const note = notes[0];
               const unsure = notes.some(note => !note.sure);
               const label = counts[division][i].replace('&', 'and');
               const place = division > 4 ? `place ${i + 1} of ${division}` : label;
               return (
-                <button
-                  type="button"
+                <Field
                   key={i}
-                  aria-label={`${name}, ${beat + 1}${place ? ' ' + place : ''}${unsure ? ', unsure' : ''}`}
-                  aria-pressed={notes.length > 0}
-                  className={unsure ? 'unsure' : undefined}
-                  onKeyDown={(event) => move(event, row, i)}
-                  onClick={() => press(i, kind, notes)}
-                >
-                  {unsure && '?'}
-                </button>
+                  label={`${row.name}, ${beat + 1}${place ? ' ' + place : ''}${unsure ? ', unsure' : ''}`}
+                  note={note}
+                  unsure={unsure}
+                  move={event => move(event, index, i)}
+                  tap={() => press(i, row, notes)}
+                  open={taps && (anchor => {
+                    if (!note) press(i, row, []);
+                    const count = counts[division][i];
+                    setPanel({ row, anchor, field: { t: note?.t ?? t, place: `${beat + 1}${count ? ' ' + count : ''}` } });
+                  })}
+                />
               );
             })}
           </div>
         ))}
       </div>
+      {taps && panel && (!panel.field || selected) && (
+        <DrumChoices
+          anchor={panel.anchor}
+          row={panel.row}
+          close={() => setPanel(undefined)}
+          target={panel.field && selected ? {
+            note: selected,
+            place: panel.field.place,
+            change: ([kind, ...also], signs) => say([{
+              say: 'is', bar: range, t: selected.t, kind, ...(also.length && { also }), signs,
+            }]),
+            remove: () => say([{ say: 'not', bar: range, t: selected.t, kind: panel.row.family }]),
+          } : {
+            tap: tapFor(panel.row),
+            select: choice => setTap(panel.row.family, choice),
+          }}
+        />
+      )}
     </div>
   );
 }

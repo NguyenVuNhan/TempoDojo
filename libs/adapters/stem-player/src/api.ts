@@ -1,4 +1,4 @@
-import type { Hit, SheetAnswer, SheetMark, SheetNews } from '@tempodojo/core-drumsheet';
+import { familyOf, type Hit, type SheetAnswer, type SheetMark, type SheetNews, type Sign } from '@tempodojo/core-drumsheet';
 import type {
   DrumMarks,
   FoundSection,
@@ -115,11 +115,12 @@ function parseSectionsAnswer(value: unknown): SectionsAnswer | null {
 
 function parseSheetNews(value: unknown): SheetNews | null {
   if (!isObject(value)) return null;
-  const { state, run, marksAt } = value;
+  const { state, run, marksAt, writes } = value;
   if (state !== 'waiting' && state !== 'ready' && state !== 'none') return null;
   if (run !== null && typeof run !== 'string') return null;
   if (!isFiniteNumber(marksAt) || marksAt < 0) return null;
-  return { state, run, marksAt };
+  if (writes !== undefined && !isFiniteNumber(writes)) return null;
+  return { state, run, marksAt, ...(writes !== undefined && { writes }) };
 }
 
 function isHit(value: unknown): value is Hit {
@@ -128,9 +129,29 @@ function isHit(value: unknown): value is Hit {
     isFiniteNumber(value[2]) && isFiniteNumber(value[3]);
 }
 
-function parseMark(value: unknown): SheetMark | null {
+// Preserve future stroke names so a choice on this phone can send them back.
+function isSigns(value: unknown): value is Sign[] {
+  return Array.isArray(value) && value.length <= 4 && new Set(value).size === value.length &&
+    value.every(sign => typeof sign === 'string' && /^[a-z]{1,20}$/.test(sign));
+}
+
+function isNoteSigns(value: unknown, count: number): value is [number, Sign[]][] {
+  let previous = -1;
+  if (!Array.isArray(value)) return false;
+  for (const pair of value) {
+    if (!Array.isArray(pair) || pair.length !== 2 || !Number.isInteger(pair[0]) ||
+        pair[0] <= previous || pair[0] >= count || !isSigns(pair[1])) return false;
+    previous = pair[0];
+  }
+  return true;
+}
+
+// null is malformed, undefined is a statement from a newer app.
+function parseMark(value: unknown): SheetMark | null | undefined {
   if (!isObject(value)) return null;
-  const { id, base, at, bar, say, of, notes, t, kind } = value;
+  const { id, base, at, bar, say, of, notes, t, kind, also, signs, to, way } = value;
+  if (typeof say !== 'string') return null;
+  if (!['draft', 'undo', 'right', 'is', 'not', 'swell'].includes(say)) return undefined;
   if (typeof id !== 'string' || typeof base !== 'string' || !isFiniteNumber(at)) return null;
   if (!Array.isArray(bar) || bar.length !== 2 || !bar.every(isFiniteNumber)) return null;
   const common = { id, base, at, bar: bar as [number, number] };
@@ -143,10 +164,21 @@ function parseMark(value: unknown): SheetMark | null {
       if (!Array.isArray(notes) || !notes.every((note) =>
         Array.isArray(note) && note.length === 2 && isFiniteNumber(note[0]) && typeof note[1] === 'string'
       )) return null;
-      return { ...common, say, notes };
+      if (signs !== undefined && !isNoteSigns(signs, notes.length)) return null;
+      return { ...common, say, notes, ...(signs && { signs }) };
     case 'is':
+      if (!isFiniteNumber(t) || typeof kind !== 'string') return null;
+      if (also !== undefined && (!Array.isArray(also) || !also.length || also.length > 3 ||
+          new Set([kind, ...also]).size !== also.length + 1 ||
+          !also.every(other => typeof other === 'string' && familyOf(other) === familyOf(kind)))) return null;
+      if (signs !== undefined && !isSigns(signs)) return null;
+      return { ...common, say, t, kind, ...(also && { also }), ...(signs && { signs }) };
     case 'not':
       return isFiniteNumber(t) && typeof kind === 'string' ? { ...common, say, t, kind } : null;
+    case 'swell':
+      if (!isFiniteNumber(t) || !isFiniteNumber(to) || t >= to ||
+          (way !== 'louder' && way !== 'softer' && way !== 'none')) return null;
+      return { ...common, say, t, to, way };
     default:
       return null;
   }
@@ -157,12 +189,13 @@ function parseSheet(data: Record<string, unknown>): SheetAnswer {
   const { hits, doubt } = data;
   if (!news || !Array.isArray(hits) || hits.length > 20_000 || !hits.every(isHit)) throw away();
   if (doubt !== null && doubt !== 'soft' && doubt !== 'few') throw away();
-  if (!Array.isArray(data.marks)) throw away();
+  const { swells = [] } = data;
+  if (!Array.isArray(data.marks) || !Array.isArray(swells)) throw away();
   const marks: SheetMark[] = [];
-  for (const raw of data.marks) {
+  for (const raw of [...data.marks, ...swells]) {
     const mark = parseMark(raw);
-    if (!mark) throw away();
-    marks.push(mark);
+    if (mark === null) throw away();
+    if (mark) marks.push(mark);
   }
   return { ...news, hits, doubt, marks };
 }
