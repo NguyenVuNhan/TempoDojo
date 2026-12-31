@@ -1,4 +1,7 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { formatBytes } from '../settings/StorageLine';
+import { audioEnabled, isAudioSong } from './audio-import';
+import { ChooseOriginal } from './ChooseOriginal';
 import type { Song, SongKind } from '@tempodojo/core-songlab';
 import type { Splits, SplitView } from '../stem/useSplits';
 import { AddSongSheet } from './AddSongSheet';
@@ -14,6 +17,10 @@ const KIND_LABEL: Record<SongKind, string> = {
 
 function formatMeta(song: Song, split?: SplitView): string {
   const parts = [KIND_LABEL[song.kind]];
+  if (isAudioSong(song)) {
+    if (song.audio.artist) parts.push(song.audio.artist);
+    parts.push(formatBytes(song.audio.size));
+  }
   if (split?.kind === 'ready') {
     parts.push('Without drums');
   }
@@ -83,6 +90,20 @@ function renderSplit(song: Song, view: SplitView, splits: Splits) {
   );
 }
 
+function OriginalStatus({ library, song }: { library: SongLibrary; song: Song }) {
+  const [missing, setMissing] = useState(false);
+  const { hasOriginal } = library;
+  useEffect(() => {
+    if (!song.fileId || !hasOriginal) return;
+    let current = true;
+    void hasOriginal(song.fileId).then((found) => {
+      if (current) setMissing(!found);
+    });
+    return () => { current = false; };
+  }, [hasOriginal, song.fileId]);
+  return missing ? <ChooseOriginal library={library} songId={song.id} onSaved={() => setMissing(false)} /> : null;
+}
+
 export interface SongsScreenProps {
   library: SongLibrary;
   onOpen: (s: Song) => void;
@@ -100,7 +121,7 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
   const handleRemove = (song: Song) => {
     if (!confirm(`Remove ${song.title} and its file from this device?`)) return;
     void library.remove(song.id).then(() => {
-      if (splits) void splits.forget(song);
+      if (splits && song.kind !== 'audio') void splits.forget(song);
     });
   };
 
@@ -116,12 +137,14 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
 
       {count === 0 ? (
         <p className="empty-note">
-          Add a Guitar Pro file, a PDF or a YouTube link to practise along with a song.
+          {audioEnabled()
+            ? 'Add an MP3, WAV, Guitar Pro file, MusicXML, PDF or YouTube link to practise along with a song.'
+            : 'Add a Guitar Pro file, a PDF or a YouTube link to practise along with a song.'}
         </p>
       ) : (
         <ul className="song-list" aria-label="Songs">
           {library.songs.map((song) => {
-            const splitView = splits?.view(song);
+            const splitView = song.kind === 'audio' ? undefined : splits?.view(song);
             return (
               <li key={song.id}>
                 <button type="button" className="song-row" onClick={() => onOpen(song)}>
@@ -136,6 +159,7 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
                 >
                   Remove
                 </button>
+                {isAudioSong(song) && <OriginalStatus library={library} song={song} />}
                 {splits && splitView && renderSplit(song, splitView, splits)}
               </li>
             );
@@ -147,6 +171,10 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
         open={addOpen}
         onClose={() => setAddOpen(false)}
         importFile={library.importFile}
+        onExisting={(id) => {
+          const song = library.songs.find((s) => s.id === id);
+          if (song) onOpen(song);
+        }}
         onAdd={async (input) => {
           const song = await library.addYoutube(input);
           if (splits && splits.view(song).kind !== 'none') {

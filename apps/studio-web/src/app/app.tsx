@@ -10,6 +10,7 @@ import {
   importBackup,
   readBackup,
   storageUsage,
+  type AudioRepository,
   type BackupData,
   type EventRepository,
   type FileRepository,
@@ -35,6 +36,7 @@ import { StorageLine } from '../settings/StorageLine';
 import { GpPlayerScreen } from '../songs/GpPlayerScreen';
 import { PdfViewerScreen } from '../songs/PdfViewerScreen';
 import { SongsScreen } from '../songs/SongsScreen';
+import { AudioPlayerScreen } from '../songs/AudioPlayerScreen';
 import type { PlayerFactories } from '../songs/types';
 import { useSongs } from '../songs/useSongs';
 import { YoutubePlayerScreen } from '../songs/YoutubePlayerScreen';
@@ -61,6 +63,7 @@ export interface AppDeps {
   progress: ProgressRepository;
   prefs: PrefsRepository;
   sheets?: SheetRepository;
+  audio?: AudioRepository;
   songs: SongRepository;
   files: FileRepository;
   /** Song players; when absent the real ones load on first use (alphaTab and pdf.js are large). */
@@ -86,6 +89,7 @@ function getDefaultDeps(): AppDeps {
       progress: r.progress,
       prefs: r.prefs,
       sheets: r.sheets,
+      audio: r.audio,
       songs: r.songs,
       files: r.files,
       stemApi: createStemApi(),
@@ -132,14 +136,19 @@ export function App({ deps }: { deps?: AppDeps }) {
   const playersRef = useRef(players);
   playersRef.current = players;
   const songRepos = useMemo(
-    () => ({ songs: resolved.songs, files: resolved.files, generation }),
-    [resolved.songs, resolved.files, generation],
+    () => ({ songs: resolved.songs, files: resolved.files, audio: resolved.audio, usage: resolved.usage, generation }),
+    [resolved.songs, resolved.files, resolved.audio, resolved.usage, generation],
   );
   const probe = useCallback(
     async (bytes: Uint8Array) => (playersRef.current ?? (await loadDefaultPlayers())).probeScore(bytes),
     [],
   );
-  const library = useSongs(songRepos, probe);
+  const inspect = useCallback<NonNullable<PlayerFactories['inspectAudio']>>(async (file, signal) => {
+    const { inspectAudio } = playersRef.current ?? (await loadDefaultPlayers());
+    if (!inspectAudio) throw new Error('No audio reader');
+    return inspectAudio(file, signal);
+  }, []);
+  const library = useSongs(songRepos, probe, undefined, undefined, inspect);
   const [openSong, setOpenSong] = useState<Song | null>(null);
   const stem = useStem(resolved.kv, resolved.stemApi ?? null);
   const splits = useSplits(library, stem, tab === 'songs' && !openSong);
@@ -164,7 +173,11 @@ export function App({ deps }: { deps?: AppDeps }) {
           exportBackup={backup.exportBackup}
           readBackup={backup.readBackup}
           importBackup={backup.importBackup}
-          onImported={() => setGeneration((g) => g + 1)}
+          hasAudio={library.songs.some((s) => s.kind === 'audio')}
+          onImported={() => {
+            setOpenSong(null);
+            setGeneration((g) => g + 1);
+          }}
         />
       )}
       {stem && <CodeSection stem={stem} />}
@@ -215,7 +228,10 @@ export function App({ deps }: { deps?: AppDeps }) {
             onOpenExercise={openExerciseFromSong}
           />
         );
-      } else {
+      } else if (openSong.kind === 'audio' && resolved.audio) {
+        screen = <AudioPlayerScreen key={openSong.id} {...common} audio={resolved.audio}
+          exercises={ladder.catalogue} onOpenExercise={openExerciseFromSong} />;
+      } else if (openSong.kind === 'pdf') {
         screen = <PdfViewerScreen key={openSong.id} {...common} kv={resolved.kv} />;
       }
     }
