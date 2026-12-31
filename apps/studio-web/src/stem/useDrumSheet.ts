@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   buildSheet,
+  handPlaced,
   lastMark,
   steadyBars,
   swellsOf,
@@ -26,6 +27,8 @@ export interface SheetTools {
   sheet: DrumSheet | null;
   /** Confirmed hits before the score rounds them to its inferred subdivisions. */
   corrections?: SheetNote[];
+  /** Whether a note's time was chosen by a person, not taken from a draft hit. */
+  byHand?: ReturnType<typeof handPlaced>;
   /** All hits before engraving, including drafts grouped into another field. */
   hits?: readonly Pick<SheetNote, 't' | 'kind'>[];
   marks: SheetMark[];
@@ -93,7 +96,7 @@ function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, '
   const marks = allMarks(row);
   const notes = withMarks(answer.hits, marks);
   const sheetWith = (history: SheetMark[]) => ({
-    ...buildSheet(history === marks ? notes : withMarks(answer.hits, history), bars),
+    ...buildSheet(history === marks ? notes : withMarks(answer.hits, history), bars, answer.hits),
     swells: swellsOf(history),
   });
   const sheet = sheetWith(marks);
@@ -108,7 +111,7 @@ function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, '
       }
     }
   }
-  return { writes, state: doubt ? 'doubtful' : 'ready', doubt, sheet, corrections, hits: notes, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
+  return { writes, state: doubt ? 'doubtful' : 'ready', doubt, sheet, corrections, byHand: handPlaced(answer.hits), hits: notes, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
 }
 
 // Marks are append-only. A GET already in flight can be missing the latest PUT.
