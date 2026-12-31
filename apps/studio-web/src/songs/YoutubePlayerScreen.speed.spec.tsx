@@ -162,14 +162,14 @@ it('with only the marks, a quick speed plays the nearest one, and that is saved,
   starts(video);
   await wait(600);
   expect(screen.getByText(HINT)).toBeTruthy();
-  // The four chosen when the sheet opened stay.
-  expect(quickLabels()).toEqual(['60 %', '70 %', '75 %', '80 %']);
-  press('80 %');
+  // The four follow at once: only the marks can be played.
+  expect(quickLabels()).toEqual(['50 %', '75 %', '125 %', '150 %']);
+  press('75 %');
   expect(video.setRate).toHaveBeenLastCalledWith(0.75);
   expect(big()).toBe('75 %');
   expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 75 }));
   expect(screen.getByRole('button', { name: '75 %' }).getAttribute('aria-pressed')).toBe('true');
-  expect(screen.getByRole('button', { name: '80 %' }).getAttribute('aria-pressed')).toBe('false');
+  expect(screen.getByRole('button', { name: '50 %' }).getAttribute('aria-pressed')).toBe('false');
   press('Done');
   act(() => video.emitPlaying(false));
   vi.useFakeTimers();

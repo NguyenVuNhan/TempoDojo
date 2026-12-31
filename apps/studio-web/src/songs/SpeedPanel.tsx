@@ -19,7 +19,7 @@ export interface SpeedPanelProps {
   now: number;
   bpm: number | null;
   ready: boolean;
-  /** Called once, when the panel appears. */
+  /** Called when the panel appears, and again if the player turns out to have other speeds. */
   quick: () => number[];
   /** As stored: a change keeps what was not touched. */
   trainer: LoopTrainer | null;
@@ -60,8 +60,9 @@ export function SpeedPanel({
   onTrainer,
   children,
 }: SpeedPanelProps) {
-  // The four are chosen when the sheet opens and stay in place until it closes.
-  const [four] = useState(quick);
+  // The four are chosen when the sheet opens and stay in place until it closes, unless the speeds there are change.
+  const [chosen, setChosen] = useState(() => ({ steps, four: quick() }));
+  if (chosen.steps !== steps) setChosen({ steps, four: quick() });
   /** A bracket under the finger; the trainer hears of it on letting go. */
   const [draft, setDraft] = useState<Partial<{ startPercent: number; targetPercent: number }>>({});
 
@@ -149,7 +150,7 @@ export function SpeedPanel({
           }}
         />
         <div className="speed-quick" role="group" aria-label="Quick speeds">
-          {four.map((percent) => (
+          {chosen.four.map((percent) => (
             <button
               key={percent}
               type="button"

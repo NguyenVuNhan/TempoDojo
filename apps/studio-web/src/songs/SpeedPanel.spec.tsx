@@ -237,4 +237,9 @@ describe('SpeedPanel', () => {
     expect(t.props.onTrainer).toHaveBeenLastCalledWith({ ...stored, everyPasses: 4 });
     expect((screen.getByRole('combobox', { name: 'Step %' }) as HTMLSelectElement).value).toBe('25');
   });
+  it('chooses four again at once when steps of 5 are refused while it is open', () => {
+    const t = setup({ steps: 'five' });
+    t.again({ steps: 'listed', quick: () => [50, 75, 125, 150] });
+    expect(quickButtons().map((b) => b.textContent)).toEqual(['50 %', '75 %', '125 %', '150 %']);
+  });
 });
