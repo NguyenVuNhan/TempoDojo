@@ -96,6 +96,7 @@ export function LouderSofter({
         : { way, focus: { from: t } });
       return;
     }
+    if (selected?.[moving] === t) return;
     const fixed = selected && moving === 'from' ? selected.to : focus.from;
     if (fixed === t) {
       setEdit({ ...edit, message: 'Start and end need two notes.' });

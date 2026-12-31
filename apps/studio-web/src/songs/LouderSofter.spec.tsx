@@ -283,3 +283,13 @@ it('keeps keyboard focus in the editor on open, removal and return', async () =>
   tap('Done');
   expect(document.activeElement).toBe(button('Louder, softer'));
 });
+
+it('leaves undo untouched when tapping the endpoint already in place', async () => {
+  const { queued } = await setup([existing]);
+  open();
+  tap('bar 1, 1 e');
+  tap('bar 1, 1 a, ends here');
+  tap(/^Start/);
+  tap('bar 1, 1 e, starts here');
+  expect(queued()).toEqual([]);
+});
