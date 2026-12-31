@@ -687,3 +687,14 @@ it('says how many songs went without their music', async () => {
   await a.db.audioBlocks.toCollection().modify({ bytes: new Blob(['x']) });
   expect(await run('with-songs')).toEqual({ missing: 3 });
 }, 20000);
+
+it('counts only own recordings among the songs without music', async () => {
+  await save(a);
+  await a.songs.put({ ...song, id: 'same-file' });
+  // A score that had already lost its file is not a song without music.
+  await a.songs.put({ ...song, kind: 'gp', id: 'gp', fileId: 'gone', audio: undefined });
+  const r = await archive(b).stage([await write('without-songs')], job);
+  expect(r.withoutMusic).toBe(2);
+  expect(r.missing).toBe(3);
+  await r.discard();
+}, 20000);

@@ -27,6 +27,7 @@ export type Job = {
 export type Restore = {
   exportedAt: number;
   missing: number;
+  withoutMusic: number;
   apply(): Promise<void>;
   discard(): Promise<void>;
 };

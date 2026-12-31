@@ -512,6 +512,8 @@ async function prepare(
   // The counts prove what was written. A score that had already lost its file
   // must not cost the rest of the backup.
   let missing = 0;
+  // Own recordings only: songs that will ask for their original file.
+  let withoutMusic = 0;
   await eachStaged(db, session, 'reference', async (row) => {
     if (!(await get('file', row.value as string))) missing++;
   });
@@ -539,7 +541,10 @@ async function prepare(
     const shared = await get('audio', song.fileId);
     if (shared) {
       const staged = shared.value as Extract<StoredAudio, { ready: true }>;
-      if (staged.sha256 !== digest || staged.size !== size) missing++;
+      if (staged.sha256 !== digest || staged.size !== size) {
+        missing++;
+        withoutMusic++;
+      }
       return;
     }
     if (!entries.has(name)) {
@@ -584,6 +589,7 @@ async function prepare(
         return;
       }
       missing++;
+      withoutMusic++;
       return;
     }
     check(version === 3 && header.mode === 'with-songs');
@@ -635,7 +641,7 @@ async function prepare(
     });
   });
   check(!entries.size);
-  return { exportedAt, missing };
+  return { exportedAt, missing, withoutMusic };
 }
 
 // One row at a time: a file row can hold 300 MB. A plain loop, because apply()
