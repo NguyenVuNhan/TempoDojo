@@ -21,11 +21,13 @@
     ]
   },
   "dependencies": {
+    "@noble/hashes": "2.5.1",
     "@tempodojo/core-drumsheet": "*",
     "@tempodojo/core-ladder": "*",
     "@tempodojo/core-metronome": "*",
     "@tempodojo/core-practice": "*",
     "@tempodojo/core-songlab": "*",
+    "@zip.js/zip.js": "2.31.1",
     "dexie": "^4.4.7",
     "fflate": "^0.8.2"
   }
