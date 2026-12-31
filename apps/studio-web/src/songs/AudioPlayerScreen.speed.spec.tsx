@@ -161,3 +161,30 @@ it('without A and B says only that they are needed', async () => {
   expect(screen.getByText('Set A and B on the timeline to start the trainer.')).toBeTruthy();
   expect(screen.queryByText('Turn on Loop to start the trainer.')).toBeNull();
 });
+
+/** A drag down the screen, on a track the page has turned. */
+function dragDown(from: number, to: number) {
+  const rail = document.querySelector('.speed-rail') as HTMLElement;
+  rail.getBoundingClientRect = () => new DOMRect(0, 0, 48, 100);
+  for (const [type, speed] of [['down', from], ['move', to], ['up', to]] as const) {
+    const event = new MouseEvent(`pointer${type}`, { bubbles: true, cancelable: true, clientX: 20, clientY: speed - 50, button: 0 });
+    Object.defineProperties(event, { pointerId: { value: 1 }, pointerType: { value: 'touch' } });
+    fireEvent(rail.parentElement as HTMLElement, event);
+  }
+}
+
+it('in the turned fill screen the speed track is dragged down the screen', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('innerHeight', 844);
+  try {
+    const { saved } = await setup();
+    press('Fill screen');
+    press('All settings');
+    press('Speed and trainer');
+    dragDown(100, 75);
+    expect(big()).toBe('75 %');
+    expect(await saved()).toMatchObject({ lastPercent: 75 });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});

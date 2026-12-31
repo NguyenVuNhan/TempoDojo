@@ -19,6 +19,8 @@ export interface SpeedTrackProps {
   /** Two brackets instead of the handle. */
   range: { start: number; target: number } | null;
   disabled?: boolean;
+  /** The track has been turned a quarter clockwise with the screen, as on the loop track. */
+  turned?: boolean;
   /** At 100 %, for the spoken value. */
   bpm: number | null;
   /** Each step under the finger. */
@@ -53,7 +55,7 @@ const clamp = (p: number): number => Math.min(SPEED_MAX, Math.max(SPEED_MIN, p))
 const at = (p: number): number => ((clamp(p) - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100;
 
 /** The line from 50 to 150 %, with one handle or the two brackets of the loop trainer. */
-export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, onCancel }: SpeedTrackProps) {
+export function SpeedTrack({ steps, now, range, disabled, turned, bpm, onSlide, onDone, onCancel }: SpeedTrackProps) {
   const rail = useRef<HTMLDivElement>(null);
   const held = useRef<Held | null>(null);
   const [holding, setHolding] = useState<SpeedHandle | null>(null);
@@ -71,13 +73,19 @@ export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, 
 
   const valueOf = (which: SpeedHandle) => (which === 'speed' || !range ? now : range[which]);
   const box = () => (rail.current as HTMLDivElement).getBoundingClientRect();
-  const speedAt = (x: number) => {
-    const { left, width } = box();
-    return snapSpeed(SPEED_MIN + ((x - left) / width) * (SPEED_MAX - SPEED_MIN), steps);
+  /** Where the finger, or the rail, is measured along the track as it stands on the screen. */
+  const along = (e: PointerEvent) => (turned ? e.clientY : e.clientX);
+  const span = () => {
+    const b = box();
+    return turned ? { from: b.top, size: b.height } : { from: b.left, size: b.width };
   };
-  const xOf = (p: number) => {
-    const { left, width } = box();
-    return left + (width * at(p)) / 100;
+  const speedAt = (axis: number) => {
+    const { from, size } = span();
+    return snapSpeed(SPEED_MIN + ((axis - from) / size) * (SPEED_MAX - SPEED_MIN), steps);
+  };
+  const axisOf = (p: number) => {
+    const { from, size } = span();
+    return from + (size * at(p)) / 100;
   };
 
   const slide = (h: Held, percent: number) => {
@@ -95,20 +103,20 @@ export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, 
 
   const down = (e: PointerEvent<HTMLDivElement>) => {
     if (disabled || e.button || held.current) return;
-    const x = e.clientX;
+    const axis = along(e);
     let which: SpeedHandle = 'speed';
     if (range) {
-      const middle = (xOf(range.start) + xOf(range.target)) / 2;
-      which = x < middle === range.start <= range.target ? 'start' : 'target';
+      const middle = (axisOf(range.start) + axisOf(range.target)) / 2;
+      which = axis < middle === range.start <= range.target ? 'start' : 'target';
     }
-    const handle = xOf(valueOf(which));
-    const grab = Math.abs(x - handle) <= (range ? GRAB_BRACKET : GRAB);
+    const handle = axisOf(valueOf(which));
+    const grab = Math.abs(axis - handle) <= (range ? GRAB_BRACKET : GRAB);
     const h: Held = {
       id: e.pointerId,
       which,
-      x,
+      x: e.clientX,
       y: e.clientY,
-      off: grab ? handle - x : 0,
+      off: grab ? handle - axis : 0,
       grabbed: grab,
       moving: grab,
       onNumber: (e.target as Element).closest('.speed-number') !== null,
@@ -116,20 +124,21 @@ export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, 
     held.current = h;
     setHolding(which);
     e.currentTarget.setPointerCapture?.(e.pointerId);
-    // Beside the handle a finger may still be going to scroll the sheet: wait until it moves sideways or lets go.
+    // Beside the handle a finger may still be going to scroll the sheet: wait until it moves along the line or lets go.
     if (!grab && e.pointerType === 'mouse') {
       h.moving = true;
-      slide(h, speedAt(x));
+      slide(h, speedAt(axis));
     }
   };
 
   const move = (e: PointerEvent) => {
     const h = held.current;
     if (!h || e.pointerId !== h.id) return;
-    if (!h.moving && Math.abs(e.clientX - h.x) > 6) h.moving = true;
+    const moved = Math.abs(along(e) - (turned ? h.y : h.x));
+    if (!h.moving && moved > 6) h.moving = true;
     // A small shake of the finger on the handle changes nothing.
-    if (!h.moving || (h.grabbed && h.value === undefined && Math.abs(e.clientX - h.x) < 3)) return;
-    slide(h, speedAt(e.clientX + h.off));
+    if (!h.moving || (h.grabbed && h.value === undefined && moved < 3)) return;
+    slide(h, speedAt(along(e) + h.off));
   };
 
   const up = (e: PointerEvent) => {
@@ -137,8 +146,8 @@ export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, 
     const h = release() as Held;
     // Holding the handle without sliding it is a tap too, if it was aimed at another speed.
     const still = h.value === undefined && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10;
-    const to = speedAt(e.clientX);
-    const aimed = h.onNumber || Math.abs(e.clientX - xOf(valueOf(h.which))) > CENTRE;
+    const to = speedAt(along(e));
+    const aimed = h.onNumber || Math.abs(along(e) - axisOf(valueOf(h.which))) > CENTRE;
     if (still && (!h.grabbed || (aimed && to !== valueOf(h.which)))) onDone(h.which, to);
     else if (h.value !== undefined) onDone(h.which, h.value);
   };

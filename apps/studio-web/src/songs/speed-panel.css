@@ -89,6 +89,11 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+/* Turned with the fill screen, the line runs down the glass: a finger across it, not along it, scrolls. */
+[data-turned='true'] .speed-track {
+  touch-action: pan-x;
+}
+
 .speed-rail {
   position: absolute;
   left: 24px;

@@ -19,6 +19,8 @@ export interface SpeedPanelProps {
   now: number;
   bpm: number | null;
   ready: boolean;
+  /** The fill screen has turned the page a quarter. */
+  turned?: boolean;
   /** Called when the panel appears, and again if the player turns out to have other speeds. */
   quick: () => number[];
   /** As stored: a change keeps what was not touched. */
@@ -48,6 +50,7 @@ export function SpeedPanel({
   now,
   bpm,
   ready,
+  turned,
   quick,
   trainer: stored,
   running,
@@ -133,6 +136,7 @@ export function SpeedPanel({
           now={now}
           range={range}
           disabled={!ready}
+          turned={turned}
           bpm={bpm}
           onSlide={(which, percent) => {
             if (which === 'speed') onSlide(percent);
