@@ -1,0 +1,103 @@
+import { expect, test } from 'vitest';
+import { PlayerCore, type FromWorklet } from './core';
+import type { Stretcher } from './stretcher';
+
+const rate = 44100;
+const total = rate + 13;
+
+// Fixed delay, with no smearing of the first or last sample.
+function setup(speed = 1, loaded = true) {
+  const messages: FromWorklet[] = [];
+  const delay: number[] = [];
+  const stretcher = {
+    inputLatency: 64, outputLatency: 37,
+    reset() {
+      delay.length = 0;
+      delay.push(...Array(64 / speed + 37).fill(0));
+    },
+    process(l: Float32Array, _r: Float32Array, n: number, left: Float32Array, right: Float32Array, out: number) {
+      for (let i = 0; i < out; i++) {
+        delay.push(l[Math.min(n - 1, Math.floor(i * speed))] ?? 0);
+        left[i] = right[i] = delay.shift()!;
+      }
+    },
+  } as unknown as Stretcher;
+  const core = new PlayerCore({ sampleRate: rate, totalFrames: total, stretcher, local: true, post: m => messages.push(m) });
+  const load = () => core.handle({ type: 'piece', index: 0, parts: [new Int16Array(total * 2).fill(16384)] });
+  if (loaded) load();
+  core.handle({ type: 'speed', value: speed });
+  core.handle({ type: 'countIn', bpm: 120 });
+  let frame = 0;
+  function render(n: number) {
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i += 128) {
+      const left = out.subarray(i, i + 128);
+      core.render(left, new Float32Array(left.length), frame / rate);
+      frame += left.length;
+    }
+    return out;
+  }
+  const digits = () => messages.filter(m => m.type === 'count').map(m => m.digit);
+  const positions = () => messages.filter(m => m.type === 'position');
+  return { core, render, digits, positions, messages, load };
+}
+
+test('countAtHalfSpeed waits for PCM, holds time and aligns the first sample after four clicks without One', () => {
+  const p = setup(0.5, false);
+  p.core.handle({ type: 'play' });
+  expect(p.render(1024).every(v => v === 0)).toBe(true);
+  expect(p.digits()).toEqual([]);
+  p.load();
+  const out = p.render(rate * 4 + 32);
+  for (let i = 0; i < 4; i++) {
+    expect(out[i * rate]).toBeGreaterThan(0);
+    if (i) expect(out[i * rate - 1]).toBe(0);
+  }
+  expect(p.digits()).toEqual([1, 2, 3, 4, null]);
+  expect(p.positions().every(m => m.heard === 0)).toBe(true);
+  expect(out[4 * rate - 1]).toBe(0);
+  expect(out[4 * rate]).toBeGreaterThan(0);
+});
+
+test('countOnRepeat starts at the frame after B-1 and keeps one wrap per turn', () => {
+  const p = setup();
+  p.core.handle({ type: 'loop', loop: { a: 0, b: total } });
+  p.core.handle({ type: 'play' });
+  const turn = 2 * rate + total;
+  const out = p.render(turn * 2 + 1200);
+  expect(p.digits()).toEqual([1, 2, 3, 4, null, 1, 2, 3, 4, null, 1]);
+  expect(out[turn - 1]).toBeCloseTo(0.4);
+  expect(out[turn]).toBeGreaterThan(0);
+  expect(out[turn + 2 * rate - 1]).toBe(0);
+  expect(out[turn + 2 * rate]).toBeGreaterThan(0);
+  expect(p.positions().at(-1)).toMatchObject({ heard: 0, wraps: 2 });
+});
+
+test('tailWrap without counting has continuous turns and the last frame survives a short tail', () => {
+  const p = setup();
+  p.core.handle({ type: 'countIn', bpm: null });
+  p.core.handle({ type: 'loop', loop: { a: 0, b: total } });
+  p.core.handle({ type: 'play' });
+  const out = p.render(2 * total + 1200);
+  expect(out[total + 100]).toBeCloseTo(0.4);
+  expect(out[total + 101]).toBeGreaterThan(0);
+  expect(p.positions().at(-1)?.wraps).toBe(2);
+  p.core.handle({ type: 'loop', loop: null });
+  p.core.handle({ type: 'seek', frame: total - 117 });
+  const tail = p.render(512);
+  expect(tail[217]).toBeGreaterThan(0);
+  expect(tail[218]).toBe(0);
+  expect(p.messages.filter(m => m.type === 'ended')).toHaveLength(1);
+});
+
+test.each([{ type: 'pause' }, { type: 'seek', frame: 11 }, { type: 'loop', loop: { a: 4, b: total } }] as const)(
+  'cancelOnPause or reposition ($type) clears the running count', command => {
+    const p = setup();
+    p.core.handle({ type: 'play' });
+    p.render(rate);
+    p.core.handle(command);
+    const out = p.render(rate);
+    expect(p.digits()).toEqual([1, 2, null]);
+    if (command.type === 'pause') expect(out.every(v => v === 0)).toBe(true);
+  },
+);
