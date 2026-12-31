@@ -11,7 +11,6 @@ import {
 import { NumberField } from '@tempodojo/ui-kit';
 
 import { SpeedTrack, type SpeedHandle } from './SpeedTrack';
-import { DEFAULT_TRAINER } from './TrainerControls';
 import './speed-panel.css';
 
 export interface SpeedPanelProps {
@@ -33,6 +32,9 @@ export interface SpeedPanelProps {
   /** Guitar Pro's tap button, between buttons and trainer. */
   children?: ReactNode;
 }
+
+/** What a trainer switched on starts with. */
+const DEFAULT_TRAINER: LoopTrainer = { startPercent: 60, targetPercent: 100, stepPercent: 5, everyPasses: 2 };
 
 /** The step of the trainer where the player only has some speeds. */
 const STEP_LISTS = { five: [5, 10, 15, 20, 25], listed: [25, 50] };
