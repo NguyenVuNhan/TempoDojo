@@ -673,3 +673,17 @@ it('stops a restore cancelled while it reads a local recording', async () => {
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(await b.db.restoreRows.count()).toBe(0);
 }, 20000);
+it('says how many songs went without their music', async () => {
+  await save(a);
+  // Two songs whose file is gone.
+  await a.songs.put({ ...song, id: 'gone', fileId: 'gone' });
+  await a.songs.put({ ...song, id: 'gone-too', fileId: 'gone' });
+  const run = (mode: BackupMode) =>
+    archive(a).write(mode, new WritableStream(), job);
+  expect(await run('with-songs')).toEqual({ missing: 2 });
+  // Leaving the music out was asked for.
+  expect(await run('without-songs')).toEqual({ missing: 0 });
+  // A damaged original stays out too.
+  await a.db.audioBlocks.toCollection().modify({ bytes: new Blob(['x']) });
+  expect(await run('with-songs')).toEqual({ missing: 3 });
+}, 20000);

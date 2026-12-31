@@ -1,0 +1,34 @@
+/* The trial backup screen; loaded with it, not with the app. */
+.backup-modes label {
+  flex: 1 1 130px;
+}
+
+.backup-modes span {
+  gap: 4px;
+  padding: 8px 10px;
+  text-align: center;
+}
+
+.backup-modes small {
+  font: 500 0.75rem/1.2 var(--font);
+  text-transform: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.backup-ready {
+  display: grid;
+  gap: 12px;
+  padding: 12px;
+  border: 1.5px solid var(--amber-edge);
+  border-radius: var(--radius);
+}
+
+.backup-work {
+  padding: 10px 0;
+}
+
+.backup-progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--amber);
+}

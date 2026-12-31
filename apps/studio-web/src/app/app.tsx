@@ -10,6 +10,7 @@ import {
   importBackup,
   readBackup,
   storageUsage,
+  type ArchivePort,
   type AudioRepository,
   type BackupData,
   type EventRepository,
@@ -32,6 +33,7 @@ import { useUpdate, type RegisterSW } from '../platform/useUpdate';
 import { usePracticeLog } from '../practice/usePracticeLog';
 import { BackupSection } from '../settings/BackupSection';
 import { CodeSection } from '../settings/CodeSection';
+import { lazyArchive } from '../settings/lazy-archive';
 import { StorageLine } from '../settings/StorageLine';
 import { GpPlayerScreen } from '../songs/GpPlayerScreen';
 import { PdfViewerScreen } from '../songs/PdfViewerScreen';
@@ -70,6 +72,7 @@ export interface AppDeps {
   players?: PlayerFactories;
   stemApi?: StemApi;
   backup?: BackupPort;
+  archive?: ArchivePort;
   usage?: () => Promise<{ usedBytes: number; quotaBytes: number } | null>;
   /** Service-worker registration; tests inject a fake. */
   registerSW?: RegisterSW;
@@ -94,6 +97,7 @@ function getDefaultDeps(): AppDeps {
       files: r.files,
       stemApi: createStemApi(),
       usage: storageUsage,
+      archive: import.meta.env.VITE_AUDIO_FILES === '1' ? lazyArchive(r) : undefined,
       backup: {
         exportBackup: () => exportBackup(r),
         readBackup,
@@ -173,6 +177,7 @@ export function App({ deps }: { deps?: AppDeps }) {
           exportBackup={backup.exportBackup}
           readBackup={backup.readBackup}
           importBackup={backup.importBackup}
+          archive={resolved.archive}
           hasAudio={library.songs.some((s) => s.kind === 'audio')}
           onImported={() => {
             setOpenSong(null);

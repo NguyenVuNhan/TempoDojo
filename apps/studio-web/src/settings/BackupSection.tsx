@@ -1,10 +1,15 @@
 import { readBytes } from '../platform/readBytes';
-import { useState, type ChangeEvent } from 'react';
-import { BackupError, type BackupData } from '@tempodojo/storage';
+import { lazy, Suspense, useState, type ChangeEvent } from 'react';
+import { BackupError, type ArchivePort, type BackupData } from '@tempodojo/storage';
 import './backup.css';
+
+// Pure, so that a build without the flag drops the screen altogether.
+const BackupFiles = /* @__PURE__ */ lazy(() => import('./BackupFiles').then((m) => ({ default: m.BackupFiles })));
 
 export interface BackupSectionProps {
   hasAudio?: boolean;
+  /** Streaming backup with music, used in trial builds only until step 10. */
+  archive?: ArchivePort;
   exportBackup: () => Promise<Uint8Array>;
   readBackup: (zip: Uint8Array) => Promise<BackupData>;
   importBackup: (data: BackupData) => Promise<void>;
@@ -58,8 +63,19 @@ function errorMessage(err: unknown): string {
 }
 
 /** Export and import controls for TempoDojo backup archives. */
+export function BackupSection(props: BackupSectionProps) {
+  const { archive, onImported, confirm, now } = props;
+  if (import.meta.env.VITE_AUDIO_FILES === '1' && archive) {
+    return (
+      <Suspense fallback={null}>
+        <BackupFiles archive={archive} onImported={onImported} confirm={confirm} now={now} />
+      </Suspense>
+    );
+  }
+  return <SingleFileBackup {...props} />;
+}
 
-export function BackupSection({
+function SingleFileBackup({
   hasAudio = false,
   exportBackup,
   readBackup,
