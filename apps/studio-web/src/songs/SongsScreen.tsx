@@ -9,6 +9,7 @@ const KIND_LABEL: Record<SongKind, string> = {
   gp: 'Guitar Pro',
   youtube: 'YouTube',
   pdf: 'PDF',
+  audio: 'Audio',
 };
 
 function formatMeta(song: Song, split?: SplitView): string {
