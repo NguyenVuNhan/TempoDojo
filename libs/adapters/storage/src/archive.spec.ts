@@ -8,7 +8,7 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { createHash } from 'node:crypto';
-import type { AudioIndex, AudioSong } from '@tempodojo/core-songlab';
+import { copyPractice, type AudioIndex, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import {
   createDexieRepositories,
   exportBackup,
@@ -698,3 +698,24 @@ it('counts only own recordings among the songs without music', async () => {
   expect(r.missing).toBe(3);
   await r.discard();
 }, 20000);
+
+it('videoTransferThenRestore keeps the copied practice and the recording', async () => {
+  const video: Song = {
+    id: 'video', title: 'Video', kind: 'youtube', youtubeId: 'vid', fileId: null, fileName: null,
+    bpm: null, lastPercent: 80, trainer: null, createdAt: 2, lastOpenedAt: null,
+    loop: { kind: 'time', startSec: 0.5, endSec: 1.5 },
+    sections: [{ id: 's', name: 'Intro', range: { kind: 'time', startSec: 0.2, endSec: 1.2 },
+      fromFile: false, exerciseId: null, bestCleanPercent: 70 }],
+  };
+  const long = { ...song, audio: { ...song.audio, frames: 4 * 44100 } };
+  await save(a, long);
+  await a.songs.put(video);
+  const { preview } = copyPractice(video, long, [[0, 0.5], [3, 3.5]], () => 'copied');
+  await a.songs.put(preview);
+  const staged = await archive(b).stage([await write()], job);
+  await staged.apply();
+  expect(await b.songs.get('song')).toEqual(preview);
+  expect(await b.songs.get('video')).toEqual(video);
+  const opened = await b.audio.open('track');
+  expect(await opened?.source.read(0, bytes.length, signal)).toEqual(bytes);
+});
