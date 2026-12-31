@@ -1,11 +1,12 @@
-import { ClickTrack, Timeline } from './clicks';
+import { ClickTrack, CountIn, Timeline } from './clicks';
 import { PartMixer } from './mixer';
 import type { Stretcher } from './stretcher';
 
 export type ToWorklet =
-  | { type: 'init'; totalFrames: number; split: boolean }
+  | { type: 'init'; totalFrames: number; split: boolean; local?: boolean }
   | { type: 'piece'; index: number; parts: Int16Array[] }
   | { type: 'drop'; index: number }
+  | { type: 'countIn'; bpm: number | null }
   | { type: 'play' }
   | { type: 'pause' }
   | { type: 'seek'; frame: number }
@@ -18,6 +19,7 @@ export type ToWorklet =
 
 export type FromWorklet =
   | { type: 'ready' }
+  | { type: 'count'; digit: number | null; frame: number; seeks: number }
   /** `seeks` counts the seeks handled so far, so late reports can be recognised. */
   | { type: 'ended'; seeks: number }
   | { type: 'buffering'; index: number }
@@ -35,6 +37,7 @@ type Options = {
   stretcher: Stretcher;
   post: (message: FromWorklet) => void;
   pieceFrames?: number;
+  local?: boolean;
 };
 
 /** Everything the audio thread does: mix the parts, slow the mix, add clicks. */
@@ -63,13 +66,21 @@ export class PlayerCore {
   private sinceReport = 0;
   private dirty = true;
 
-  constructor({ totalFrames, sampleRate, stretcher, post, pieceFrames = 220500 }: Options) {
+  private readonly local: boolean;
+  private bpm: number | null = null;
+  private count: CountIn | null = null;
+  private countedWraps = 0;
+  /** Silence fed after the exclusive boundary to drain the stretcher. */
+  private padding = 0;
+
+  constructor({ totalFrames, sampleRate, stretcher, post, pieceFrames = 220500, local = false }: Options) {
+    this.local = local;
     this.total = totalFrames;
     this.sampleRate = sampleRate;
     this.pieceFrames = pieceFrames;
     this.stretcher = stretcher;
     this.post = post;
-    this.mixer = new PartMixer(totalFrames, pieceFrames);
+    this.mixer = new PartMixer(totalFrames, pieceFrames, local);
     this.clicks = new ClickTrack(sampleRate, stretcher.inputLatency, stretcher.outputLatency);
     this.timeline = new Timeline(stretcher.inputLatency, stretcher.outputLatency);
     this.moveTo(0);
@@ -84,13 +95,22 @@ export class PlayerCore {
       case 'drop':
         this.mixer.dropPiece(message.index);
         break;
+      case 'countIn':
+        if (this.bpm !== message.bpm) this.cancelCount();
+        this.bpm = message.bpm;
+        this.mixer.setLoop(this.bpm ? null : this.loop);
+        break;
       case 'play':
+        if (!this.playing && this.bpm) this.beginCount(Math.round(this.timeline.heard()));
         this.playing = true;
         break;
       case 'pause':
+        this.cancelCount();
         this.playing = false;
         break;
       case 'seek':
+        this.cancelCount();
+        this.countedWraps = 0;
         this.seeks++;
         this.moveTo(message.frame);
         break;
@@ -115,7 +135,9 @@ export class PlayerCore {
   /** Fills one output block. `contextTime` is the audio clock at the start of it. */
   render(outL: Float32Array, outR: Float32Array, contextTime: number): void {
     const n = outL.length;
-    if (!(this.playing || this.level > 0) || !this.advance(outL, outR)) {
+    if (this.local && (this.playing || this.level > 0)) {
+      this.renderLocal(outL, outR);
+    } else if (!(this.playing || this.level > 0) || !this.advance(outL, outR)) {
       outL.fill(0);
       outR.fill(0);
       this.level = 0;
@@ -126,14 +148,98 @@ export class PlayerCore {
       this.dirty = false;
       this.post({
         type: 'position',
-        heard: Math.min(this.timeline.heard(), this.total),
+        heard: this.count?.frame ?? Math.min(this.timeline.heard(), this.total),
         reading: this.mixer.position,
         contextTime: contextTime + n / this.sampleRate,
-        wraps: this.timeline.wraps,
+        wraps: this.timeline.wraps + this.countedWraps,
         seeks: this.seeks,
         waiting: this.waitingFor >= 0,
       });
     }
+  }
+
+  private beginCount(frame: number): void {
+    this.countedWraps += this.timeline.wraps;
+    this.moveTo(frame);
+    this.count = new CountIn(this.sampleRate, frame, this.bpm!);
+  }
+
+  private cancelCount(): void {
+    if (!this.count) return;
+    const frame = this.count.frame;
+    this.count = null;
+    this.moveTo(frame);
+    this.post({ type: 'count', digit: null, frame, seeks: this.seeks });
+  }
+
+  /** Split only the blocks that straddle a count or the audible end. */
+  private renderLocal(left: Float32Array, right: Float32Array): void {
+    left.fill(0);
+    right.fill(0);
+    let offset = 0;
+    while (offset < left.length) {
+      const count = this.count;
+      const latency = this.stretcher.inputLatency / this.speed + this.stretcher.outputLatency;
+      let n = left.length - offset;
+      if (count) {
+        // Have all pieces needed for the first audible block before the first tick.
+        const last = Math.min(this.boundary() - 1, count.frame + Math.ceil((latency + left.length) * this.speed));
+        for (let i = Math.floor(count.frame / this.pieceFrames); i <= Math.floor(last / this.pieceFrames); i++) {
+          if (!this.mixer.hasPiece(i)) {
+            this.reportMissing(i * this.pieceFrames, 1);
+            return;
+          }
+        }
+        const remaining = count.remaining(this.speed);
+        n = Math.min(n, remaining);
+        const prime = Math.min(n, Math.max(0, Math.round(latency) - remaining + n));
+        // Feed the stretcher during the last part of beat four. Suppress its
+        // lead-in, then let the first frame through at the exact beat boundary.
+        if (prime) {
+          const end = offset + n;
+          if (!this.advance(left.subarray(end - prime, end), right.subarray(end - prime, end))) return;
+          left.fill(0, end - prime, end);
+          right.fill(0, end - prime, end);
+        }
+        count.render(left.subarray(offset, offset + n), right.subarray(offset, offset + n),
+          digit => this.post({ type: 'count', digit, frame: count.frame, seeks: this.seeks }));
+        this.dirty = true;
+        if (n === remaining) {
+          this.count = null;
+          this.post({ type: 'count', digit: null, frame: count.frame, seeks: this.seeks });
+        }
+      } else {
+        const stop = this.boundary();
+        const remaining = Math.round((stop - this.mixer.position - this.padding - this.carry) / this.speed + latency);
+        n = Math.min(n, Math.max(0, remaining));
+        if (n === left.length) {
+          // Ordinary playback needs no temporary views on the audio thread.
+          if (!this.advance(left, right)) return;
+          if (n < remaining) return;
+        } else if (n && !this.advance(left.subarray(offset, offset + n), right.subarray(offset, offset + n))) {
+          return;
+        }
+        if (n >= remaining) {
+          if (this.loop && this.bpm && stop === this.loop.b && this.playing) {
+            this.countedWraps++;
+            this.beginCount(this.loop.a);
+          } else {
+            this.playing = false;
+            this.countedWraps = 0;
+            this.moveTo(0);
+            this.post({ type: 'ended', seeks: this.seeks });
+            return;
+          }
+        }
+      }
+      offset += n;
+    }
+  }
+
+  private boundary(): number {
+    if (!this.loop || this.mixer.position > this.loop.b) return this.total;
+    if (this.bpm) return this.loop.b;
+    return this.mixer.position < this.loop.b ? Infinity : this.total;
   }
 
   /** Moves the song forward by one block, or returns false and changes nothing. */
@@ -142,7 +248,8 @@ export class PlayerCore {
     const wanted = this.carry + n * this.speed;
     const count = Math.floor(wanted);
     const from = this.mixer.position;
-    const read = this.mixer.read(count, this.inL, this.inR);
+    const requested = this.local ? Math.min(count, this.boundary() - from) : count;
+    const read = this.mixer.read(requested, this.inL, this.inR);
     if (read === null) {
       this.reportMissing(from, count);
       return false;
@@ -168,7 +275,8 @@ export class PlayerCore {
       outL[i] = Math.min(1, Math.max(-1, outL[i])) * this.level;
       outR[i] = Math.min(1, Math.max(-1, outR[i])) * this.level;
     }
-    if (read.frames < count) this.finish(n);
+    if (this.local) this.padding += count - read.frames;
+    else if (read.frames < count) this.finish(n);
     return true;
   }
 
@@ -213,8 +321,9 @@ export class PlayerCore {
   private setLoop(loop: { a: number; b: number } | null): void {
     const a = loop ? Math.max(0, Math.floor(loop.a)) : 0;
     const b = loop ? Math.min(this.total, Math.floor(loop.b)) : 0;
+    if (this.loop?.a !== a || this.loop?.b !== b) this.cancelCount();
     this.loop = b > a ? { a, b } : null;
-    this.mixer.setLoop(this.loop);
+    this.mixer.setLoop(this.bpm ? null : this.loop);
   }
 
   private moveTo(frame: number): void {
@@ -225,6 +334,7 @@ export class PlayerCore {
     this.fed = 0;
     this.carry = 0;
     this.level = 0;
+    this.padding = 0;
     this.tail = -1;
     this.waitingFor = -1;
     this.startsAfterWrap = false;

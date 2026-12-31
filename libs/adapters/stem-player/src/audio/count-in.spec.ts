@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { PlayerCore, type FromWorklet } from './core';
-import type { Stretcher } from './stretcher';
+import { Stretcher } from './stretcher';
+import { centreOfTick, noiseTicks } from './testing';
 
 const rate = 44100;
 const total = rate + 13;
@@ -101,3 +102,46 @@ test.each([{ type: 'pause' }, { type: 'seek', frame: 11 }, { type: 'loop', loop:
     if (command.type === 'pause') expect(out.every(v => v === 0)).toBe(true);
   },
 );
+
+test.each([1, 0.75, 0.5])('real split stretcher aligns generated markers after both counts at %s', async speed => {
+  const messages: FromWorklet[] = [];
+  const core = new PlayerCore({
+    sampleRate: rate, totalFrames: total, local: true,
+    stretcher: await Stretcher.create(rate, true), post: m => messages.push(m),
+  });
+  const tick = noiseTicks(rate / 2);
+  const pcm = Int16Array.from({ length: total * 2 }, (_, i) => tick(Math.floor(i / 2)) * 32000);
+  core.handle({ type: 'piece', index: 0, parts: [pcm] });
+  core.handle({ type: 'speed', value: speed });
+  core.handle({ type: 'countIn', bpm: 120 });
+  core.handle({ type: 'loop', loop: { a: 0, b: rate } });
+  core.handle({ type: 'play' });
+  const out = new Float32Array(6 * rate / speed);
+  const right = new Float32Array(128);
+  for (let i = 0; i < out.length; i += 128) {
+    const left = out.subarray(i, i + 128);
+    core.render(left, right.subarray(0, left.length), i / rate);
+  }
+  for (const beat of [2.5, 5.5]) {
+    const expected = (beat * rate + 30) / speed;
+    expect(Math.abs(centreOfTick(out, expected) - expected)).toBeLessThan(rate / 100);
+  }
+  expect(messages.filter(m => m.type === 'count').map(m => m.digit)).toEqual([1, 2, 3, 4, null, 1, 2, 3, 4, null]);
+  expect(messages.some(m => m.type === 'buffering')).toBe(false);
+});
+
+test('count close to B never waits for a piece outside the loop', () => {
+  const messages: FromWorklet[] = [];
+  const core = new PlayerCore({
+    sampleRate: rate, totalFrames: rate * 2, local: true, pieceFrames: rate,
+    stretcher: { inputLatency: 64, outputLatency: 37, reset: () => undefined } as unknown as Stretcher,
+    post: m => messages.push(m),
+  });
+  core.handle({ type: 'piece', index: 0, parts: [new Int16Array(rate * 2)] });
+  core.handle({ type: 'loop', loop: { a: 0, b: rate } });
+  core.handle({ type: 'seek', frame: rate - 8 });
+  core.handle({ type: 'countIn', bpm: 120 });
+  core.handle({ type: 'play' });
+  core.render(new Float32Array(128), new Float32Array(128), 0);
+  expect(messages).toContainEqual(expect.objectContaining({ type: 'count', digit: 1 }));
+});
