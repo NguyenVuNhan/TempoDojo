@@ -32,6 +32,13 @@ interface PlacedCandidate {
   note: MarkedNote;
 }
 
+// Match the editor's tolerance for a timestamp reconstructed from a grid place.
+export function correctionGrid(shares: number[]): 'eight' | 'mixed' | undefined {
+  const exact = (x: number) => Math.abs(x - Math.round(x)) < 1e-6;
+  if (!shares.some((x) => exact(x * 8) && Math.round(x * 8) % 2 === 1)) return;
+  return shares.some((x) => exact(x * 6) && Math.round(x * 6) % 3 !== 0) ? 'mixed' : 'eight';
+}
+
 function subdivision(points: number[], span: number, unit: 4 | 8): 1 | 2 | 3 | 4 | 6 | 8 {
   if (points.length === 0 || span <= 0) return 1;
   const sorted = [...points].sort((a, b) => a - b);
@@ -150,12 +157,21 @@ export function buildSheet(notes: ReturnType<typeof withMarks>, bars: Bars): Dru
     rawGroups[idx].push({ x, note });
   }
 
-  const subdivs: (1 | 2 | 3 | 4 | 6 | 8)[] = flatBeats.map((beat, idx) =>
-    subdivision(
-      rawGroups[idx].map((item) => item.x),
-      beat.span,
-      bars.unit,
-    ),
+  // An exact hand-placed 32nd needs no corroborating draft hits. If the
+  // player also placed triplets, retain the existing best-fit subdivision.
+  const grids = rawGroups.map((group) =>
+    bars.unit === 4
+      ? correctionGrid(group.filter((item) => item.note.said).map((item) => item.x))
+      : undefined,
+  );
+  const subdivs = flatBeats.map((beat, idx) =>
+    grids[idx] === 'eight'
+      ? 8
+      : subdivision(
+          rawGroups[idx].map((item) => item.x),
+          beat.span,
+          bars.unit,
+        ),
   );
 
   // Per beat, per place index, map family -> winning candidate.
@@ -189,7 +205,20 @@ export function buildSheet(notes: ReturnType<typeof withMarks>, bars: Bars): Dru
       const bucket = placed[targetBeat][slot];
       const cand: PlacedCandidate = { dist, sure, note };
       const existing = bucket.get(fam);
-      if (!existing || isBetter(cand, existing)) {
+      if (existing && grids[targetBeat]) {
+        // Keep the winning field's timing and strokes, and show every distinct drum.
+        const [winner, other] = isBetter(cand, existing) ? [cand, existing] : [existing, cand];
+        const also = new Set([
+          ...(winner.note.also ?? []),
+          other.note.kind,
+          ...(other.note.also ?? []),
+        ]);
+        also.delete(winner.note.kind);
+        bucket.set(
+          fam,
+          also.size ? { ...winner, note: { ...winner.note, also: [...also] } } : winner,
+        );
+      } else if (!existing || isBetter(cand, existing)) {
         bucket.set(fam, cand);
       }
     }
