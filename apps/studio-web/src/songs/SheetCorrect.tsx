@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   activeMarks, changesIn, familyOf, inBar, likeBars, putBack, repeatIn, sharedSteps,
-  type DrumSheet, type RepeatMark, type SheetBar, type SheetMark, type SheetNote, type Sign,
+  type DrumSheet, type RepeatMark, type SheetBar, type SheetNote, type Sign,
 } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { BeatGrid } from './BeatGrid';
@@ -33,14 +33,25 @@ function firstGrey(bar: SheetBar): number {
 interface OpenBar {
   index: number;
   before: SheetBar;
+  original: SheetNote[];
   edits: number[];
 }
 
-function notesIn(bar: SheetBar) {
-  return bar.beats.flatMap(beat => beat.places.flatMap(place => place.notes));
+function notesIn(bar: SheetBar, tools: SheetTools) {
+  const notes = bar.beats.flatMap(beat => beat.places.flatMap(place => place.notes));
+  // Rounding may hide a correction or print it across the bar line.
+  if (tools.writes) {
+    for (const note of tools.corrections ?? []) {
+      if (inBar(note.t, [bar.from, bar.to]) && !notes.some(item => item.t === note.t && item.kind === note.kind)) {
+        notes.push(note);
+      }
+    }
+  }
+  return notes;
 }
 
-function offerFor(sheet: DrumSheet, marks: SheetMark[], source: OpenBar) {
+function offerFor(sheet: DrumSheet, tools: SheetTools, source: OpenBar) {
+  const { marks } = tools;
   const { index, before, edits } = source;
   const current = sheet.bars[index];
   const live = activeMarks(marks).filter(mark =>
@@ -58,8 +69,8 @@ function offerFor(sheet: DrumSheet, marks: SheetMark[], source: OpenBar) {
   const first: RepeatMark[] = live.map(({ id }) => ({ say: 'undo', bar: range, of: id }));
   // Other bars use beat shares. Here even a replacement in the same cell
   // must keep its exact time and kind, so remove the old hit before adding it.
-  const old = notesIn(before);
-  const now = notesIn(current);
+  const old = source.original;
+  const now = notesIn(current, tools);
   const same = (note: SheetNote) => (other: SheetNote) => other.t === note.t && other.kind === note.kind;
   for (const note of old) {
     if (said('not', note) && !now.some(same(note))) {
@@ -67,7 +78,9 @@ function offerFor(sheet: DrumSheet, marks: SheetMark[], source: OpenBar) {
     }
   }
   for (const note of now) {
-    if (said('is', note) && (!old.find(same(note))?.sure || changes.some(change => change.after === note))) {
+    const previous = old.find(same(note));
+    if (said('is', note) && (!previous?.sure || changes.some(change => change.after === note) ||
+        previous.also?.join() !== note.also?.join() || previous.signs?.join() !== note.signs?.join())) {
       const stroke = live.some(mark => mark.say === 'is' && mark.t === note.t &&
         familyOf(mark.kind) === familyOf(note.kind) && mark.signs !== undefined);
       first.push({ say: 'is', bar: range, t: note.t, kind: note.kind,
@@ -89,17 +102,17 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
   const bar = sheet.bars[origin.bar];
   const { marks } = tools;
   const steps = useMemo(() => sharedSteps(sheet, marks), [sheet, marks]);
-  const offer = useMemo(() => source && sheet.bars[source.index] && offerFor(sheet, marks, source),
-    [sheet, marks, source]);
+  const offer = useMemo(() => source && sheet.bars[source.index] && offerFor(sheet, tools, source),
+    [sheet, tools, source]);
   const immediate = steps.find(step => step.at === result?.at && step.bars.every(item => item.state === 'on'));
   const shared = immediate ?? steps.find(step => step.bars.some(item => item.bar === origin.bar && item.state === 'on'));
   const review = steps.find(step => step.at === list?.step);
 
   useEffect(() => {
     if (!opened.current.has(origin.bar)) {
-      opened.current.set(origin.bar, { index: origin.bar, before: bar, edits: [] });
+      opened.current.set(origin.bar, { index: origin.bar, before: bar, original: notesIn(bar, tools), edits: [] });
     }
-  }, [origin.bar, bar]);
+  }, [origin.bar, bar, tools]);
 
   const close = useCallback(() => {
     setList(undefined);
@@ -183,17 +196,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     const notes: [number, string][] = [];
     const signs: [number, Sign[]][] = [];
     const range: [number, number] = [bar.from, bar.to];
-    const approved = notesIn(bar);
-    // A right replaces every hit in its time range, including corrections
-    // hidden by rounding or printed on the other side of a bar line.
-    if (tools.writes) {
-      for (const note of tools.corrections ?? []) {
-        if (inBar(note.t, range) && !approved.some(item => item.t === note.t && item.kind === note.kind)) {
-          approved.push(note);
-        }
-      }
-    }
-    for (const note of approved) {
+    for (const note of notesIn(bar, tools)) {
       if (note.signs?.length) signs.push([notes.length, note.signs]);
       notes.push([note.t, note.kind]);
       if (tools.writes) for (const kind of note.also ?? []) notes.push([note.t, kind]);

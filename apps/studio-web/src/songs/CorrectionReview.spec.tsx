@@ -65,3 +65,25 @@ it('swallows the release click even when a panel choice appears under the finger
   fireEvent.click(accent);
   expect(queued().at(-1)).toMatchObject({ signs: ['accent'] });
 });
+
+it('keeps the last eighth printed across the bar line when applying a shared change', async () => {
+  const queued = await setup([[0, 'kick', 1, 1], [2, 'kick', 1, 1]]);
+  menu('Kick, 1');
+  choose('Accent');
+  choose('Done');
+  tap('Beat 4');
+  tap('Notes 4');
+  tap('Notes 6');
+  menu('Tom, 4 place 8 of 8');
+  choose('Low');
+  choose('Flam');
+  choose('Done');
+  tap('Choose bars');
+  tap('Change 1 bar');
+  expect(queued().slice(-3)).toContainEqual({
+    say: 'is', bar, t: 1.9375, kind: 'tom.high', also: ['tom.low'], signs: ['flam'],
+  });
+  tap('Notes 4');
+  tap('Notes 6');
+  expect(button('Tom, 4 place 8 of 8').textContent).toBe('H+Lfl');
+});
