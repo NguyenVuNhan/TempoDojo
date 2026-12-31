@@ -306,7 +306,10 @@ class Sheets:
         now = self._now()
         now_ms = int(round(now * 1000))
         limit = max(0.0, float(song["duration"])) + END_MARGIN
-        cleaned = [_validate_mark(item, limit, now_ms) for item in marks_raw]
+        try:
+            cleaned = [_validate_mark(item, limit, now_ms) for item in marks_raw]
+        except OverflowError:
+            raise BadFile("Mark numbers must fit within the supported range.") from None
 
         song_id = song["id"]
         with self._database.read() as db:

@@ -482,6 +482,10 @@ def test_every_broken_rule_gives_422_and_stores_nothing_of_batch(env):
         make_swell("b", now_ms, run_id, way=None),
         make_swell("b", now_ms, run_id, way=123),
         make_swell("b", now_ms, run_id, bar=[2.0, 2.0]),
+        make_swell("b", now_ms, run_id, way=[["louder"]]),
+        make_is("b", now_ms, run_id, also=[["tom.low"]]),
+        make_is("b", now_ms, run_id, signs=["a"] * 2000),
+        make_right("b", now_ms, run_id, signs=[[0, [["accent"]]]]),
         # Unknown say
         {"id": "b", "at": now_ms, "base": run_id, "bar": [0.0, 2.0], "say": "other"},
     ]
@@ -492,6 +496,18 @@ def test_every_broken_rule_gives_422_and_stores_nothing_of_batch(env):
         assert res.status_code == 422, bad
         detail = res.json()["detail"]
         assert isinstance(detail, str) and detail.endswith("."), bad
+
+    good = make_is("valid", now_ms, run_id)
+    for field, raw in [
+        ("to", "NaN"),
+        ("way", "[" * 5000 + "]" * 5000),
+        ("to", "9" * 400),
+        ("at", "9" * 400),
+    ]:
+        bad = make_swell("bad", now_ms, run_id)
+        bad[field] = "placeholder"
+        body = json.dumps({"marks": [good, bad]}).replace('"placeholder"', raw)
+        assert person.http.put(sheet_url, content=body).status_code == 422, field
 
     with env.nas.database.read() as db:
         count = db.execute("SELECT COUNT(*) FROM sheet_marks").fetchone()[0]
