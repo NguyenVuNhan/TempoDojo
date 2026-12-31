@@ -13,9 +13,15 @@ export interface DockLayout {
 }
 
 const EDGE = 12;
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+const clamp = (value: number, low: number, high: number) =>
+  Math.min(high, Math.max(low, value));
 
-export function dockLayout(height: number, safeTop: number, safeBottom: number, count: number): DockLayout {
+export function dockLayout(
+  height: number,
+  safeTop: number,
+  safeBottom: number,
+  count: number,
+): DockLayout {
   const top = EDGE + safeTop;
   const room = height - top - EDGE - safeBottom;
   const font = height >= 600 ? 38 : 26;
@@ -44,14 +50,27 @@ const weight = (l: DockLayout, away: number) =>
 
 const push = (l: DockLayout, away: number) => {
   const a = Math.min(Math.abs(away), l.reach);
-  return Math.sign(away) * l.spread * (a / 2 + (l.reach / 2 / Math.PI) * Math.sin((Math.PI * a) / l.reach));
+  return (
+    Math.sign(away) *
+    l.spread *
+    (a / 2 + (l.reach / 2 / Math.PI) * Math.sin((Math.PI * a) / l.reach))
+  );
 };
 
 /** One name with the finger at `focus`; `swell` goes from 0, all at rest, to 1. */
-export function dockRow(l: DockLayout, index: number, focus: number, swell: number) {
+export function dockRow(
+  l: DockLayout,
+  index: number,
+  focus: number,
+  swell: number,
+) {
   const base = l.top + (index + 0.5) * l.pitch;
   const w = weight(l, base - focus) * swell;
-  return { y: base + push(l, base - focus) * swell, scale: l.rest + (1 - l.rest) * w, weight: w };
+  return {
+    y: base + push(l, base - focus) * swell,
+    scale: l.rest + (1 - l.rest) * w,
+    weight: w,
+  };
 }
 
 /** The finger chooses by where the names stand at rest, so a name never runs from it. */

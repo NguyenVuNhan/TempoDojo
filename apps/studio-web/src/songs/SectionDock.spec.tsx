@@ -1,9 +1,23 @@
-import { act, createEvent, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  createEvent,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import type { ComponentProps } from 'react';
 import { dockLayout, dockRow } from './section-dock';
 import { SectionDock } from './SectionDock';
 
-const rows = ['Intro', 'Verse 1', 'Chorus', 'Verse 2', 'Solo', 'Bridge', 'Outro'].map((title, i) => ({
+const rows = [
+  'Intro',
+  'Verse 1',
+  'Chorus',
+  'Verse 2',
+  'Solo',
+  'Bridge',
+  'Outro',
+].map((title, i) => ({
   id: `s${i}`,
   title,
   start: i * 30,
@@ -21,7 +35,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.stubGlobal('innerWidth', 667);
   vi.stubGlobal('innerHeight', 375);
-  vi.stubGlobal('matchMedia', (query: string) => ({ matches: calm && query.includes('reduce') }));
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: calm && query.includes('reduce'),
+  }));
 });
 
 afterEach(() => {
@@ -44,16 +60,28 @@ function setup(patch: Partial<Props> = {}) {
     ...patch,
   };
   const view = render(<SectionDock {...props} />);
-  return { ...view, props, redraw: (more: Partial<Props>) => view.rerender(<SectionDock {...props} {...more} />) };
+  return {
+    ...view,
+    props,
+    redraw: (more: Partial<Props>) =>
+      view.rerender(<SectionDock {...props} {...more} />),
+  };
 }
 
 const name = () => screen.getByRole('button', { name: 'All sections' });
 const dock = () => document.querySelector<HTMLElement>('.fill-dock');
-const names = () => [...document.querySelectorAll<HTMLElement>('.fill-dock-row')];
+const names = () => [
+  ...document.querySelectorAll<HTMLElement>('.fill-dock-row'),
+];
 
 /** jsdom has no PointerEvent, so a mouse event carries the pointer's fields. */
 function pointer(type: string, x: number, y: number, pointerId = 1) {
-  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: x, clientY: y });
+  const event = new MouseEvent(type, {
+    bubbles: true,
+    cancelable: true,
+    clientX: x,
+    clientY: y,
+  });
   Object.defineProperty(event, 'pointerId', { value: pointerId });
   fireEvent(name(), event);
 }
@@ -85,7 +113,9 @@ describe('SectionDock', () => {
     expect(props.onOpen).not.toHaveBeenCalled();
     wait(1);
     expect(dock()?.getAttribute('aria-hidden')).toBe('true');
-    expect(names().map((row) => row.firstChild?.textContent)).toEqual(rows.map((r) => r.title));
+    expect(names().map((row) => row.firstChild?.textContent)).toEqual(
+      rows.map((r) => r.title),
+    );
     expect(names()[1].dataset.now).toBe('true');
     expect(props.onOpen).toHaveBeenLastCalledWith(true);
     expect(props.onPick).toHaveBeenLastCalledWith(rows[1]);
@@ -240,7 +270,9 @@ describe('SectionDock', () => {
     expect(names()[1].style.transform).toContain('scale(1.0000)');
     pointer('pointermove', 80, yOfRow(4) + 3);
     wait(16);
-    expect(names()[4].style.transform).toContain(`${yOfRow(4).toFixed(2)}px, 0) scale(1.0000)`);
+    expect(names()[4].style.transform).toContain(
+      `${yOfRow(4).toFixed(2)}px, 0) scale(1.0000)`,
+    );
     pointer('pointerup', 80, yOfRow(4));
     wait(16);
     expect(dock()).toBeNull();

@@ -24,26 +24,34 @@ describe('dockLayout', () => {
 });
 
 describe('dockRow', () => {
-  it.each(cases)('keeps %i rows inside %i px for every focus', (count, height) => {
-    const l = dockLayout(height, 0, 0, count);
-    for (let focus = 0; focus <= height; focus += 1) {
-      for (let i = 0; i < count; i++) {
-        const row = dockRow(l, i, focus, 1);
-        const half = (l.font * row.scale) / 2;
-        expect(row.y - half).toBeGreaterThanOrEqual(-0.01);
-        expect(row.y + half).toBeLessThanOrEqual(height + 0.01);
+  it.each(cases)(
+    'keeps %i rows inside %i px for every focus',
+    (count, height) => {
+      const l = dockLayout(height, 0, 0, count);
+      for (let focus = 0; focus <= height; focus += 1) {
+        for (let i = 0; i < count; i++) {
+          const row = dockRow(l, i, focus, 1);
+          const half = (l.font * row.scale) / 2;
+          expect(row.y - half).toBeGreaterThanOrEqual(-0.01);
+          expect(row.y + half).toBeLessThanOrEqual(height + 0.01);
+        }
       }
-    }
-  });
+    },
+  );
 
-  it.each(cases)('never changes the order of %i rows at %i px', (count, height) => {
-    const l = dockLayout(height, 0, 0, count);
-    for (let focus = 0; focus <= height; focus += 1) {
-      for (let i = 1; i < count; i++) {
-        expect(dockRow(l, i, focus, 1).y).toBeGreaterThan(dockRow(l, i - 1, focus, 1).y);
+  it.each(cases)(
+    'never changes the order of %i rows at %i px',
+    (count, height) => {
+      const l = dockLayout(height, 0, 0, count);
+      for (let focus = 0; focus <= height; focus += 1) {
+        for (let i = 1; i < count; i++) {
+          expect(dockRow(l, i, focus, 1).y).toBeGreaterThan(
+            dockRow(l, i - 1, focus, 1).y,
+          );
+        }
       }
-    }
-  });
+    },
+  );
 
   it('is at rest without swell, and full size where the finger is', () => {
     const l = dockLayout(375, 0, 0, 7);
@@ -57,10 +65,14 @@ describe('dockRow', () => {
 });
 
 describe('dockPick', () => {
-  it.each(cases)('picks the row at the finger among %i rows at %i px', (count, height) => {
-    const l = dockLayout(height, 0, 0, count);
-    for (let i = 0; i < count; i++) expect(dockPick(l, dockRow(l, i, 0, 0).y, count)).toBe(i);
-  });
+  it.each(cases)(
+    'picks the row at the finger among %i rows at %i px',
+    (count, height) => {
+      const l = dockLayout(height, 0, 0, count);
+      for (let i = 0; i < count; i++)
+        expect(dockPick(l, dockRow(l, i, 0, 0).y, count)).toBe(i);
+    },
+  );
 
   it('stays at the first and last row beyond the ends', () => {
     const l = dockLayout(375, 0, 0, 7);

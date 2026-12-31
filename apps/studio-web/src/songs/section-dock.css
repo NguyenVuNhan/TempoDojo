@@ -25,7 +25,12 @@
 .fill-dock-shade {
   position: absolute;
   inset: 0;
-  background: linear-gradient(to right, rgb(0 0 0 / 0.94) 0, rgb(0 0 0 / 0.86) 26%, transparent 62%);
+  background: linear-gradient(
+    to right,
+    rgb(0 0 0 / 0.94) 0,
+    rgb(0 0 0 / 0.86) 26%,
+    transparent 62%
+  );
   opacity: 0;
 }
 

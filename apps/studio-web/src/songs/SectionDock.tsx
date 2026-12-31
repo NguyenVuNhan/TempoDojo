@@ -74,13 +74,19 @@ interface Run {
   frame: number;
 }
 
-const calm = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
-const clamp = (value: number, low: number, high: number) => Math.min(high, Math.max(low, value));
+const calm = () =>
+  window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+const clamp = (value: number, low: number, high: number) =>
+  Math.min(high, Math.max(low, value));
 
 /** The name of the section on the video; held, all names unfold out of it and one is chosen by sliding. */
 export function SectionDock(props: SectionDockProps) {
   const { now, turned, listOpen = false, ref } = props;
-  const [held, setHeld] = useState<{ rows: FillSection[]; now: number; start: Point } | null>(null);
+  const [held, setHeld] = useState<{
+    rows: FillSection[];
+    now: number;
+    start: Point;
+  } | null>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const run = useRef<Run | null>(null);
   const hold = useRef<Hold | null>(null);
@@ -91,7 +97,9 @@ export function SectionDock(props: SectionDockProps) {
 
   // The fullscreen of an upright phone is turned a quarter clockwise, so its own x runs down the glass.
   const at = (e: ReactPointerEvent): Point =>
-    latest.current.turned ? { x: e.clientY, y: window.innerWidth - e.clientX } : { x: e.clientX, y: e.clientY };
+    latest.current.turned
+      ? { x: e.clientY, y: window.innerWidth - e.clientX }
+      : { x: e.clientX, y: e.clientY };
 
   const pick = (r: Run, index: number, buzz = true) => {
     if (index === r.pick) return;
@@ -117,7 +125,8 @@ export function SectionDock(props: SectionDockProps) {
     r.phase = 'land';
     r.land = chosen >= 0 ? chosen : r.now;
     setOff(r, false);
-    for (const el of r.els) (el.lastElementChild as HTMLElement).style.opacity = '0';
+    for (const el of r.els)
+      (el.lastElementChild as HTMLElement).style.opacity = '0';
     if (chosen >= 0) latest.current.onChoose(r.rows[chosen]);
   };
 
@@ -135,7 +144,11 @@ export function SectionDock(props: SectionDockProps) {
       const all = latest.current.rows;
       if (!h || all.length === 0) return;
       h.open = true;
-      setHeld({ rows: all, now: all.findIndex((row) => row.id === latest.current.now?.id), start: h.p });
+      setHeld({
+        rows: all,
+        now: all.findIndex((row) => row.id === latest.current.now?.id),
+        start: h.p,
+      });
       navigator.vibrate?.(12);
       latest.current.onOpen(true);
     }, HOLD_MS);
@@ -156,7 +169,12 @@ export function SectionDock(props: SectionDockProps) {
     const r = run.current;
     if (!r || r.phase !== 'slide') return;
     r.finger = p.x;
-    if (!r.armed && Math.abs(p.y - r.start.y) < SLOP && Math.abs(p.x - r.start.x) < SLOP) return;
+    if (
+      !r.armed &&
+      Math.abs(p.y - r.start.y) < SLOP &&
+      Math.abs(p.x - r.start.x) < SLOP
+    )
+      return;
     r.armed = true;
     const off = p.x > r.start.x + Math.max(AWAY, r.width * 0.22);
     if (off !== r.off) setOff(r, off);
@@ -186,10 +204,17 @@ export function SectionDock(props: SectionDockProps) {
   useLayoutEffect(() => {
     const box = overlay.current;
     if (!held || !box) return;
-    const safe = (side: string) => box.querySelector<HTMLElement>(`[data-safe="${side}"]`)?.offsetHeight ?? 0;
+    const safe = (side: string) =>
+      box.querySelector<HTMLElement>(`[data-safe="${side}"]`)?.offsetHeight ??
+      0;
     const { turned } = latest.current;
     const height = turned ? window.innerWidth : window.innerHeight;
-    const layout = dockLayout(height, safe('top'), safe('bottom'), held.rows.length);
+    const layout = dockLayout(
+      height,
+      safe('top'),
+      safe('bottom'),
+      held.rows.length,
+    );
     const els = [...box.querySelectorAll<HTMLElement>('.fill-dock-row')];
     for (const el of els) el.style.fontSize = `${layout.font}px`;
     const focus = dockRow(layout, Math.max(held.now, 0), 0, 0).y;
@@ -318,7 +343,8 @@ export function SectionDock(props: SectionDockProps) {
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={onKeyDown}
         onClick={(e) => {
-          if (performance.now() - spent.current > 400) latest.current.onList(e.detail === 0);
+          if (performance.now() - spent.current > 400)
+            latest.current.onList(e.detail === 0);
         }}
       >
         <span>{now?.title ?? 'Sections'}</span>
@@ -327,12 +353,20 @@ export function SectionDock(props: SectionDockProps) {
       {held && (
         <div ref={overlay} className="fill-dock" aria-hidden="true">
           {['top', 'bottom', 'left'].map((side) => (
-            <i key={side} data-safe={side} style={{ height: `var(--fill-safe-${side})` }} />
+            <i
+              key={side}
+              data-safe={side}
+              style={{ height: `var(--fill-safe-${side})` }}
+            />
           ))}
           <div className="fill-dock-shade" />
           <div className="fill-dock-off">Let go: nothing changes</div>
           {held.rows.map((row, i) => (
-            <div key={row.id} className="fill-dock-row" data-now={i === held.now ? 'true' : undefined}>
+            <div
+              key={row.id}
+              className="fill-dock-row"
+              data-now={i === held.now ? 'true' : undefined}
+            >
               {row.title}
               <time>{formatTime(row.start)}</time>
             </div>
