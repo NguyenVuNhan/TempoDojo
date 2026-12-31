@@ -1,0 +1,92 @@
+/* The section names, held: they unfold out of the name button. SectionDock moves them. */
+.fill-now.fill-dock-name {
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+
+.fill-now.fill-dock-name[data-dock='true'] {
+  color: transparent;
+}
+
+/* Fixed to the fullscreen, which a turned phone's transform also holds it to. Takes no touch: the finger belongs to the name. */
+.fill-dock {
+  position: fixed;
+  inset: 0;
+  z-index: 7;
+  contain: strict;
+  pointer-events: none;
+}
+
+.fill-dock > i {
+  position: absolute;
+  visibility: hidden;
+}
+
+.fill-dock-shade {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to right, rgb(0 0 0 / 0.94) 0, rgb(0 0 0 / 0.86) 26%, transparent 62%);
+  opacity: 0;
+}
+
+.fill-dock-row {
+  position: absolute;
+  top: -0.7em;
+  left: 0;
+  height: 1.4em;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  white-space: nowrap;
+  color: var(--fg);
+  font: 700 26px/1.4 var(--font);
+  transform-origin: left center;
+  opacity: 0;
+  will-change: transform, opacity;
+}
+
+.fill-dock-row time {
+  color: var(--fg-soft);
+  font-size: 0.62em;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  opacity: 0;
+}
+
+.fill-dock-row[data-on='true'] {
+  color: var(--lime);
+}
+
+.fill-dock-row[data-on='true'] time {
+  opacity: 1;
+}
+
+.fill-dock-row[data-now='true']::before {
+  content: '';
+  position: absolute;
+  left: -15px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lime);
+}
+
+.fill-dock-off {
+  position: absolute;
+  top: 22%;
+  left: 46%;
+  color: var(--fg);
+  font: 700 1rem/1.2 var(--font);
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.fill-dock[data-off='true'] .fill-dock-off {
+  opacity: 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fill-dock-off {
+    transition: none;
+  }
+}
