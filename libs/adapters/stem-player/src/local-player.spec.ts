@@ -162,3 +162,18 @@ test('initialisation failure closes the context and allows a fresh tap', async (
   await start();
   player.destroy();
 });
+
+test('playback output latency cannot move the clock behind A when the repeat count ends', async () => {
+  const { player, start, context, reply } = setup();
+  Object.assign(context, { outputLatency: 0.15 });
+  player.setLoop({ a: 1, b: 6 });
+  player.setGrid([], 120, true);
+  await start();
+  reply({ type: 'count', digit: 4, seeks: 0, frame: SAMPLE_RATE });
+  reply({ type: 'position', seeks: 0, wraps: 1, contextTime: 0, heard: SAMPLE_RATE, reading: SAMPLE_RATE, waiting: false });
+  reply({ type: 'count', digit: null, seeks: 0, frame: SAMPLE_RATE });
+  expect(player.time()).toBe(1);
+  context.currentTime = 0.25;
+  expect(player.time()).toBeCloseTo(1.1);
+  player.destroy();
+});

@@ -54,6 +54,7 @@ export class PlayerEngine extends EventTarget {
   private readonly frames: number;
   private readonly loader: Pick<PieceLoader, 'update' | 'dispose'>;
   private counting = false;
+  private countFloor = -Infinity;
   private playRequest = 0;
   private readonly local: boolean;
   private speed = 1;
@@ -172,6 +173,7 @@ export class PlayerEngine extends EventTarget {
 
   seek(seconds: number): void {
     this.clearCount();
+    this.countFloor = -Infinity;
     const frame = Math.min(this.frames - 1, Math.max(0, toFrames(seconds)));
     this.heard = this.reading = frame;
     this.heardAt = this.context.currentTime;
@@ -188,6 +190,10 @@ export class PlayerEngine extends EventTarget {
     if (this.playing && !this.buffering && !this.counting) {
       const passed = this.context.currentTime - this.heardAt - (this.context.outputLatency || 0);
       frame += passed * SAMPLE_RATE * this.speed;
+      // During output latency the preceding sound was the count, with time
+      // held at A. Never extrapolate backwards into the previous turn.
+      if (frame < this.countFloor) frame = this.countFloor;
+      else this.countFloor = -Infinity;
       if (this.loop && this.heard < this.loop.b) {
         const { a, b } = this.loop;
         if (frame >= b) frame = a + (frame - b);
@@ -260,8 +266,10 @@ export class PlayerEngine extends EventTarget {
         if (!this.playing) break;
         this.heard = message.frame;
         this.heardAt = this.context.currentTime;
-        if (message.digit === null) this.clearCount();
-        else {
+        if (message.digit === null) {
+          this.countFloor = message.frame;
+          this.clearCount();
+        } else {
           this.counting = true;
           this.dispatchEvent(new CustomEvent('count', { detail: message.digit }));
         }
@@ -294,6 +302,7 @@ export class PlayerEngine extends EventTarget {
       case 'ended':
         this.playing = this.buffering = false;
         this.heard = this.reading = this.wraps = 0;
+        this.countFloor = -Infinity;
         this.loader.update(0, this.loop);
         this.emit('ended');
         this.emit('change');
