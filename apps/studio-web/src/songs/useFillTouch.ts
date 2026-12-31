@@ -1,0 +1,125 @@
+import { useCallback, useEffect, useRef, useState, type PointerEvent } from 'react';
+
+export const HIDE_MS = 3000,
+  DOUBLE_MS = 300,
+  MORE_MS = 650,
+  SKIP_SEC = 10;
+
+/** The part of the picture on each side where a double tap skips. */
+const SIDE = 0.35;
+
+export interface FillTouchOptions {
+  playing: boolean;
+  /** A finger on the bar, an open list, dock or sheet, or a keyboard focus: no hiding by itself. */
+  busy: boolean;
+  turned: boolean;
+  onSkip: (seconds: number) => void; // +10 or -10, once per tap that counts
+}
+
+export interface FillTouch {
+  shown: boolean;
+  show: () => void;
+  toggle: () => void;
+  /** The sum for the sign; n changes with every tap so that the sign starts again. */
+  skipped: { side: -1 | 1; seconds: number; n: number } | null;
+  /** For the empty layer over the picture. */
+  layer: { onPointerUp: (e: PointerEvent) => void };
+}
+
+/** Showing, hiding and double tap of the fullscreen controls, as on YouTube. */
+export function useFillTouch({ playing, busy, turned, onSkip }: FillTouchOptions): FillTouch {
+  const [shown, setShown] = useState(true);
+  /** Every show and every touch starts the time until hiding again. */
+  const [touched, setTouched] = useState(0);
+  const [skipped, setSkipped] = useState<FillTouch['skipped']>(null);
+  // Two taps can arrive before React draws again, so they read from here.
+  const shownRef = useRef(true);
+  const first = useRef<{ side: -1 | 0 | 1; at: number; wasShown: boolean } | null>(null);
+  const run = useRef<{ side: -1 | 1; taps: number; last: number } | null>(null);
+  const signs = useRef(0);
+
+  const rearm = useCallback(() => setTouched((n) => n + 1), []);
+  const set = useCallback(
+    (next: boolean) => {
+      shownRef.current = next;
+      setShown(next);
+      rearm();
+    },
+    [rearm],
+  );
+  const show = useCallback(() => set(true), [set]);
+  const toggle = useCallback(() => set(!shownRef.current), [set]);
+
+  // Play and pause show the controls.
+  useEffect(() => show(), [playing, show]);
+
+  useEffect(() => {
+    if (!shown || !playing || busy) return;
+    const timer = window.setTimeout(() => set(false), HIDE_MS);
+    return () => window.clearTimeout(timer);
+  }, [shown, playing, busy, touched, set]);
+
+  useEffect(() => {
+    const move = (e: globalThis.PointerEvent) => {
+      if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) show();
+    };
+    const focus = (e: FocusEvent) => {
+      if (e.target instanceof Element && e.target.matches(':focus-visible')) show();
+    };
+
+    window.addEventListener('pointerdown', rearm, true);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('focusin', focus);
+
+    return () => {
+      window.removeEventListener('pointerdown', rearm, true);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('focusin', focus);
+    };
+  }, [rearm, show]);
+
+  const skip = (side: -1 | 1, taps: number) => {
+    signs.current += 1;
+    setSkipped({ side, seconds: taps * SKIP_SEC, n: signs.current });
+    onSkip(side * SKIP_SEC);
+  };
+
+  // A tap answers at once; a second one on the same side takes that back and skips.
+  const onPointerUp = (e: PointerEvent) => {
+    const box = e.currentTarget.getBoundingClientRect();
+    // A turned picture's own left to right runs down the glass.
+    const along = turned ? (e.clientY - box.top) / box.height : (e.clientX - box.left) / box.width;
+    const side = along < SIDE ? -1 : along > 1 - SIDE ? 1 : 0;
+    const at = performance.now();
+
+    const going = run.current;
+    if (going && going.side === side && at - going.last < MORE_MS) {
+      going.last = at;
+      going.taps += 1;
+      skip(going.side, going.taps);
+      return;
+    }
+
+    const before = first.current;
+    if (before && side && before.side === side && at - before.at < DOUBLE_MS) {
+      run.current = { side, taps: 1, last: at };
+      first.current = null;
+      set(before.wasShown);
+      skip(side, 1);
+      return;
+    }
+
+    first.current = { side, at, wasShown: shownRef.current };
+    run.current = null;
+    toggle();
+  };
+
+  return { shown, show, toggle, skipped, layer: { onPointerUp } };
+}
+
+/** Where a skip lands. Outside the loop it is A. */
+export function skipTarget(time: number, by: number, duration: number, loop: { a: number; b: number } | null): number {
+  const to = time + by;
+  if (loop && (to < loop.a || to >= loop.b)) return loop.a;
+  return Math.min(Math.max(to, 0), duration);
+}
