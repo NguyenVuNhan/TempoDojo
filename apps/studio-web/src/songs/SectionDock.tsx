@@ -90,6 +90,8 @@ export function SectionDock(props: SectionDockProps) {
   const overlay = useRef<HTMLDivElement>(null);
   const run = useRef<Run | null>(null);
   const hold = useRef<Hold | null>(null);
+  // Includes the time between the timer firing and React mounting the names.
+  const opened = useRef(false);
   /** When the last hold ended, so that its click opens no list. */
   const spent = useRef(-1e9);
   const latest = useRef(props);
@@ -136,7 +138,7 @@ export function SectionDock(props: SectionDockProps) {
   };
 
   const onPointerDown = (e: ReactPointerEvent<HTMLButtonElement>) => {
-    if (e.button || hold.current || held) return;
+    if (e.button || hold.current || opened.current) return;
     e.currentTarget.setPointerCapture?.(e.pointerId);
     const p = at(e);
     const timer = window.setTimeout(() => {
@@ -144,6 +146,7 @@ export function SectionDock(props: SectionDockProps) {
       const all = latest.current.rows;
       if (!h || all.length === 0) return;
       h.open = true;
+      opened.current = true;
       setHeld({
         rows: all,
         now: all.findIndex((row) => row.id === latest.current.now?.id),
@@ -241,7 +244,8 @@ export function SectionDock(props: SectionDockProps) {
       frame: 0,
     };
     run.current = r;
-    pick(r, held.now, false);
+    if (hold.current?.open) pick(r, held.now, false);
+    else letGo(true);
 
     const draw = (time: number) => {
       const dt = r.last ? Math.min(50, time - r.last) : 16;
@@ -277,6 +281,7 @@ export function SectionDock(props: SectionDockProps) {
       if (!sliding && e < 0.02) {
         pick(r, -1);
         run.current = null;
+        opened.current = false;
         setHeld(null);
         latest.current.onOpen(false);
         return;
@@ -284,25 +289,32 @@ export function SectionDock(props: SectionDockProps) {
       r.frame = requestAnimationFrame(draw);
     };
     r.frame = requestAnimationFrame(draw);
-
-    const onEscape = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      // Before fullscreen hears it, or Escape would leave fullscreen too.
-      e.preventDefault();
-      e.stopPropagation();
-      letGo(true);
-    };
-    const onResize = () => letGo(true);
-    window.addEventListener('keydown', onEscape, true);
-    window.addEventListener('resize', onResize);
-    return () => {
-      cancelAnimationFrame(r.frame);
-      window.removeEventListener('keydown', onEscape, true);
-      window.removeEventListener('resize', onResize);
-    };
+    return () => cancelAnimationFrame(r.frame);
     // Everything else the loop needs is read through refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [held]);
+
+  useEffect(() => {
+    const cancel = () => {
+      if (!opened.current) return;
+      dropHold();
+      spent.current = performance.now();
+      letGo(true);
+    };
+    const onEscape = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || !opened.current) return;
+      // Before fullscreen hears it, or Escape would leave fullscreen too.
+      e.preventDefault();
+      e.stopPropagation();
+      cancel();
+    };
+    window.addEventListener('keydown', onEscape, true);
+    window.addEventListener('resize', cancel);
+    return () => {
+      window.removeEventListener('keydown', onEscape, true);
+      window.removeEventListener('resize', cancel);
+    };
+  }, []);
 
   // Turning the phone chooses nothing.
   const wasTurned = useRef(turned);
@@ -319,7 +331,8 @@ export function SectionDock(props: SectionDockProps) {
   useEffect(
     () => () => {
       dropHold();
-      if (!run.current) return;
+      if (!opened.current) return;
+      opened.current = false;
       run.current = null;
       latest.current.onPick(null);
       latest.current.onOpen(false);
@@ -340,6 +353,7 @@ export function SectionDock(props: SectionDockProps) {
         onPointerMove={onPointerMove}
         onPointerUp={onPointerEnd}
         onPointerCancel={onPointerEnd}
+        onLostPointerCapture={onPointerEnd}
         onContextMenu={(e) => e.preventDefault()}
         onKeyDown={onKeyDown}
         onClick={(e) => {
@@ -367,7 +381,7 @@ export function SectionDock(props: SectionDockProps) {
               className="fill-dock-row"
               data-now={i === held.now ? 'true' : undefined}
             >
-              {row.title}
+              <span>{row.title}</span>
               <time>{formatTime(row.start)}</time>
             </div>
           ))}

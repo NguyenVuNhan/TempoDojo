@@ -39,6 +39,8 @@
   top: -0.7em;
   left: 0;
   height: 1.4em;
+  /* Left inset, maximum swell and 12px of breathing room. */
+  max-width: calc(100% - var(--fill-safe-left, 0px) - 30px - 110px - 12px);
   display: flex;
   align-items: center;
   gap: 14px;
@@ -50,7 +52,13 @@
   will-change: transform, opacity;
 }
 
+.fill-dock-row span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .fill-dock-row time {
+  flex: none;
   color: var(--fg-soft);
   font-size: 0.62em;
   font-weight: 500;

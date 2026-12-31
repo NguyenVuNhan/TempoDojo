@@ -86,6 +86,7 @@ export function useFillTouch({ playing, busy, turned, onSkip }: FillTouchOptions
 
   // A tap answers at once; a second one on the same side takes that back and skips.
   const onPointerUp = (e: PointerEvent) => {
+    if (e.isPrimary === false || e.button) return;
     const box = e.currentTarget.getBoundingClientRect();
     // A turned picture's own left to right runs down the glass.
     const along = turned ? (e.clientY - box.top) / box.height : (e.clientX - box.left) / box.width;
