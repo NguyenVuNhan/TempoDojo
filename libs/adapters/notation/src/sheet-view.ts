@@ -469,7 +469,10 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
 
   const offBeatMouseUp = api.beatMouseUp.on((beat) => {
     if (!beat || !currentBuilt) return;
-    const meta = currentBuilt.beatMap.get(beat);
+    // A grace note has no time of its own: a tap there means the beat it leads into.
+    let timed: alphaTab.model.Beat | null = beat;
+    while (timed && timed.graceType !== alphaTab.model.GraceType.None) timed = timed.nextBeat;
+    const meta = timed && currentBuilt.beatMap.get(timed);
     if (!meta) return;
     for (const cb of tapListeners) {
       cb(meta.beatTime);

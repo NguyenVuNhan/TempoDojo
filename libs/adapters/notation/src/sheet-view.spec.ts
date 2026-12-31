@@ -435,6 +435,31 @@ describe('createSheetView', () => {
     view.destroy();
   });
 
+  it('routes a tap on a grace note to the beat it leads into', () => {
+    const view = createSheetView(el, {
+      barsPerRow: 2,
+      scrollElement: scrollEl,
+      fontDirectory: '/font/',
+      colors: TEST_COLORS,
+    });
+    const sheet = makeSheet(2, [
+      [0, 'snare', 0.9, 0.95],
+      [0.5, 'snare', 0.9, 0.95],
+    ]);
+    sheet.bars[0].beats[0].places[0].notes[0].signs = ['drag'];
+    sheet.bars[0].beats[1].places[0].notes[0].signs = ['flam'];
+    view.show(sheet);
+    const tapped: number[] = [];
+    view.onTap((t) => tapped.push(t));
+
+    const api = apiInstances[0];
+    const [drag1, drag2, , flam] = api.score.tracks[0].staves[0].bars[0].voices[0].beats;
+    for (const grace of [drag1, drag2, flam]) api.beatMouseUp.trigger(grace);
+    expect(tapped).toEqual([0, 0, 0.5]);
+
+    view.destroy();
+  });
+
   it('highlights whole-bar and mid-bar loops without setting alphaTab playbackRange or looping', () => {
     const view = createSheetView(el, {
       barsPerRow: 2,
