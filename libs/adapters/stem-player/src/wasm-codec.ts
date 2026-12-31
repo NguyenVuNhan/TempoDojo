@@ -7,6 +7,8 @@ const MAX_POINTS = 4096;
 // Even 192 kHz, 32-bit stereo fits in four windows including the sinc overlap.
 const WAV_BATCH = Math.floor(SAMPLE_RATE / 8);
 export const UNREADABLE = 'We couldn’t read this recording. Try an MP3 or a PCM WAV.';
+/** What the worker answers when its own files cannot be fetched. */
+export const NOT_LOADED = 'part-not-loaded';
 
 interface Codec {
   memory: WebAssembly.Memory;

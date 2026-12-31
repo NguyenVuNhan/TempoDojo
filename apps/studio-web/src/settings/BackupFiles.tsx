@@ -5,6 +5,7 @@ import { BackupError, type ArchivePort, type BackupMode, type Job } from '@tempo
 import { Sheet } from '@tempodojo/ui-kit';
 import { assemble, browserEnv, PART, partSet, partSink, splitFile, type Copy, type Offer, type SaveEnv } from '../platform/backup-save';
 import { useWakeLock } from '../platform/useWakeLock';
+import { IMPORT_MESSAGES } from '../songs/types';
 import { formatBytes } from './StorageLine';
 import './backup.css';
 import './backup-files.css';
@@ -20,7 +21,11 @@ export interface BackupFilesProps {
 const FAILED = "Backup didn't finish. Try again or save without the songs.";
 const DAMAGED = "We couldn't restore this backup. Nothing changed.";
 
+const notLoaded = (error: unknown) => (error as Error | undefined)?.name === 'PartNotLoaded';
+const failedExport = (error: unknown) => (notLoaded(error) ? IMPORT_MESSAGES['not-loaded'] : FAILED);
+
 function restoreMessage(error: unknown) {
+  if (notLoaded(error)) return IMPORT_MESSAGES['not-loaded'];
   if (error instanceof BackupError) {
     if (error.code === 'newer-version') {
       return 'That backup comes from a newer version of TempoDojo. Update the app, then try again. Nothing was changed.';
@@ -180,7 +185,7 @@ export function BackupFiles({
     const withoutSongs = mode === 'without-songs';
     // The picker opens only from the tap itself: ask before anything is awaited.
     const picked = env.picker?.(name);
-    void run('Preparing backup', () => FAILED, async (job) => {
+    void run('Preparing backup', failedExport, async (job) => {
       let handle;
       try {
         handle = await picked;
@@ -218,7 +223,7 @@ export function BackupFiles({
   const partSize = env.partSize ?? PART.disk;
 
   const saveInParts = ({ key, file }: Copy) =>
-    run('Saving in parts', () => FAILED, async (job) => {
+    run('Saving in parts', failedExport, async (job) => {
       await splitFile(file, partSize, partSet(crypto.randomUUID(), offer(job.signal)), job.signal);
       setHandedOver(key);
       setFeedback({ status: 'All parts saved.' });

@@ -245,3 +245,17 @@ test('checks the duration from WAV frames without reading the payload', async ()
   await expect(reindexAudio({ size, read }, 'wav', signal)).rejects.toThrow(/three hours.*10801/);
   expect(read.mock.calls.length).toBeLessThan(4);
 });
+
+test('says the reader did not load when its file cannot be fetched', async () => {
+  vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+  await expect(inspectAudio(new File([wav(1)], 'a.wav'), signal)).rejects.toMatchObject({ name: 'PartNotLoaded' });
+});
+
+test('says the reader did not load when its worker script cannot start', async () => {
+  vi.stubGlobal('Worker', class {
+    onerror?: () => void;
+    terminate = terminated;
+    postMessage() { queueMicrotask(() => this.onerror?.()); }
+  });
+  await expect(inspectAudio(new File([wav(1)], 'a.wav'), signal)).rejects.toMatchObject({ name: 'PartNotLoaded' });
+});

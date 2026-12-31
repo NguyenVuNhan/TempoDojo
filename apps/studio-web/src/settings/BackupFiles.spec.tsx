@@ -420,3 +420,13 @@ it('announces missing music when the file was saved straight away', async () => 
   click('Export backup');
   await waitFor(() => expect(region.textContent).toContain('1 song went without its music.'));
 });
+
+it('says plainly that the backup part did not load', async () => {
+  const gone = async () => { throw Object.assign(new Error('x'), { name: 'PartNotLoaded' }); };
+  setup({ archive: fakeArchive({ write: vi.fn(gone), stage: vi.fn(gone) }) });
+  const said = 'This part of TempoDojo didn’t load. Check your connection and try again.';
+  choose([zip()]);
+  expect((await screen.findByRole('alert')).textContent).toBe(said);
+  click('Export backup');
+  await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(said));
+});

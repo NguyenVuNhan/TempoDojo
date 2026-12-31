@@ -12,6 +12,8 @@ export interface AudioPlayer extends VideoPlayer {
   /** 0–100, like the split player's click. */
   setClick(level: number): void;
   onCount(cb: (digit: number | null) => void): () => void;
+  /** `notLoaded`: a file of the player itself is missing. */
+  onError(cb: (notLoaded?: boolean) => void): () => void;
 }
 
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
@@ -49,7 +51,7 @@ export function openLocal(song: AudioSong, source: AudioSource, index: AudioInde
   let loop: Range | null = song.loop?.kind === 'time' ? { a: song.loop.startSec, b: song.loop.endSec } : null;
   const playing = listeners<(value: boolean) => void>();
   const ended = listeners<() => void>();
-  const errors = listeners<() => void>();
+  const errors = listeners<(notLoaded?: boolean) => void>();
   const passes = listeners<() => void>();
   const counts = listeners<(digit: number | null) => void>();
 
@@ -61,11 +63,12 @@ export function openLocal(song: AudioSong, source: AudioSource, index: AudioInde
     playing.emit(value);
   }
 
-  function fail() {
+  function fail(error?: unknown) {
     if (destroyed) return;
     wanted = false;
     engine?.pause();
-    errors.emit();
+    // Fetching the worklet's script fails with an AbortError.
+    errors.emit(['PartNotLoaded', 'AbortError'].includes((error as Error | undefined)?.name ?? ''));
   }
 
   function attach(sound: LocalSoundEngine) {
@@ -76,7 +79,7 @@ export function openLocal(song: AudioSong, source: AudioSource, index: AudioInde
     }
     engine = sound;
     sound.addEventListener('change', report);
-    sound.addEventListener('error', fail);
+    sound.addEventListener('error', () => fail());
     sound.addEventListener('ended', () => {
       start = 0;
       ended.emit();
@@ -105,9 +108,9 @@ export function openLocal(song: AudioSong, source: AudioSource, index: AudioInde
       if (engine) void engine.play().catch(fail);
       else if (!opening) {
         opening = true;
-        void PlayerEngine.createLocal(song, source, index).then(attach, () => {
+        void PlayerEngine.createLocal(song, source, index).then(attach, (error) => {
           opening = false;
-          fail();
+          fail(error);
         });
       }
     },

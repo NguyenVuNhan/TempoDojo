@@ -29,7 +29,12 @@ import type { YoutubePlayerScreenProps } from './YoutubePlayerScreen';
 import './song-player.css';
 import './audio-player.css';
 
-const CopyPractice = /* @__PURE__ */ lazy(() => import('./CopyPractice'));
+const CopyPractice = /* @__PURE__ */ lazy(() => import('./CopyPractice')
+  .catch(() => ({ default: NotLoaded })));
+
+function NotLoaded(_: unknown) {
+  return <p role="alert">{IMPORT_MESSAGES['not-loaded']}</p>;
+}
 
 type Props = Omit<YoutubePlayerScreenProps, 'split' | 'engine'> & { audio: AudioRepository };
 type SheetName = 'all' | 'copy' | 'beat' | 'options' | 'speed' | 'sections' | null;
@@ -51,7 +56,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const [count, setCount] = useState<number | null>(null);
   const [cover, setCover] = useState<string>();
   const [missing, setMissing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<false | 'unreadable-audio' | 'not-loaded'>(false);
   const [sheet, setSheet] = useState<SheetName>(null);
   const copying = import.meta.env.VITE_AUDIO_FILES === '1' && sheet === 'copy';
   const [preview, setPreview] = useState<BeatDraft | null>(null);
@@ -126,13 +131,13 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     void audio.open(opened.fileId).then((file) => {
       if (left) return;
       if (!file) return setMissing(true);
-      if (!openLocal) return setFailed(true);
+      if (!openLocal) return setFailed('unreadable-audio');
       local = openLocal(opened, file.source, file.index);
       subscriptions.push(local.onPlaying((on) => {
         setPlaying(on);
         if (!on) setCount(null);
       }), local.onCount(setCount), local.onLoopPass(onPass));
-      if (local.onError) subscriptions.push(local.onError(() => setFailed(true)));
+      if (local.onError) subscriptions.push(local.onError((notLoaded) => setFailed(notLoaded ? 'not-loaded' : 'unreadable-audio')));
       setPlayer(local);
       void audio.cover(opened.fileId).then((blob) => {
         if (left || !blob) return;
@@ -140,7 +145,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         setCover(url);
       }).catch(() => undefined); // Artwork is optional.
     }).catch(() => {
-      if (!left) setFailed(true);
+      if (!left) setFailed('unreadable-audio');
     });
     return () => {
       left = true;
@@ -235,7 +240,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const beat = bpm && oneSec !== null && time >= oneSec ? 1 + Math.floor((time - oneSec) * bpm / 60) % 4 : null;
   const duration = player?.duration() ?? 0;
   const onClickTrack = grid.length ? (on: boolean) => persist({ mix: { ...mix, click: on } }) : undefined;
-  const failure = failed && <p role="alert">{IMPORT_MESSAGES['unreadable-audio']}</p>;
+  const failure = failed && <p role="alert">{IMPORT_MESSAGES[failed]}</p>;
   // A choice in the list does what the section's mark does: pressed again, the song goes on.
   const chooseSection = (start: number, end: number, on: boolean) => on ? enable(false) : loop(start, end, true);
   const setBeat = <button type="button" className="text-button" onClick={() => {
