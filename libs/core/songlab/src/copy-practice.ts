@@ -3,38 +3,50 @@ import type { AudioSong, LoopRange, Song } from './types';
 
 type TimeRange = Extract<LoopRange, { kind: 'time' }>;
 
+function sameRange(saved: Song['loop'], next: TimeRange) {
+  return saved?.kind === 'time' && Math.abs(saved.startSec - next.startSec) <= 0.5 &&
+    Math.abs(saved.endSec - next.endSec) <= 0.5;
+}
+
+export function markSpacing(file: AudioSong, videoDuration: number) {
+  return Math.min(file.audio.frames / 44100, videoDuration) / 2;
+}
+
 /** Each pair is [video, file] in seconds. The second checks the first, never stretches it. */
-export function copyPractice(from: Song, to: AudioSong, pairs: [number, number][], makeId: () => string) {
+export function copyPractice(from: Song, to: AudioSong, pairs: [number, number][], makeId: () => string,
+  videoDuration = Infinity) {
+  const spacing = markSpacing(to, videoDuration);
   const preview = { ...to, lastPercent: from.lastPercent };
   const duration = to.audio.frames / 44100;
   const notes: string[] = [];
   const offset = pairs.length ? pairs[0][1] - pairs[0][0] : 0;
   if (pairs.length !== 2 ||
-    !pairs.every(([v, f]) => Number.isFinite(v) && v >= 0 && f >= 0 && f <= duration) ||
-    pairs[1][0] <= pairs[0][0] || pairs[1][1] <= pairs[0][1] ||
+    !pairs.every(([v, f]) => Number.isFinite(v) && v >= 0 && v <= videoDuration && f >= 0 && f <= duration) ||
+    !(spacing > 0) || pairs[1][0] - pairs[0][0] < spacing || pairs[1][1] - pairs[0][1] < spacing ||
     Math.abs(pairs[1][1] - pairs[1][0] - offset) > 0.1 + 1e-9) {
     return { preview, clipped: 0, drift: true, notes };
   }
 
-  function move(name: string, a: number, b: number, minLength = 0): TimeRange | null {
+  function move(name: string, a: number, b: number, loop = false): TimeRange | null {
     const startSec = Math.max(0, a + offset);
     const endSec = Math.min(duration, b + offset);
-    if (!(endSec > startSec) || endSec - startSec < minLength - 1e-9) {
+    const clipped = a + offset < 0 || b + offset > duration;
+    if (!(endSec > startSec) || ((loop || clipped) && endSec - startSec < 1 - 1e-9)) {
       notes.push('Skipped ' + name);
       return null;
     }
-    if (a + offset < 0 || b + offset > duration) notes.push('Clipped ' + name);
+    if (clipped) notes.push('Clipped ' + name);
     return { kind: 'time', startSec, endSec };
   }
 
   if (from.loop?.kind === 'time') {
-    preview.loop = move('loop', from.loop.startSec, from.loop.endSec, 1) ?? to.loop;
+    const loop = move('loop', from.loop.startSec, from.loop.endSec, true);
+    if (loop && !sameRange(to.loop, loop)) preview.loop = loop;
   }
   preview.sections = [...to.sections];
   function add(name: string, start: number, end: number) {
     const range = move(name, start, end);
-    if (!range || preview.sections.some(s => s.name === name && s.range.kind === 'time' &&
-      Math.abs(s.range.startSec - range.startSec) < 1e-9 && Math.abs(s.range.endSec - range.endSec) < 1e-9)) return;
+    if (!range || preview.sections.some(s => s.name === name && sameRange(s.range, range))) return;
     preview.sections.push({ id: makeId(), name, range, fromFile: false, exerciseId: null, bestCleanPercent: null });
   }
   for (const { name, range, fromFile } of from.sections) {

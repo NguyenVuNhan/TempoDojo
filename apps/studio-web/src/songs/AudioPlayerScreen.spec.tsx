@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DEFAULT_MIX, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioRepository } from '@tempodojo/storage';
 import { AudioPlayerScreen } from './AudioPlayerScreen';
@@ -311,4 +311,14 @@ it('turns the track with the page on an upright phone', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('suspends a saved loop in Set beat, then restores it on the audio page', async () => {
+  const { player } = await setup({ loop });
+  press('Set beat');
+  expect(player.setLoop).toHaveBeenLastCalledWith(null);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Play' }));
+  expect(player.seek).not.toHaveBeenCalled();
+  press('Cancel');
+  expect(player.setLoop).toHaveBeenLastCalledWith({ a: 2, b: 3 });
 });

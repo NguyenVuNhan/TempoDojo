@@ -21,16 +21,19 @@
 
 .copy-practice input[type="range"] {
   width: 100%;
+  margin: 0;
   min-height: 48px;
   accent-color: var(--accent);
 }
 
-.copy-practice .beat-actions {
-  align-items: end;
-}
-
-.copy-practice .num {
-  width: 50%;
+.copy-main,
+.copy-summary,
+.copy-controls,
+.copy-marks {
+  display: grid;
+  align-content: start;
+  gap: 6px;
+  min-width: 0;
 }
 
 .copy-practice .song-name-save {
@@ -38,6 +41,8 @@
 }
 
 .copy-video {
+  min-width: 0;
+  width: 100%;
   aspect-ratio: 16 / 9;
   min-height: 200px;
   background: #000;
@@ -49,23 +54,76 @@
   border: 0;
 }
 
+.copy-controls .song-name-save {
+  width: auto;
+  flex: 2;
+}
+
+.copy-marks > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: 0.875rem;
+}
+
+.copy-marks .text-button {
+  width: auto;
+  padding-inline: 6px;
+}
+
+@media (max-width: 390px) {
+  .copy-video {
+    aspect-ratio: auto;
+    height: 200px;
+  }
+}
+
+@media (max-height: 600px) {
+  .sheet:has(.copy-practice) .sheet-head {
+    padding-block: 4px;
+  }
+
+  .copy-practice {
+    padding-block: 0;
+    font-size: 0.875rem;
+  }
+
+  .copy-practice p {
+    line-height: 1.25;
+  }
+
+  .copy-marks {
+    gap: 4px;
+  }
+}
+
 @media (min-width: 640px) and (max-height: 500px) {
-  .sheet:has(.copy-video) {
+  .sheet:has(.copy-main) {
     width: min(96%, 820px);
   }
 
-  .copy-practice:has(.copy-video) {
+  .copy-practice:has(.copy-main):not(:has(.copy-video)),
+  .copy-main:has(.copy-video) {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     column-gap: 16px;
   }
 
-  .copy-video {
-    grid-column: 1;
-    grid-row: 2 / span 4;
-    width: 100%;
+  .copy-main:has(.copy-video) h3 {
+    grid-column: 1 / -1;
   }
 
-  .copy-video ~ * {
-    grid-column: 2;
+  .copy-video {
+    aspect-ratio: auto;
+    height: 210px;
+  }
+
+  .copy-summary {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+  }
+
+  .copy-marks {
+    grid-column: 1 / -1;
   }
 }

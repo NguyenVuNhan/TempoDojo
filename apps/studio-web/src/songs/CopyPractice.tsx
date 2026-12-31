@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { copyPractice, type AudioSong, type Song } from '@tempodojo/core-songlab';
+import { copyPractice, markSpacing, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioRepository } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { PlayerFactories } from './types';
+import { BeatAdjustment } from './AudioBeatSheet';
+import { formatRange, formatTime } from './section-marks';
 import './copy-practice.css';
 
 interface Props {
@@ -15,12 +17,14 @@ interface Props {
   onCopy(song: AudioSong): void;
 }
 
-type Marks = [number, number];
-const seconds = (t: number) => Number(t.toFixed(3)) + ' s';
+const labels = ['Video 1', 'Video 2', 'File 1', 'File 2'];
+const preciseTime = (time: number) => {
+  const ticks = Math.round(time * 100);
+  return formatTime(ticks / 100) + '.' + String(ticks % 100).padStart(2, '0');
+};
 
 export default function CopyPractice(props: Props) {
   const [from, select] = useState<Song>();
-  const [videoMarks, setVideoMarks] = useState<Marks>();
   const { songs, onClose } = props;
   return (
     <Sheet open title="Copy practice" doneLabel="Cancel" onClose={onClose}>
@@ -30,31 +34,64 @@ export default function CopyPractice(props: Props) {
           <p>Mark the same two beats in both recordings, one near the start and one near the end.</p>
           {songs.filter(s => s.kind === 'youtube' && s.youtubeId).map(song =>
             <button type="button" className="text-button" key={song.id} onClick={() => select(song)}>{song.title}</button>)}
-        </> : <Marker key={videoMarks ? 'file' : 'video'} {...props} from={from}
-          videoMarks={videoMarks} onVideo={setVideoMarks} />}
+        </> : <Alignment {...props} from={from} />}
       </section>
     </Sheet>
   );
 }
 
+type AlignmentProps = Props & { from: Song };
+
+function Alignment(props: AlignmentProps) {
+  // Video start/end, then file start/end. Editing never clears the other marks.
+  const [marks, setMarks] = useState<number[]>([]);
+  const [index, setIndex] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [result, setResult] = useState<ReturnType<typeof copyPractice>>();
+
+  function save(time: number, videoDuration: number) {
+    const next = [...marks];
+    next[index] = time;
+    setMarks(next);
+    setDuration(videoDuration);
+    setIndex(next.length);
+    if (next.length === 4) {
+      const [v1, v2, f1, f2] = next;
+      setResult(copyPractice(props.from, props.to, [[v1, f1], [v2, f2]], () => crypto.randomUUID(), videoDuration));
+    }
+  }
+
+  return <Marker key={index < 2 ? 'video' : 'file'} {...props} marks={marks} index={index}
+    videoDuration={duration} result={result} save={save} edit={i => {
+      setResult(undefined);
+      setIndex(i);
+    }} />;
+}
+
 // A keyed handoff destroys the plain video before opening the recording.
-// Neither marking player participates in practice history, loops or the trainer.
-function Marker({ from, to, players: { video, openLocal }, audio, onCopy, onVideo, videoMarks }: Props & {
-  from: Song;
-  videoMarks?: Marks;
-  onVideo(marks: Marks): void;
+function Marker({ from, to, players: { video, openLocal }, audio, onCopy, marks, index,
+  videoDuration, result, save, edit }: AlignmentProps & {
+  marks: number[];
+  index: number;
+  videoDuration: number;
+  result?: ReturnType<typeof copyPractice>;
+  save(time: number, videoDuration: number): void;
+  edit(index: number): void;
 }) {
+  const isVideo = index < 2;
+  const beat = index % 2;
+  const heading = useRef<HTMLHeadingElement>(null);
   const mount = useRef<HTMLDivElement>(null);
   const [player, setPlayer] = useState<VideoPlayer>();
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
-  const [editing, setEditing] = useState<string>();
+  // The iframe can still report the old position after a paused seek.
+  const chosen = useRef<number | undefined>(undefined);
   const pressed = useRef<number | undefined>(undefined);
-  const [first, setFirst] = useState<number>();
   const [invalid, setInvalid] = useState(false);
-  const [result, setResult] = useState<ReturnType<typeof copyPractice>>();
-  const [ending, setEnding] = useState(0);
+  const [stalled, setStalled] = useState(false);
+  const startTimer = useRef<number | undefined>(undefined);
 
   useEffect(() => {
     let left = false;
@@ -63,11 +100,12 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, onVide
     let offError: (() => void) | undefined;
     const fail = () => {
       if (left) return;
+      clearTimeout(startTimer.current);
       transport?.pause();
       setFailed(true);
     };
     async function open() {
-      if (!videoMarks) {
+      if (isVideo) {
         if (!mount.current || !from.youtubeId) return fail();
         transport = video(mount.current, from.youtubeId);
       } else {
@@ -82,19 +120,51 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, onVide
         transport = local;
       }
       offError = transport.onError?.(fail);
-      offPlaying = transport.onPlaying(setPlaying);
+      offPlaying = transport.onPlaying(on => {
+        if (on) {
+          chosen.current = undefined;
+          clearTimeout(startTimer.current);
+          setStalled(false);
+        }
+        setPlaying(on);
+      });
       await transport.ready;
       if (!left) setPlayer(transport);
     }
     void open().catch(fail);
     return () => {
       left = true;
+      clearTimeout(startTimer.current);
       offPlaying?.();
       offError?.();
       transport?.pause();
       transport?.destroy();
     };
-  }, [audio, from.youtubeId, openLocal, to, video, videoMarks]);
+  }, [audio, from.youtubeId, openLocal, to, video, isVideo]);
+
+  const previous = marks[index];
+  const rate = result && !result.drift ? from.lastPercent / 100 : 1;
+  useEffect(() => {
+    heading.current?.focus();
+    chosen.current = previous;
+    setInvalid(false);
+    setStalled(false);
+    clearTimeout(startTimer.current);
+    if (previous !== undefined && player) {
+      player.seek(previous);
+      setTime(previous);
+    }
+  }, [index, previous, player, failed]);
+  useEffect(() => {
+    if (!isVideo) player?.setRate(rate);
+  }, [isVideo, player, rate]);
+
+  const duration = isVideo ? player?.duration() ?? 0 : videoDuration;
+  const spacing = markSpacing(to, duration);
+  function valid(t: number) {
+    const other = marks[beat ? index - 1 : index + 1];
+    return other === undefined || (spacing > 0 && (beat ? t - other : other - t) >= spacing);
+  }
 
   useEffect(() => {
     if (!playing || !player) return;
@@ -102,80 +172,96 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, onVide
     return () => window.clearInterval(timer);
   }, [playing, player]);
 
-  function seek(t: number) {
+  function seek(t: number, paused = !playing) {
+    chosen.current = paused ? t : undefined;
     player?.seek(t);
     setTime(t);
+    setInvalid(false);
   }
   function mark(t: number) {
+    clearTimeout(startTimer.current);
     player?.pause();
     setTime(t);
-    if (first === undefined) return setFirst(t);
-    if (t <= first) return setInvalid(true);
-    if (!videoMarks) return onVideo([first, t]);
-    const pairs: Marks[] = [[videoMarks[0], first], [videoMarks[1], t]];
-    setResult(copyPractice(from, to, pairs, () => crypto.randomUUID()));
-    setEnding(videoMarks[1] + first - videoMarks[0]);
-    player?.setRate(from.lastPercent / 100);
+    if (!valid(t)) return setInvalid(true);
+    save(t, duration);
+  }
+  function play(start?: number) {
+    if (!player) return;
+    if (playing) {
+      setTime(player.time());
+      return player.pause();
+    }
+    setStalled(false);
+    clearTimeout(startTimer.current);
+    startTimer.current = window.setTimeout(() => {
+      player.pause();
+      setStalled(true);
+    }, 10_000);
+    if (start !== undefined) seek(start);
+    player.play();
   }
 
   const preview = result?.preview;
   const loop = preview?.loop;
-  const speed = <p>Speed {to.lastPercent} % → <strong>{from.lastPercent} %</strong>?</p>;
-  const speedOnly = <button type="button" className="text-button"
-    onClick={() => onCopy({ ...to, lastPercent: from.lastPercent })}>Copy speed only</button>;
-
-  if (failed || result?.drift) return <>
-    <p role="alert">{failed ? (videoMarks ? 'The recording can’t play.' : 'The video can’t play.')
-      : 'These versions don’t stay together. Copy speed only?'}</p>
-    {speed}
-    {speedOnly}
-  </>;
-
-  if (result && preview && player) return <>
-    <h3 className="field-label">Preview · {to.title}</h3>
-    <p>{from.title} → {to.title}</p>
-    {speed}
-    {loop?.kind === 'time' && loop !== to.loop &&
-      <p>{to.loop ? 'Replace loop' : 'Set loop'} with {seconds(loop.startSec)} – {seconds(loop.endSec)}?</p>}
-    {preview.sections.slice(to.sections.length).map(({ id, name, range }) =>
-      range.kind === 'time' && <p key={id}>{name} · {seconds(range.startSec)} – {seconds(range.endSec)}</p>)}
-    {result.clipped > 0 && <p role="status">{result.notes.join(' · ')}</p>}
-    <button type="button" className="text-button" onClick={() => {
-      if (playing) return player.pause();
-      seek(Math.max(0, ending - 2));
-      player.play();
-    }}>{playing ? 'Pause' : 'Preview ending'} · {seconds(playing ? time : ending)}</button>
-    <button type="button" className="song-name-save" onClick={() => onCopy(preview)}>Copy practice</button>
-  </>;
+  const ending = result ? marks[1] + marks[2] - marks[0] : 0;
+  const previewStart = Math.max(0, ending - 2 * rate);
+  const changeSpeed = to.lastPercent !== from.lastPercent;
+  const title = failed ? (isVideo ? 'The video can’t play.' : 'The recording can’t play.')
+    : result?.drift ? 'These versions don’t stay together.'
+    : preview ? 'Preview · ' + to.title
+    : (isVideo ? 'YouTube · ' + from.title : 'File · ' + to.title);
 
   return <>
-    <h3 className="field-label">{videoMarks ? 'File' : 'YouTube'} · {videoMarks ? to.title : from.title}</h3>
-    {!videoMarks && <div className="copy-video" ref={mount} />}
-    {player ? <>
-      <p aria-live="polite">{first === undefined ? 'Mark a beat near the start.' : 'Mark a later beat near the end.'}
-        {videoMarks && ' Match ' + seconds(videoMarks[first === undefined ? 0 : 1]) + ' in the video.'}</p>
-      <input type="range" aria-label="Position" min={0} max={player.duration()} step={0.001}
-        value={time} onChange={e => seek(e.target.valueAsNumber)} />
-      <div className="beat-actions">
-        <button type="button" className="text-button" onClick={() => playing ? player.pause() : player.play()}>
-          {playing ? 'Pause' : 'Play'}
+    <div className="copy-main">
+      <h3 ref={heading} tabIndex={-1} className="field-label">{title}</h3>
+      {isVideo && !failed && <div className="copy-video" ref={mount} />}
+      {!failed && result?.drift && <p>One of the beats may be marked wrong.</p>}
+      {!failed && !result && (player ? <div className="copy-controls">
+        <p aria-live="polite">Beat {beat + 1} of 2. {isVideo
+          ? 'Play the video. Tap when you hear a beat you will recognise, near the ' + (beat ? 'end.' : 'start.')
+          : 'Now find the same beat in your file. In the video it was at ' + formatTime(marks[beat]) + '.'}</p>
+        <input type="range" aria-label="Position" aria-valuetext={formatTime(time)}
+          min={0} max={player.duration()} step={0.001} value={time} onChange={e => seek(e.target.valueAsNumber)} />
+        <BeatAdjustment time={time} last={player.duration()} label="Beat time"
+          onChange={t => { player.pause(); seek(t, true); }}>{preciseTime(time)}</BeatAdjustment>
+        {invalid && !valid(time) && <p role="alert">{beat ? 'Choose a beat nearer the end.' : 'Choose a beat nearer the start.'}</p>}
+        <div className="beat-actions">
+          <button type="button" className="text-button" onClick={() => play()}>{playing ? 'Pause' : 'Play'}</button>
+          <button type="button" className="song-name-save"
+            onPointerDown={() => { pressed.current = playing ? player.time() : undefined; }}
+            onClick={e => mark(e.detail && pressed.current !== undefined ? pressed.current :
+              chosen.current ?? player.time())}>Mark this beat</button>
+        </div>
+      </div> : <p>Loading…</p>)}
+      {!failed && result && !result.drift && preview && <>
+        <p>{from.title} → {to.title}</p>
+        {loop?.kind === 'time' && loop !== to.loop &&
+          <p>{to.loop ? 'Replace loop' : 'Set loop'} with {formatRange(loop.startSec, loop.endSec)}?</p>}
+        {preview.sections.slice(to.sections.length).map(({ id, name, range }) =>
+          range.kind === 'time' && <p key={id}>{name} · {formatRange(range.startSec, range.endSec)}</p>)}
+        {result.clipped > 0 && <p role="status">{result.notes.join(' · ')}</p>}
+        <p>Check: you should hear your second beat {ending >= 2 * rate ? 'after 2 seconds.' : 'near the start.'}</p>
+        <button type="button" className="text-button" disabled={!player} onClick={() => play(previewStart)}>
+          {playing ? 'Pause' : 'Preview ending'} · {formatTime(playing ? time : ending)}
         </button>
-        <label className="num"><span>Seconds</span>
-          <input type="number" inputMode="decimal" min={0} max={player.duration()} step="any"
-            value={editing ?? time.toFixed(3)} onFocus={() => player.pause()}
-            onChange={e => setEditing(e.target.value)}
-            onBlur={e => {
-              if (editing && e.target.validity.valid) seek(e.target.valueAsNumber);
-              setEditing(undefined);
-            }} />
-        </label>
-      </div>
-      {invalid && first !== undefined && <p role="alert">Choose a beat after {seconds(first)}.</p>}
-      <button type="button" className="song-name-save"
-        onPointerDown={() => { pressed.current = playing ? player.time() : undefined; }}
-        onClick={e => mark(e.detail && pressed.current !== undefined ? pressed.current : player.time())}>Mark this beat</button>
-    </> : <p>Loading…</p>}
-    {speed}
-    {speedOnly}
+      </>}
+      {stalled && <p role="alert">{isVideo
+        ? "The video didn't start. Check your connection, then press Play again."
+        : "The recording didn't start. Try again."}</p>}
+    </div>
+    <div className="copy-summary">
+      {marks.length > 0 && <div className="copy-marks">
+        {marks.map((t, i) => <div key={labels[i]}>
+          <span>{labels[i]} · {preciseTime(t)}</span>
+          <button type="button" className="text-button" aria-label={'Mark again · ' + labels[i]}
+            onClick={() => { player?.pause(); edit(i); }}>Mark again</button>
+        </div>)}
+      </div>}
+      {changeSpeed && <p>Speed {to.lastPercent} % → <strong>{from.lastPercent} %</strong>?</p>}
+      {!failed && preview && !result.drift
+        ? <button type="button" className="song-name-save" onClick={() => onCopy(preview)}>Copy practice</button>
+        : changeSpeed && <button type="button" className="text-button"
+          onClick={() => onCopy({ ...to, lastPercent: from.lastPercent })}>Copy speed only</button>}
+    </div>
   </>;
 }

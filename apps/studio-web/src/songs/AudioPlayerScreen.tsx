@@ -85,7 +85,16 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     if (!filling) setSheet((open) => open === 'all' ? null : open);
   }, [filling]);
 
-  // Closing the docked column in fullscreen, by Done or Escape, hands the focus back to All settings.
+  const restoreOptions = useRef(false);
+  useEffect(() => {
+    if (copying) restoreOptions.current = true;
+    else if (restoreOptions.current && player) {
+      restoreOptions.current = false;
+      screenRef.current?.querySelector<HTMLButtonElement>('.song-dock-options, .fill-btn--settings')?.focus({ preventScroll: true });
+    }
+  }, [copying, player]);
+
+  // Closing the docked column in fullscreen hands the focus back to All settings.
   const wasDocked = useRef(false);
   useEffect(() => {
     if (wasDocked.current && filling && sheet === null) {
@@ -162,15 +171,16 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   useEffect(() => player?.setGrid(grid, bpm, countIn), [player, grid, bpm, countIn]);
   useEffect(() => player?.setClick(click ? mix.clickLevel : 0), [player, click, mix.clickLevel]);
   useEffect(() => player?.setRate(rate), [player, rate]);
+  const loopEnabled = sheet !== 'beat' && loopOn;
   useEffect(() => {
-    player?.setLoop(loopOn && a !== null && b !== null ? { a, b } : null);
-  }, [player, loopOn, a, b]);
+    player?.setLoop(loopEnabled && a !== null && b !== null ? { a, b } : null);
+  }, [player, loopEnabled, a, b]);
 
   function toggle() {
     setFailed(false);
     if (playing) player?.pause();
     else if (player) {
-      if (active && (player.time() < active.startSec || player.time() >= active.endSec)) seek(active.startSec);
+      if (loopEnabled && active && (player.time() < active.startSec || player.time() >= active.endSec)) seek(active.startSec);
       player.play();
     }
   }

@@ -76,3 +76,26 @@ it('retains a short named section even when it is too short for a loop', () => {
   expect(preview.loop).toEqual(file.loop);
   expect(preview.sections.at(-1)?.range).toEqual(range(0, 0.5));
 });
+
+it.each([0.02, 0.1, 0.5])('preserves saved ranges and history after remarking %s seconds later', delta => {
+  const saved = copy().preview;
+  const solo = { ...saved.sections[1], bestCleanPercent: 90, exerciseId: 'linked' };
+  saved.sections[1] = solo;
+  const { preview } = copy(video, saved, [[12, 9 + delta], [112, 109 + delta]]);
+  expect(preview.sections).toEqual(saved.sections);
+  expect(preview.loop).toBe(saved.loop);
+  expect(copy(video, saved, [[12, 9.501], [112, 109.501]]).preview.sections).toHaveLength(3);
+});
+
+it('requires half the shorter duration between both pairs', () => {
+  expect(copy(video, file, [[0, 0], [60, 59.99]]).drift).toBe(true);
+  expect(copy(video, file, [[0, 0], [59.99, 60]]).drift).toBe(true);
+  expect(copyPractice(video, file, [[0, 0], [40, 40]], () => 'id', 80).drift).toBe(false);
+  expect(copyPractice(video, file, [[0, 0], [39, 39]], () => 'id', 80).drift).toBe(true);
+});
+
+it('skips a clipped section fragment shorter than a second', () => {
+  const { preview, notes } = copy({ ...video, sections: [section('Hit', 0, 3.01)] });
+  expect(preview.sections).toEqual(file.sections);
+  expect(notes).toEqual(['Skipped Hit']);
+});
