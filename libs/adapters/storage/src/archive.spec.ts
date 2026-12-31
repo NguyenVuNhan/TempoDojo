@@ -7,6 +7,7 @@ import {
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
+import { createHash } from 'node:crypto';
 import type { AudioIndex, AudioSong } from '@tempodojo/core-songlab';
 import {
   createDexieRepositories,
@@ -14,6 +15,19 @@ import {
   createArchive,
   type BackupMode,
 } from './index';
+
+// Same digests, but native: the 4 GiB case hashes too much for the test time.
+vi.mock('@noble/hashes/sha2.js', async (original) => {
+  const { sha256 } = await original<typeof import('@noble/hashes/sha2.js')>();
+  const create = () => {
+    const hash = createHash('sha256');
+    return {
+      update: (data: Uint8Array) => hash.update(data),
+      digest: () => new Uint8Array(hash.digest()),
+    };
+  };
+  return { sha256: Object.assign((data: Uint8Array) => sha256(data), { create }) };
+});
 
 async function fixture() {
   const reader = new ZipReader(new BlobReader(await write()), {
@@ -270,28 +284,34 @@ it('refuses unknown kinds', async () => {
 });
 it('crossFourGiB', async () => {
   const size = 274 * 1024 * 1024;
+  const hash = createHash('sha256');
+  for (let i = 0; i < 274; i++) hash.update(new Uint8Array(1024 * 1024).fill(9));
+  const digest = hash.digest('hex');
   for (let i = 0; i < 15; i++)
     await a.songs.put({
       ...song,
       id: String(i),
       fileId: String(i),
-      audio: { ...song.audio, size, sha256: String(i).padStart(64, '0') },
+      audio: { ...song.audio, size, sha256: digest },
     });
   let sent = 0,
-    produced = 0,
-    peak = 0;
+    peak = 0,
+    reading = 0;
   // Generate one repeating block on demand per track. Count every requested
-  // byte through to sink acceptance even when the backing storage is reused.
-  a.audio.open = async (key) => {
+  // byte of a track through to sink acceptance.
+  a.audio.open = async () => {
     let block: Uint8Array | undefined;
+    let base = 0;
     return {
       index,
       source: {
         size,
-        async read(_offset, length) {
-          produced += length;
-          peak = Math.max(peak, produced - sent, length);
-          return (block ??= new Uint8Array(length).fill(Number(key)));
+        async read(offset, length) {
+          // Reads of the check before writing never reach the sink.
+          reading = offset ? reading + length : length;
+          if (!offset) base = sent;
+          peak = Math.max(peak, sent ? reading - (sent - base) : length);
+          return (block ??= new Uint8Array(length).fill(9));
         },
       },
     };
@@ -310,7 +330,7 @@ it('crossFourGiB', async () => {
   expect(sent).toBeGreaterThan(2 ** 32);
   expect(Math.abs(estimate - sent)).toBeLessThan(65536);
   expect(peak).toBeLessThanOrEqual(32 * 1024 * 1024);
-}, 20000);
+}, 60000);
 it('holds the recovery lock until the decision and rolls back a failed swap', async () => {
   await save(a);
   await save(b, { ...song, id: 'before' });
@@ -331,9 +351,7 @@ it('holds the recovery lock until the decision and rolls back a failed swap', as
     b.db.songs.hook('creating', () => {
       throw new DOMException('Full', 'QuotaExceededError');
     });
-    await expect(staged.apply()).rejects.toThrow(
-      "We couldn't restore this backup. Nothing changed.",
-    );
+    await expect(staged.apply()).rejects.toMatchObject({ code: 'no-room' });
     expect(await tab.db.events.get('old')).toBeTruthy();
     expect(await tab.db.restoreRows.count()).toBe(0);
     expect(await tab.db.audioBlocks.count()).toBe(2);
@@ -359,7 +377,7 @@ it('rejects traversal, missing parts, unexpected versions and insufficient space
   vi.stubGlobal('navigator', {
     storage: { estimate: async () => ({ usage: 100, quota: 101 }) },
   });
-  await refused(oldZip());
+  await refused(oldZip(), 'no-room');
 }, 20000);
 it('stops a changing export and aborts its sink', async () => {
   const abort = vi.fn();
@@ -390,23 +408,23 @@ it('checks row and file limits on both paths', async () => {
   await a.songs.put({ ...song, title: 'x'.repeat(8 * 1024 * 1024) });
   await expect(write('without-songs')).rejects.toThrow(/limit/);
 }, 20000);
-it('rejects dangling references and inconsistent counts', async () => {
+it('rejects inconsistent counts', async () => {
   await save(a);
   const entries = await fixture();
   delete entries['audio/track'];
   await refused(zipSync(entries));
-  await refused(
-    zipSync({
-      'tempodojo.json': strToU8(
-        JSON.stringify({
-          ...legacy,
-          version: 2,
-          songs: [{ ...song, kind: 'gp' }],
-          files: [],
-        }),
-      ),
-    }),
-  );
+}, 20000);
+it('restores an old backup in which one score has lost its file', async () => {
+  const score = { ...song, kind: 'gp', audio: undefined };
+  const zip = zipSync({
+    'tempodojo.json': strToU8(
+      JSON.stringify({ ...legacy, version: 2, songs: [score], files: [] }),
+    ),
+  });
+  const r = await archive(b).stage([file(zip)], job);
+  expect(r.missing).toBe(1);
+  await r.apply();
+  expect(await b.songs.get(song.id)).toMatchObject({ kind: 'gp' });
 }, 20000);
 it('streams escaped legacy fields across chunk boundaries', async () => {
   const title = '[}"\\,🎵'.repeat(50000);
@@ -499,4 +517,106 @@ it('restores record ids that never become paths', async () => {
   });
   await (await archive(b).stage([file(zip)], job)).apply();
   expect(await b.db.presets.toArray()).toEqual([preset]);
+}, 20000);
+
+const other = new Uint8Array(5).fill(7);
+const second: AudioSong = {
+  ...song,
+  id: 'second',
+  fileId: 'track2',
+  audio: { ...song.audio, size: 5, sha256: bytesToHex(sha256(other)) },
+};
+const anyIndex = (r: typeof a) => createArchive(r, async () => index);
+
+it.each(['damaged', 'unreadable', 'gone'])(
+  'backs up the rest when one original is %s',
+  async (how) => {
+    await save(a);
+    await a.audio.save(second, new File([other], 'b.wav'), index, undefined, signal);
+    if (how === 'damaged')
+      await a.db.audioBlocks.put({
+        fileId: 'track',
+        index: 1,
+        bytes: new Blob(['xyz']),
+      });
+    if (how === 'unreadable')
+      await a.db.audioBlocks.put({ fileId: 'track', index: 1, bytes: new Blob() });
+    if (how === 'gone') await a.db.audioBlocks.delete(['track', 1]);
+    const r = await anyIndex(b).stage([await write()], job);
+    expect(r.missing).toBe(1);
+    await r.apply();
+    expect(await b.songs.get(song.id)).toEqual(song);
+    expect(await b.audio.open('track')).toBeUndefined();
+    const kept = await b.audio.open('track2');
+    expect(await kept?.source.read(0, 5, signal)).toEqual(other);
+  },
+  20000,
+);
+it('backs up the rest when a score has lost its file or a sheet its song', async () => {
+  await a.songs.put({ ...song, kind: 'gp', audio: undefined });
+  await a.db.sheets.put({ songId: 'nobody' } as never);
+  const r = await archive(b).stage([await write()], job);
+  expect(r.missing).toBe(1);
+  await r.apply();
+  expect(await b.songs.get(song.id)).toMatchObject({ kind: 'gp' });
+  expect(await b.sheets.all()).toEqual([]);
+}, 20000);
+it.each(['with-songs', 'without-songs'] as const)(
+  'keeps the music of songs with the same recording, %s',
+  async (mode) => {
+    await save(a);
+    // One more song on the same stored file and one on its own copy of it.
+    await a.songs.put({ ...song, id: 'same-file' });
+    await a.songs.put({ ...song, id: 'same-bytes', fileId: 'copy' });
+    await a.db.audioFiles.put({
+      fileId: 'copy',
+      blockId: 'copy-blocks',
+      ready: true,
+      size: bytes.length,
+      sha256: song.audio.sha256,
+      index,
+    });
+    for (const block of await a.db.audioBlocks.toArray())
+      await a.db.audioBlocks.put({ ...block, fileId: 'copy-blocks' });
+    if (mode === 'without-songs') await save(b, { ...song, fileId: 'local' });
+    const r = await archive(b).stage([await write(mode)], job);
+    expect(r.missing).toBe(0);
+    await r.apply();
+    expect(await b.db.songs.count()).toBe(3);
+    const read = async (id: string) =>
+      (await b.audio.open(id))?.source.read(0, bytes.length, signal);
+    await b.songs.remove('song');
+    expect(await read('track')).toEqual(bytes);
+    await b.songs.remove('same-file');
+    expect(await b.audio.open('track')).toBeUndefined();
+    expect(await read('copy')).toEqual(bytes);
+    await b.songs.remove('same-bytes');
+    expect(await b.db.audioBlocks.count()).toBe(0);
+  },
+  20000,
+);
+it('tells a full disk from a bad backup while staging', async () => {
+  await save(a);
+  const zip = await write();
+  vi.spyOn(b.db.audioBlocks, 'add').mockRejectedValueOnce(
+    new DOMException('Full', 'QuotaExceededError'),
+  );
+  await expect(archive(b).stage([zip], job)).rejects.toMatchObject({
+    code: 'no-room',
+  });
+  expect(await b.db.events.get('old')).toBeTruthy();
+  expect(await b.db.restoreRows.count()).toBe(0);
+  expect(await b.db.audioFiles.count()).toBe(0);
+}, 20000);
+it('can be cancelled while it checks the originals', async () => {
+  await save(a);
+  const controller = new AbortController();
+  const sent = vi.fn();
+  await expect(
+    archive(a).write('with-songs', new WritableStream({ write: sent }), {
+      signal: controller.signal,
+      progress: () => controller.abort(),
+    }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(sent).not.toHaveBeenCalled();
 }, 20000);

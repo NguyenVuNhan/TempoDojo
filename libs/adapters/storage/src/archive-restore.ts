@@ -213,7 +213,8 @@ async function directory(zip: ZipReader<unknown>) {
     ?.estimate?.()
     .catch(() => undefined);
   if (space?.quota !== undefined && space.usage !== undefined)
-    check(total <= space.quota - space.usage);
+    if (total > space.quota - space.usage)
+      throw noRoom(total - (space.quota - space.usage));
   return { entries, total };
 }
 function object(value: unknown): asserts value is Record<string, unknown> {
@@ -415,8 +416,7 @@ async function prepare(
 
       if (song.kind === 'audio') {
         check(song.audio && song.fileId);
-        await put('digest', song.audio.sha256, true);
-        await put('original', song.fileId, song.id);
+        await put('original', song.id, song.fileId);
       } else if (song.kind !== 'youtube')
         await put('reference', song.id, song.fileId);
     }
@@ -505,9 +505,12 @@ async function prepare(
   await eachStaged(db, session, 'sheet', async (row) =>
     check(await get('song', row.id)),
   );
-  await eachStaged(db, session, 'reference', async (row) =>
-    check(await get('file', row.value as string)),
-  );
+  // The counts prove what was written. A score that had already lost its file
+  // must not cost the rest of the backup.
+  let missing = 0;
+  await eachStaged(db, session, 'reference', async (row) => {
+    if (!(await get('file', row.value as string))) missing++;
+  });
   await eachStaged(db, session, 'file', async (row) => {
     const meta = row.value as { size: number };
     check(entries.get('files/' + row.id)?.uncompressedSize === meta.size);
@@ -523,13 +526,18 @@ async function prepare(
     );
     await db.restoreRows.put({ ...row, value: { ...meta, bytes } });
   });
-  let missing = 0;
   await eachStaged(db, session, 'original', async (row) => {
-    const owner = await get('song', row.value as string);
+    const owner = await get('song', row.id);
     check(owner);
     const song = owner.value as AudioSong;
     const { size, format, sha256: digest } = song.audio;
     const name = 'audio/' + song.fileId;
+    const shared = await get('audio', song.fileId);
+    if (shared) {
+      const staged = shared.value as Extract<StoredAudio, { ready: true }>;
+      if (staged.sha256 !== digest || staged.size !== size) missing++;
+      return;
+    }
     if (!entries.has(name)) {
       const local = await db.audioFiles
         .where('sha256')
@@ -537,7 +545,13 @@ async function prepare(
         .and((v) => v.ready && v.size === size)
         .first();
       if (local?.ready && (await r.audio.open(local.fileId))) {
-        await put('keep', local.blockId ?? local.fileId, local.fileId);
+        // Songs with the same recording can keep the same blocks.
+        await db.restoreRows.put({
+          session,
+          kind: 'keep',
+          id: local.blockId ?? local.fileId,
+          value: local.fileId,
+        });
         await put('audio', song.fileId, {
           ...local,
           blockId: local.blockId ?? local.fileId,
@@ -683,9 +697,23 @@ async function publish(db: TempoDojoDb, session: string, signal: AbortSignal) {
   });
 }
 
+function noRoom(needed?: number) {
+  return new BackupError(
+    'no-room',
+    "There isn't enough room. Nothing changed.",
+    needed,
+  );
+}
+// Dexie wraps what a request or commit ran into.
+function isQuota(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const { name, inner } = error as { name?: unknown; inner?: unknown };
+  return name === 'QuotaExceededError' || (inner !== error && isQuota(inner));
+}
 function failure(error: unknown, job: Job): never {
   job.signal.throwIfAborted();
   if (error instanceof BackupError) throw error;
+  if (isQuota(error)) throw noRoom();
   throw new BackupError(
     'corrupt',
     "We couldn't restore this backup. Nothing changed.",
