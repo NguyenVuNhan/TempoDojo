@@ -1,0 +1,78 @@
+import { expect, it } from 'vitest';
+import { copyPractice, type AudioSong, type Song } from './index';
+
+const range = (startSec: number, endSec: number) => ({ kind: 'time' as const, startSec, endSec });
+const section = (name: string, start: number, end: number) => ({
+  name, id: name, range: range(start, end), bestCleanPercent: 99, exerciseId: null, fromFile: false,
+});
+const file: AudioSong = {
+  id: 'file', title: 'Practice', fileId: 'wav', fileName: 'test.wav', youtubeId: null, kind: 'audio',
+  audio: { format: 'wav', frames: 120 * 44100, size: 1, artist: '', sha256: '', oneSec: null, countIn: false },
+  bpm: null, sections: [section('Mine', 3, 6)], loop: range(2, 4), lastPercent: 100, trainer: null,
+  createdAt: 0, lastOpenedAt: null,
+};
+const video: Song = {
+  ...file, audio: undefined, id: 'video', kind: 'youtube', youtubeId: 'vid', fileId: null,
+  lastPercent: 85, loop: range(12, 112), sections: [section('Solo', 15, 24)],
+  stem: { id: 'split', ready: true, drums: true },
+};
+const pairs: [number, number][] = [[12, 9], [112, 109]];
+const copy = (from = video, to = file, marks = pairs) => {
+  let id = 0;
+  return copyPractice(from, to, marks, () => 'new' + ++id);
+};
+
+it('earlierIntro', () => {
+  const original = structuredClone(video);
+  const { preview, clipped, drift } = copy();
+  expect([clipped, drift]).toEqual([0, false]);
+  expect(preview).toEqual({ ...file, lastPercent: 85, loop: range(9, 109),
+    sections: [...file.sections, { ...section('Solo', 12, 21), id: 'new1', bestCleanPercent: null }] });
+  expect(copy(video, preview).preview).toEqual(preview);
+  expect(video).toEqual(original);
+  expect(file.sections).toHaveLength(1);
+});
+
+it('lateDrift', () => {
+  expect(copy(video, file, [[12, 9], [112, 109.1]]).drift).toBe(false);
+  const bad: [number, number][][] = [[], [[12, 9]], [[12, 9], [112, 109.101]],
+    [[12, 9], [12, 9]], [[12, 9], [11, 8]], [[12, 9], [13, NaN]]];
+  for (const marks of bad) {
+    expect(copy(video, file, marks)).toMatchObject({ drift: true, preview: { ...file, lastPercent: 85 } });
+  }
+});
+
+it('keeps every track speed exactly', () => {
+  for (let lastPercent = 50; lastPercent <= 150; lastPercent++) {
+    expect(copy({ ...video, lastPercent }).preview.lastPercent).toBe(lastPercent);
+  }
+});
+
+it('correctedShiftOnce', () => {
+  const found = {
+    state: 'ready' as const, run: 'run', shift: 4, duration: 60, beats: [], unsent: [], undo: [],
+    drums: { changes: [], fills: [] }, list: [], mine: { checked: true, base: 'run', changedAt: 1,
+      list: [{ id: 'a', kind: 'verse' as const, start: 0 }, { id: 'b', kind: 'verse' as const, start: 20 }] },
+  };
+  const from = { ...video, found, sections: [] };
+  expect(copy(from).preview.sections.slice(1)).toEqual([
+    { ...section('Verse 1', 1, 21), id: 'new1', bestCleanPercent: null },
+    { ...section('Verse 2', 21, 61), id: 'new2', bestCleanPercent: null },
+  ]);
+  found.mine.checked = false;
+  expect(copy(from).preview.sections).toEqual(file.sections);
+});
+
+it('clippedPreview', () => {
+  const { preview, clipped } = copy({ ...video, loop: range(1, 3.9),
+    sections: [section('Start', 0, 8), section('End', 120, 130), section('Gone', 130, 135)] });
+  expect(clipped).toBe(4);
+  expect(preview.loop).toEqual(file.loop);
+  expect(preview.sections.map(s => s.range)).toEqual([range(3, 6), range(0, 5), range(117, 120)]);
+});
+
+it('retains a short named section even when it is too short for a loop', () => {
+  const { preview } = copy({ ...video, loop: range(3, 3.5), sections: [section('Hit', 3, 3.5)] });
+  expect(preview.loop).toEqual(file.loop);
+  expect(preview.sections.at(-1)?.range).toEqual(range(0, 0.5));
+});

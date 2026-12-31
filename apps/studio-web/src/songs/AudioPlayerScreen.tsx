@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { audioBeats, DEFAULT_MIX, nextSpeed, SPEED_MAX, SPEED_MIN, trainerFor, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
@@ -29,8 +29,10 @@ import type { YoutubePlayerScreenProps } from './YoutubePlayerScreen';
 import './song-player.css';
 import './audio-player.css';
 
+const CopyPractice = /* @__PURE__ */ lazy(() => import('./CopyPractice'));
+
 type Props = Omit<YoutubePlayerScreenProps, 'split' | 'engine'> & { audio: AudioRepository };
-type SheetName = 'all' | 'beat' | 'options' | 'speed' | 'sections' | null;
+type SheetName = 'all' | 'copy' | 'beat' | 'options' | 'speed' | 'sections' | null;
 
 export function AudioPlayerScreen(props: Props) {
   return isAudioSong(props.song) ? <Practice key={props.song.id} {...props} song={props.song} /> : null;
@@ -51,6 +53,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
   const [sheet, setSheet] = useState<SheetName>(null);
+  const copying = import.meta.env.VITE_AUDIO_FILES === '1' && sheet === 'copy';
   const [preview, setPreview] = useState<BeatDraft | null>(null);
   const [first, setFirst] = useState<number | null>(null);
   const range = current.loop?.kind === 'time' ? current.loop : null;
@@ -106,7 +109,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   useEffect(() => { void touch(opened.id); }, [touch, opened]);
 
   useEffect(() => {
-    if (missing) return;
+    if (missing || copying) return;
     let left = false;
     let local: AudioPlayer | undefined;
     let url: string | undefined;
@@ -136,7 +139,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
       local?.destroy();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [audio, opened, openLocal, missing, onPass]);
+  }, [audio, opened, openLocal, missing, onPass, copying]);
 
   useEffect(() => {
     if (!player) return;
@@ -166,7 +169,10 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   function toggle() {
     setFailed(false);
     if (playing) player?.pause();
-    else player?.play();
+    else if (player) {
+      if (active && (player.time() < active.startSec || player.time() >= active.endSec)) seek(active.startSec);
+      player.play();
+    }
   }
   function choose(next: number) {
     setLive(null);
@@ -232,6 +238,19 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     <main ref={screenRef} className="hud-screen song-screen local-recording" data-docked={sheet === 'sections' || undefined}
       data-fill={filling || undefined} data-turned={fill.turned || undefined}>
       <StatusLine />
+      {copying &&
+        <Suspense fallback={null}>
+          <CopyPractice songs={library.songs} to={current} audio={audio} players={players} onClose={close}
+            onCopy={(next) => {
+              if (next.loop !== current.loop) {
+                setFirst(null);
+                setLoopOn(true);
+                trainer.reset();
+              }
+              persist(next);
+              close();
+            }} />
+        </Suspense>}
       <header className="song-head">
         <button type="button" className="back-button" onClick={onBack}>Back</button>
         {art}
@@ -331,6 +350,14 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         <Sheet open={sheet === 'options'} title="Song options" onClose={close}>
           <section className="field song-options-links song-options-links--stack">
             {setBeat}
+            {import.meta.env.VITE_AUDIO_FILES === '1' && library.songs.some(s => s.kind === 'youtube' && s.youtubeId) &&
+              <button type="button" className="text-button" onClick={() => {
+                player.pause();
+                setPlaying(false);
+                setPlayer(undefined);
+                setTime(0);
+                setSheet('copy');
+              }}>Copy practice from YouTube</button>}
             <label className="check">
               <input type="checkbox" disabled={!bpm} checked={countIn} onChange={(e) =>
                 persist({ audio: { ...current.audio, countIn: e.target.checked } })} />
