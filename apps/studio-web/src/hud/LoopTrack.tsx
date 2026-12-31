@@ -12,6 +12,8 @@ export interface LoopTrackProps {
   position: number;
   /** Current and total readouts flanking the thin line; without them the track keeps its wave and marks. */
   ends?: { now: string; total: string };
+  /** The fullscreen look: a slim line over the video with a gap where each section starts, and no end times. */
+  slim?: boolean;
   /** The rail has been rotated clockwise with the screen. */
   turned?: boolean;
   /** Smallest distance a bracket moves with the arrow keys and snaps to when dragged. */
@@ -71,6 +73,8 @@ interface Press {
 
 const SIDE_LINE_PX = 44;
 const SIDE_WAVE_PX = 38;
+/** Room beyond a slim rail before the screen ends. */
+const SIDE_SLIM_PX = 24;
 const LABEL_EDGE_PAD_PX = 2;
 const LABEL_GAP_PX = 4;
 
@@ -107,7 +111,7 @@ function placeLabels(
 }
 
 /** The song from end to end with a playhead and draggable A/B handles. */
-export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
+export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
   const isLine = ends !== undefined;
   const rail = useRef<HTMLDivElement>(null);
   /** The rail as it lay when the finger came down: a notice that moves it must not move what is being dragged. */
@@ -286,7 +290,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, 
   const totalText = ends?.total ?? '';
   const placed = placeLabels(
     railSize,
-    isLine ? SIDE_LINE_PX : SIDE_WAVE_PX,
+    slim ? SIDE_SLIM_PX : isLine ? SIDE_LINE_PX : SIDE_WAVE_PX,
     (startPct / 100) * railSize,
     (endPct / 100) * railSize,
     showLabelA,
@@ -299,15 +303,43 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, 
     return left !== undefined ? { left: `${left}px` } : { left: `${edgePct}%`, transform: 'translateX(-50%)' };
   };
 
+  // Real gaps, so the video shows through: the line is cut rather than painted over.
+  const gaps =
+    slim && usable
+      ? [...marks]
+          .filter((m) => m > 0 && m < length)
+          .sort((x, y) => x - y)
+          .map((m) => {
+            const at = pct(m);
+            return `#000 calc(${at}% - 2px), transparent calc(${at}% - 2px), transparent calc(${at}% + 2px), #000 calc(${at}% + 2px)`;
+          })
+      : [];
+  const gapMask = gaps.length > 0 ? `linear-gradient(to right, ${gaps.join(', ')})` : undefined;
+
+  const lines = (
+    <>
+      <div className="loop-line" aria-hidden="true" />
+      {(slim || !loopOn) && <div className="loop-line-played" style={{ width: `${pct(shownPos)}%` }} aria-hidden="true" />}
+      {showRange && (
+        <div
+          className="loop-line-range"
+          style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
+          aria-hidden="true"
+        />
+      )}
+    </>
+  );
+
   return (
     <div
       className="loop-track"
+      data-slim={slim || undefined}
       data-line={isLine}
       data-loop={loopOn}
       data-dragging={draft !== null}
       data-scrubbing={scrub !== null}
     >
-      {isLine && nowText && (
+      {isLine && !slim && nowText && (
         <span className="loop-end loop-end-now" aria-hidden="true">
           {nowText}
         </span>
@@ -357,16 +389,15 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, 
       >
         {isLine ? (
           <>
-            <div className="loop-line" aria-hidden="true" />
-            {!loopOn && <div className="loop-line-played" style={{ width: `${pct(shownPos)}%` }} aria-hidden="true" />}
-            {showRange && (
-              <div
-                className="loop-line-range"
-                style={{ left: `${startPct}%`, width: `${Math.max(0, endPct - startPct)}%` }}
-                aria-hidden="true"
-              />
+            {slim ? (
+              <div className="loop-segments" style={{ maskImage: gapMask, WebkitMaskImage: gapMask }}>
+                {lines}
+              </div>
+            ) : (
+              lines
             )}
-            {usable &&
+            {!slim &&
+              usable &&
               marks.map((m, i) =>
                 m > 0 && m < length ? (
                   <span
@@ -414,6 +445,12 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, 
               }
             : { 'aria-hidden': true })}
         />
+        {/* Without readouts at the ends, the time goes along with the finger. */}
+        {slim && scrub !== null && (
+          <span className="loop-drag-label" style={{ left: `${pct(scrub)}%`, transform: 'translateX(-50%)' }} aria-hidden="true">
+            {describe('a', scrub)}
+          </span>
+        )}
         {showLabelA && (
           <span
             ref={labelARef}
@@ -437,7 +474,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, turned, step, 
           </span>
         )}
       </div>
-      {isLine && totalText && (
+      {isLine && !slim && totalText && (
         <span className="loop-end loop-end-total" aria-hidden="true">
           {totalText}
         </span>

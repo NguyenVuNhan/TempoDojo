@@ -257,3 +257,64 @@
 .loop-track[data-line='true'] .loop-drag-label {
   bottom: calc(50% + 12px);
 }
+
+/* Fullscreen: a slim line over the video, with the finger still having the full 48 px. */
+.loop-track[data-slim='true'] {
+  --loop-side: 0px;
+  padding: 0;
+}
+
+.loop-track[data-slim='true'] .loop-rail {
+  height: 48px;
+}
+
+.loop-segments {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.loop-track[data-slim='true'] :is(.loop-line, .loop-line-played, .loop-line-range) {
+  height: 2px;
+  border-radius: 1px;
+}
+
+.loop-track[data-slim='true'] .loop-line {
+  background: rgb(255 255 255 / 0.38);
+}
+
+.loop-track[data-slim='true'] .loop-line-range {
+  opacity: 0.55;
+}
+
+.loop-track[data-slim='true'][data-loop='false'] .loop-line-range {
+  opacity: 0.3;
+}
+
+.loop-track[data-slim='true'] .loop-playhead {
+  background: var(--lime);
+}
+
+/* 4 by 14 px brackets, just inside their edge of the loop. */
+.loop-track[data-slim='true'] .loop-bracket::before {
+  box-sizing: border-box;
+  height: 14px;
+  border: 2px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+}
+
+.loop-track[data-slim='true'] .loop-bracket[data-edge='a']::before {
+  right: 6px;
+  border-right: 0;
+}
+
+.loop-track[data-slim='true'] .loop-bracket[data-edge='b']::before {
+  left: 6px;
+  border-left: 0;
+}
+
+/* An edge not set yet keeps its place for the finger, unseen until it is taken. */
+.loop-track[data-slim='true'] .loop-bracket[data-set='false']:not(:active):not(:focus-visible)::before {
+  opacity: 0;
+}

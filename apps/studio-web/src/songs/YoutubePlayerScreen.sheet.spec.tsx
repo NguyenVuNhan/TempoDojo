@@ -46,7 +46,7 @@ function fakes() {
 async function setup(patch: Partial<SheetTools> = {}, normal = false) {
   const f = fakes();
   const tools: SheetTools = {
-    state: 'ready', doubt: null, sheet, grey: 0, canUndo: false,
+    state: 'ready', doubt: null, sheet, marks: [], sheetWith: () => sheet, grey: 0, canUndo: false,
     look: vi.fn(), say: vi.fn(), undo: vi.fn(), ...patch,
   };
   const split = {
@@ -153,7 +153,7 @@ describe('Drum sheet on the song page', () => {
     click('Sheet');
     await tick();
     click('Fill screen');
-    expect(button('Video').closest('.fill-left')).toBeTruthy();
+    expect(button('Video').closest('.fill-right')).toBeTruthy();
     fireEvent(window, new Event('orientationchange'));
     click('Play');
     await tick(3100);

@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { DEFAULT_MIX, YOUTUBE_RATES, fillsBefore, normalizeRange, sectionEnd, sectionTitles, shownList, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
+import { DEFAULT_MIX, YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
 import { feltBeats, feltBpm, tempoFinder, type LostReason, type SplitPlayer, type SplitState, type StemSong } from '@tempodojo/stem-player';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
@@ -18,10 +18,11 @@ import { useWakeLock } from '../platform/useWakeLock';
 import type { FoundTools } from '../stem/useFoundSections';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { FillBar } from './FillBar';
+import { fillSections } from './FillSections';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
 import { SectionsSheet, type FoundFinding } from './SectionsSheet';
-import { chapterNotchTimes, formatTime } from './section-marks';
+import { chapterNotchTimes, formatTime, visibleFoundParts } from './section-marks';
 import { SectionStrip } from './SectionStrip';
 import type { Correction } from './SheetCorrect';
 import { SheetStage } from './SheetStage';
@@ -384,6 +385,7 @@ export function YoutubePlayerScreen({
       if (cancelled) return;
       setSplitState(next);
       if (next.lost && !lostReported) {
+        setSelection(null);
         lostReported = true;
         splitRef.current?.onLost(next.lost);
       }
@@ -470,35 +472,63 @@ export function YoutubePlayerScreen({
     if (!hearing.current) splitPlayerRef.current?.setLoop(splitLoop);
   }, [attempt, hasSplit, splitLoop]);
 
+  const splitLoopRef = useRef(splitLoop);
+  splitLoopRef.current = splitLoop;
   const preview = editing?.hearing ? tools?.sheet?.bars[editing.bar] : null;
-  const from = preview?.from;
-  const to = preview?.to;
-  // Borrow only the split player's loop. A layout cleanup runs even on Back, before
-  // the player is destroyed or its picture starts following the sound again.
+  const beat = editing?.hearing === 'beat' ? editing.beat : undefined;
+  const from = beat === undefined ? preview?.from : preview?.beats[beat].t;
+  const to = beat === undefined ? preview?.to : preview?.beats[beat + 1]?.t ?? preview?.to;
+  const listening = Boolean(preview);
+  const onlyDrums = editing?.onlyDrums;
+  const rate = listening ? editing?.rate : undefined;
+
+  // Borrow the player once across range, speed and mix changes. Layout cleanup
+  // also runs on Back, before destruction or the picture resuming.
   useLayoutEffect(() => {
     const player = splitPlayerRef.current;
-    if (!player || from === undefined || to === undefined) return;
+    if (!player || !listening) return;
     const position = player.time();
-    const levels = currentRef.current.mix?.levels;
-    const a = from + beatShift;
+    const mix = currentRef.current.mix ?? DEFAULT_MIX;
     hearing.current = true;
-    player.setLoop({ a, b: to + beatShift });
-    if (levels?.drums === 0) player.setLevels({ ...levels, drums: 100 });
     player.setDrums(true);
-    player.seek(a);
-    player.play();
     return () => {
       player.pause();
-      player.setLoop(splitLoop);
+      player.setLoop(splitLoopRef.current);
+      player.setRate(effectiveRateRef.current);
       player.setDrums(drumsRef.current);
-      if (levels?.drums === 0) player.setLevels(levels);
+      applyMix(player, mix, splitHasBeats(splitRef.current));
       player.seek(position);
       hearing.current = false;
     };
-  }, [from, to, beatShift, splitLoop]);
+  }, [listening]);
+
+  useLayoutEffect(() => {
+    const player = splitPlayerRef.current;
+    if (!player || !listening) return;
+    const mix = currentRef.current.mix ?? DEFAULT_MIX;
+    const levels = onlyDrums
+      ? { drums: mix.levels.drums || 100, vocals: 0, bass: 0, guitar: 0, piano: 0, other: 0 }
+      : mix.levels.drums === 0 ? { ...mix.levels, drums: 100 } : mix.levels;
+    applyMix(player, { ...mix, levels }, !onlyDrums && splitHasBeats(splitRef.current));
+  }, [listening, onlyDrums]);
+
+  useLayoutEffect(() => {
+    if (rate !== undefined) splitPlayerRef.current?.setRate(rate);
+  }, [rate]);
+
+  useLayoutEffect(() => {
+    const player = splitPlayerRef.current;
+    if (!player || from === undefined || to === undefined) return;
+    // A rapid seek can be debounced. Play from paused flushes it in this tap.
+    player.pause();
+    const a = from + beatShift;
+    player.setLoop({ a, b: to + beatShift });
+    player.seek(a);
+    player.play();
+  }, [from, to, beatShift]);
 
   useEffect(() => {
-    if (!allowedRates || !videoRef.current) return;
+    if (!allowedRates || !videoRef.current || hearing.current) return;
     videoRef.current.setRate(effectiveRate);
   }, [allowedRates, effectiveRate]);
 
@@ -720,7 +750,7 @@ export function YoutubePlayerScreen({
     player.pause();
     showPlaying(false);
     log(false);
-    setSelection({ bar, beat, hearing: false });
+    setSelection({ bar, beat, hearing: null, songRate: effectiveRate, rate: effectiveRate, onlyDrums: false });
   };
 
   // Tapped along with the video, so the song's own tempo is the tapped one at full speed.
@@ -938,36 +968,17 @@ export function YoutubePlayerScreen({
     return null;
   };
 
-  const wordsAt = useMemo<(time: number) => { now?: string; next?: string; fill?: boolean }>(() => {
-    if ((!filling && !showingSheet) || !found || found.state !== 'ready' || clock.duration <= 0) return () => ({});
-    const list = shownList(found);
-    const titles = sectionTitles(list);
-    const shift = found.shift;
-    const parts: { id: string; title: string; videoStart: number; videoEnd: number }[] = [];
-    for (let i = 0; i < list.length; i += 1) {
-      const end = sectionEnd(list, i, found.duration);
-      const videoStart = Math.max(0, Math.min(clock.duration, list[i].start + shift));
-      const videoEnd = Math.max(0, Math.min(clock.duration, end + shift));
-      if (videoEnd <= videoStart) continue;
-      parts.push({ id: list[i].id, title: titles[i], videoStart, videoEnd });
-    }
-
-    const fills = fillsBefore(found);
-    return (time) => {
-      const idx = parts.findIndex((p, i) => {
-        const isLast = i + 1 === parts.length;
-        return time >= p.videoStart && (isLast ? time <= p.videoEnd : time < p.videoEnd);
-      });
-      if (idx < 0) return {};
-      const next = parts[idx + 1];
-      return {
-        now: parts[idx].title,
-        next: next?.title,
-        fill: next ? fills.some((f) => f.section === next.id) : false,
-      };
-    };
-  }, [filling, showingSheet, found, clock.duration]);
-  const fillWords = wordsAt(clock.time);
+  const foundParts = useMemo(
+    () => (showingSheet ? visibleFoundParts(found, clock.duration) : []),
+    [showingSheet, found, clock.duration],
+  );
+  /** The found section at a video time, for the sheet's position line. */
+  const sectionNameAt = (time: number) =>
+    foundParts.find((p) => time >= p.videoStart && (p.isLast ? time <= p.videoEnd : time < p.videoEnd))?.title;
+  const rows = useMemo(
+    () => (filling ? fillSections(found, current.sections, clock.duration) : []),
+    [filling, found, current.sections, clock.duration],
+  );
 
   const abReady = pointA !== null && pointB !== null;
   const setRange: LoopRange | null = abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
@@ -981,6 +992,10 @@ export function YoutubePlayerScreen({
   const hasBeats = splitHasBeats(split);
   const clickOn = mix.click && mix.clickLevel > 0;
   const headBaseBpm = following ? (tempoAt(clock.time) ?? currentFeltBpm) : current.bpm;
+
+  const markLoop = loopOn && pointA !== null && pointB !== null ? { start: pointA, end: pointB } : null;
+  // Pressed again, the mark of the running loop lets the song go on.
+  const handleSectionMark = (start: number, end: number, on: boolean) => (on ? setLoopOn(false) : loopFrom(start, end));
 
   const removeLoopIcon = (
     <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -1099,7 +1114,7 @@ export function YoutubePlayerScreen({
             editing={editing}
             onEdit={setSelection}
             onReady={setSheetReady}
-            sectionAt={(t) => wordsAt(t + beatShift).now}
+            sectionAt={(t) => sectionNameAt(t + beatShift)}
             playing={playing && !countInRunningRef.current}
             count={count}
             anyway={anyway}
@@ -1155,10 +1170,9 @@ export function YoutubePlayerScreen({
           own={current.sections}
           time={clock.time}
           duration={clock.duration}
-          loop={loopOn && pointA !== null && pointB !== null ? { start: pointA, end: pointB } : null}
+          loop={markLoop}
           sheetOpen={anySheetOpen || filling}
-          // Pressed again, the mark of the running loop lets the song go on.
-          onLoop={(start, end, on) => (on ? setLoopOn(false) : loopFrom(start, end))}
+          onLoop={handleSectionMark}
         >
           <LoopTrack
             length={clock.duration}
@@ -1167,6 +1181,7 @@ export function YoutubePlayerScreen({
             loopOn={loopOn}
             position={clock.time}
             ends={trackEnds}
+            slim={filling}
             turned={fill.turned}
             step={0.5}
             minGap={MIN_LOOP_SEC}
@@ -1214,9 +1229,10 @@ export function YoutubePlayerScreen({
           }}
           count={showingSheet ? null : count}
           notice={noticeContent}
-          now={fillWords.now}
-          next={fillWords.next}
-          fill={fillWords.fill}
+          sections={rows}
+          time={clock.time}
+          loop={markLoop}
+          onSection={handleSectionMark}
           sheetOpen={anySheetOpen}
         />
       ) : (
