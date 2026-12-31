@@ -77,7 +77,7 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 
 **Motion.** One idea: the names come out of the name and go back into it.
 - The finger chooses by where the names stand *at rest*, so a name never runs away from it.
-- Swelling pushes the others outwards. That room is kept free beforehand, so nothing leaves the screen.
+- Swelling pushes the others outwards. That room is kept free beforehand, so nothing leaves the screen. With very many sections, even the name under the finger gets a little smaller so they all fit.
 - Only `transform` and `opacity` change, in one loop per picture. The swell follows the finger with a 32 ms lag; there is no bounce.
 - Measured on the computer with 7 to 26 sections: 16.7 ms per picture, 95 % within 16.8 ms. On a phone, All settings on the test page shows the slowest one.
 - Far from the finger, very many names (26 on a 375 px high phone) are about 10 px small. That is under the 12 px of `DESIGN.md`; they are only read once they grow. Up to about 22 names stay at 12 px or more.

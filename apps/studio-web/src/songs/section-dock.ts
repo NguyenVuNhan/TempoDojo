@@ -13,8 +13,26 @@ export interface DockLayout {
 }
 
 const EDGE = 12;
+const CAP = 1.7;
+const FULL_PITCH = 1.15;
+const REACH = 2.4;
 const clamp = (value: number, low: number, high: number) =>
   Math.min(high, Math.max(low, value));
+
+/** Largest pitch that leaves room for the names pushed out by the swell. */
+function fittingPitch(room: number, count: number, font: number) {
+  const cap = font * CAP;
+  const full = font * FULL_PITCH;
+  if (room >= count * full) return Math.min(cap, room / count);
+
+  // While reach grows with pitch, the swell takes REACH * (full - pitch).
+  const linear = (room - REACH * full) / (count - REACH);
+  if (linear >= cap / REACH) return linear;
+
+  // With reach fixed at cap, solve count * pitch² - (room + cap) * pitch + cap * full = 0.
+  const discriminant = (room + cap) ** 2 - 4 * count * cap * full;
+  return (room + cap + Math.sqrt(Math.max(0, discriminant))) / (2 * count);
+}
 
 export function dockLayout(
   height: number,
@@ -24,24 +42,17 @@ export function dockLayout(
 ): DockLayout {
   const top = EDGE + safeTop;
   const room = height - top - EDGE - safeBottom;
-  const font = height >= 600 ? 38 : 26;
-  const cap = font * 1.7;
-  let pitch = Math.min(cap, room / count);
-  let reach = 0;
-  let spread = 0;
-  // Swelling pushes the rest outwards; that room is kept free beforehand, so nothing leaves the screen.
-  for (let i = 0; i < 12; i++) {
-    reach = Math.max(font * 1.7, 2.4 * pitch);
-    spread = Math.max(0, (font * 1.15) / pitch - 1);
-    pitch = Math.min(cap, (room - spread * reach) / count);
-  }
+  // At the largest possible font the two roots for a dense dock coincide.
+  const minRoomPerFont = 2 * Math.sqrt(CAP * FULL_PITCH * count) - CAP;
+  const font = Math.min(height >= 600 ? 38 : 26, room / minRoomPerFont);
+  const pitch = fittingPitch(room, count, font);
   return {
     font,
     pitch,
-    reach,
-    spread,
+    reach: Math.max(font * CAP, REACH * pitch),
+    spread: Math.max(0, (font * FULL_PITCH) / pitch - 1),
     top: top + (room - pitch * count) / 2,
-    rest: clamp(pitch * 0.95, 9, font * 0.65) / font,
+    rest: clamp(pitch * 0.95, pitch >= 9 ? 9 : 0, font * 0.65) / font,
   };
 }
 

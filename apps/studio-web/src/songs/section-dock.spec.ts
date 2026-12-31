@@ -1,8 +1,15 @@
 import { dockLayout, dockPick, dockRow } from './section-dock';
 
-const COUNTS = [1, 7, 12, 18, 26, 40];
-const HEIGHTS = [375, 390, 720];
-const cases = HEIGHTS.flatMap((h) => COUNTS.map((n) => [n, h] as const));
+const HEIGHTS = [320, 360, 375, 390, 430, 720, 1080];
+const cases = HEIGHTS.flatMap((height) =>
+  [
+    [0, 0],
+    [0, 21],
+    [47, 0],
+    [47, 21],
+    [0, 47],
+  ].map(([top, bottom]) => [height, top, bottom] as const),
+);
 
 describe('dockLayout', () => {
   it('takes the numbers of the page', () => {
@@ -15,6 +22,16 @@ describe('dockLayout', () => {
     expect(dockLayout(720, 0, 0, 7).font).toBe(38);
   });
 
+  it('uses the largest fitting pitch and shrinks the font only once necessary', () => {
+    const dense = dockLayout(375, 0, 21, 28);
+    expect(dense.pitch).toBeGreaterThan(0);
+    expect(dense.font).toBeCloseTo(25.196, 3);
+    expect(dense.pitch * 28 + dense.spread * dense.reach).toBeCloseTo(330);
+    const justFits = dockLayout(375, 0, 21, 26);
+    expect(justFits.font).toBe(26);
+    expect(justFits.pitch).toBeCloseTo(8.1732, 3);
+  });
+
   it('keeps the 12 px and the safe areas free', () => {
     const plain = dockLayout(375, 0, 0, 7);
     const notched = dockLayout(375, 20, 40, 7);
@@ -25,30 +42,45 @@ describe('dockLayout', () => {
 
 describe('dockRow', () => {
   it.each(cases)(
-    'keeps %i rows inside %i px for every focus',
-    (count, height) => {
-      const l = dockLayout(height, 0, 0, count);
-      for (let focus = 0; focus <= height; focus += 1) {
+    'keeps names inside, ordered and selectable at %i px with insets %i and %i',
+    (height, top, bottom) => {
+      for (let count = 1; count <= 60; count++) {
+        const l = dockLayout(height, top, bottom, count);
+        const label = `${count} names`;
+        expect(l.pitch, label).toBeGreaterThan(0);
+        expect(l.font * l.rest, label).toBeLessThanOrEqual(l.pitch + 1e-8);
         for (let i = 0; i < count; i++) {
-          const row = dockRow(l, i, focus, 1);
-          const half = (l.font * row.scale) / 2;
-          expect(row.y - half).toBeGreaterThanOrEqual(-0.01);
-          expect(row.y + half).toBeLessThanOrEqual(height + 0.01);
-        }
-      }
-    },
-  );
-
-  it.each(cases)(
-    'never changes the order of %i rows at %i px',
-    (count, height) => {
-      const l = dockLayout(height, 0, 0, count);
-      for (let focus = 0; focus <= height; focus += 1) {
-        for (let i = 1; i < count; i++) {
-          expect(dockRow(l, i, focus, 1).y).toBeGreaterThan(
-            dockRow(l, i - 1, focus, 1).y,
+          const rest = dockRow(l, i, 0, 0);
+          expect(dockPick(l, rest.y, count), label).toBe(i);
+          expect(dockRow(l, i, rest.y, 1).scale, label).toBeGreaterThan(
+            rest.scale,
           );
         }
+
+        // Check every pixel, collecting the worst margins before asserting.
+        let clearance = Infinity;
+        let gap = Infinity;
+        let pickError = 0;
+        for (let focus = 0; focus <= height; focus++) {
+          const picked = dockPick(l, focus, count);
+          const distance = Math.abs(dockRow(l, picked, focus, 1).y - focus);
+          let previous = -Infinity;
+          for (let i = 0; i < count; i++) {
+            const row = dockRow(l, i, focus, 1);
+            const half = (l.font * row.scale) / 2;
+            clearance = Math.min(
+              clearance,
+              row.y - half - top,
+              height - bottom - row.y - half,
+            );
+            gap = Math.min(gap, row.y - previous);
+            pickError = Math.max(pickError, distance - Math.abs(row.y - focus));
+            previous = row.y;
+          }
+        }
+        expect(clearance, label).toBeGreaterThanOrEqual(-0.01);
+        expect(gap, label).toBeGreaterThan(0);
+        expect(pickError, label).toBeLessThan(1e-8);
       }
     },
   );
@@ -65,15 +97,6 @@ describe('dockRow', () => {
 });
 
 describe('dockPick', () => {
-  it.each(cases)(
-    'picks the row at the finger among %i rows at %i px',
-    (count, height) => {
-      const l = dockLayout(height, 0, 0, count);
-      for (let i = 0; i < count; i++)
-        expect(dockPick(l, dockRow(l, i, 0, 0).y, count)).toBe(i);
-    },
-  );
-
   it('stays at the first and last row beyond the ends', () => {
     const l = dockLayout(375, 0, 0, 7);
     expect(dockPick(l, -50, 7)).toBe(0);
