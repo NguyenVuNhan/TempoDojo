@@ -147,3 +147,4 @@ export function withMarks(hits: Hit[], marks: SheetMark[]): MarkedNote[] {
   );
   return notes;
 }
+export { activeMarks, compareMarks, EARLY_SEC, inBar };
