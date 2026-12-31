@@ -9,7 +9,7 @@ vi.mock('./local-decoder', () => ({ openDecoder: vi.fn() }));
 afterEach(() => vi.unstubAllGlobals());
 
 function setup() {
-  const read = vi.fn(async (_piece: number, _signal: AbortSignal) => new Int16Array(2));
+  const read = vi.fn<(piece: number, signal: AbortSignal) => Promise<Int16Array>>().mockResolvedValue(new Int16Array(2));
   const close = vi.fn();
   vi.mocked(openDecoder).mockResolvedValue({ read, close });
   const sent: ToWorklet[] = [];
@@ -26,7 +26,7 @@ function setup() {
   });
   const make = vi.fn(function () { return context; });
   vi.stubGlobal('AudioContext', make);
-  vi.stubGlobal('AudioWorkletNode', class { port = port; connect() {} disconnect() {} });
+  vi.stubGlobal('AudioWorkletNode', class { port = port; connect = vi.fn(); disconnect = vi.fn(); });
   vi.stubGlobal('navigator', {});
   vi.stubGlobal('fetch', vi.fn());
   const song = { audio: { frames: 30 * PIECE_FRAMES, countIn: false, oneSec: null }, bpm: null, lastPercent: 100 } as AudioSong;
@@ -54,6 +54,7 @@ test('noNetworkProbe makes and resumes playback audio in the tap, sends one part
   expect(make).toHaveBeenCalledWith({ sampleRate: SAMPLE_RATE, latencyHint: 'playback' });
   expect(context.resume).toHaveBeenCalled();
   await started;
+  expect(context.resume).toHaveBeenCalledOnce();
   expect(fetch).not.toHaveBeenCalled();
   expect(sent).toContainEqual(expect.objectContaining({ type: 'init', split: true }));
   expect(sent).toContainEqual({ type: 'speed', value: 0.76 });
@@ -135,5 +136,29 @@ test('a pause while opening prevents late playback', async () => {
   player.pause();
   await vi.waitFor(() => expect(sent.some(m => m.type === 'piece')).toBe(true));
   expect(sent.some(m => m.type === 'play')).toBe(false);
+  player.destroy();
+});
+
+test('changing the loop cancels the displayed count immediately', async () => {
+  const { player, start, reply } = setup();
+  const count = vi.fn();
+  player.onCount(count);
+  player.setGrid([], 120, true);
+  await start();
+  reply({ type: 'count', digit: 1, seeks: 0, frame: 0 });
+  player.setLoop({ a: 1, b: 6 });
+  expect(count).toHaveBeenLastCalledWith(null);
+  player.destroy();
+});
+
+test('initialisation failure closes the context and allows a fresh tap', async () => {
+  const { player, context, start } = setup();
+  const error = vi.fn();
+  player.onError?.(error);
+  context.audioWorklet.addModule.mockRejectedValueOnce(new Error('module failed'));
+  player.play();
+  await vi.waitFor(() => expect(error).toHaveBeenCalledOnce());
+  expect(context.close).toHaveBeenCalledOnce();
+  await start();
   player.destroy();
 });

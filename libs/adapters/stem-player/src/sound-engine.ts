@@ -17,3 +17,5 @@ export type SoundEngine = Pick<
   | 'addEventListener'
   | 'removeEventListener'
 > & { readonly context: { resume(): Promise<void> } };
+
+export type LocalSoundEngine = SoundEngine & Pick<PlayerEngine, 'setCountIn'>;
