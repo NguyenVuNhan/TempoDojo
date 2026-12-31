@@ -140,6 +140,10 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
   settings.display.scale = layout.scale;
   hideNotationElements(settings, SHEET_HIDDEN_ELEMENTS);
   applyScoreColors(settings, opts.colors);
+  const fonts = settings.display.resources.elementFonts;
+  const face = "'HUD Mono', ui-monospace, 'Roboto Mono', Menlo, monospace";
+  fonts.set(alphaTab.NotationElement.EffectText, new alphaTab.model.Font(face, 14));
+  fonts.set(alphaTab.NotationElement.EffectChordNames, new alphaTab.model.Font(face, 16));
 
   let currentSheet: DrumSheet | null = null;
   let currentBuilt: BuiltSheetScore | null = null;
@@ -323,7 +327,10 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
     const endSystem = endMb.staffSystemBounds;
     if (!startSystem || !endSystem) return;
 
-    const startX = startBeat.index === 0 ? startMb.visualBounds.x : startBounds.realBounds.x;
+    const startX =
+      startBeat === currentBuilt.barBeats[startBeat.voice.bar.index][0][0]
+        ? startMb.visualBounds.x
+        : startBounds.realBounds.x;
     const endX =
       endBeat.index === endBeat.voice.beats.length - 1
         ? endMb.visualBounds.x + endMb.visualBounds.w
@@ -394,7 +401,8 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
     const ratio = span > 0 ? Math.min(1, Math.max(0, (clampedSec - meta.startTime) / span)) : 0;
 
     let nextX = beatBounds.realBounds.x + beatBounds.realBounds.w;
-    const nextBeat = beat.nextBeat;
+    let nextBeat = beat.nextBeat;
+    while (nextBeat && !currentBuilt.beatMap.has(nextBeat)) nextBeat = nextBeat.nextBeat;
     if (nextBeat) {
       const nextBounds = lookup.findBeat(nextBeat);
       if (
@@ -461,7 +469,10 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
 
   const offBeatMouseUp = api.beatMouseUp.on((beat) => {
     if (!beat || !currentBuilt) return;
-    const meta = currentBuilt.beatMap.get(beat);
+    // A grace note has no time of its own: a tap there means the beat it leads into.
+    let timed: alphaTab.model.Beat | null = beat;
+    while (timed && timed.graceType !== alphaTab.model.GraceType.None) timed = timed.nextBeat;
+    const meta = timed && currentBuilt.beatMap.get(timed);
     if (!meta) return;
     for (const cb of tapListeners) {
       cb(meta.beatTime);
