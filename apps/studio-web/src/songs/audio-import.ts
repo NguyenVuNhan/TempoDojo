@@ -4,10 +4,6 @@ import { readSlice } from '../platform/readBytes';
 import { formatBytes } from '../settings/StorageLine';
 import { IMPORT_MESSAGES, SongImportError, type PlayerFactories } from './types';
 
-export function audioEnabled() {
-  return import.meta.env.VITE_AUDIO_FILES === '1';
-}
-
 export function isAudioSong(song: Song): song is AudioSong {
   return song.kind === 'audio' && !!song.audio?.sha256 && !!song.fileId && song.youtubeId === null;
 }

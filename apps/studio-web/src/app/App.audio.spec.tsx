@@ -15,13 +15,12 @@ const probe: ProbedAudio = {
 let repos: ReturnType<typeof createDexieRepositories>;
 const network = vi.fn(async (..._args: unknown[]) => { throw new TypeError('offline'); });
 beforeEach(() => {
-  vi.stubEnv('VITE_AUDIO_FILES', '1');
   vi.stubGlobal('fetch', network);
   repos = createDexieRepositories(crypto.randomUUID());
 });
 afterEach(async () => {
   cleanup();
-  vi.unstubAllEnvs();
+ 
   vi.unstubAllGlobals();
   await repos.db.delete();
 });

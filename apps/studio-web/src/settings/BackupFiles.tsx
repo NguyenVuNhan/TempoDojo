@@ -1,4 +1,3 @@
-// The backup screen with music: trial builds only, until step 10.
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BackupError, type ArchivePort, type BackupMode, type Job } from '@tempodojo/storage';

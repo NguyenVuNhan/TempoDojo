@@ -58,7 +58,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState<false | 'unreadable-audio' | 'not-loaded'>(false);
   const [sheet, setSheet] = useState<SheetName>(null);
-  const copying = import.meta.env.VITE_AUDIO_FILES === '1' && sheet === 'copy';
+  const copying = sheet === 'copy';
   const [preview, setPreview] = useState<BeatDraft | null>(null);
   const [first, setFirst] = useState<number | null>(null);
   const range = current.loop?.kind === 'time' ? current.loop : null;
@@ -365,7 +365,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         <Sheet open={sheet === 'options'} title="Song options" onClose={close}>
           <section className="field song-options-links song-options-links--stack">
             {setBeat}
-            {import.meta.env.VITE_AUDIO_FILES === '1' && library.songs.some(s => s.kind === 'youtube' && s.youtubeId) &&
+            {library.songs.some(s => s.kind === 'youtube' && s.youtubeId) &&
               <button type="button" className="text-button" onClick={() => {
                 player.pause();
                 setPlaying(false);

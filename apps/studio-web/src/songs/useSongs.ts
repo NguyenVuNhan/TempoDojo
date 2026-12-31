@@ -10,7 +10,7 @@ import {
 } from '@tempodojo/core-songlab';
 import { DuplicateAudioError } from '@tempodojo/storage';
 import { readBytes } from '../platform/readBytes';
-import { audioEnabled, fileKind, isAudioSong, saveRecording } from './audio-import';
+import { fileKind, isAudioSong, saveRecording } from './audio-import';
 import { SongImportError, type PlayerFactories, type SongRepos, type StemLibrary } from './types';
 
 const SCORE_EXTENSIONS = new Set(['gp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp7', 'xml', 'musicxml', 'mxl']);
@@ -54,7 +54,7 @@ export function useSongs(
   makeId: () => string = () => crypto.randomUUID(),
   inspect?: PlayerFactories['inspectAudio'],
 ): StemLibrary {
-  const audio = audioEnabled() ? repos.audio : undefined;
+  const { audio } = repos;
   const [songs, setSongs] = useState<Song[]>([]);
   const [loaded, setLoaded] = useState(false);
 

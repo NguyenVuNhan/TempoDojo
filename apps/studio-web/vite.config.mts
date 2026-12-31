@@ -1,5 +1,5 @@
 /// <reference types='vitest' />
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { nxReadySignal } from '@nx/vite/plugins/nx-ready-signal.plugin';
 import { VitePWA } from 'vite-plugin-pwa';
@@ -7,18 +7,6 @@ import { alphaTab } from '@coderline/alphatab/vite';
 
 const proxy = {
   '/api/stem': { target: 'http://127.0.0.1:8788', changeOrigin: false },
-};
-
-// With own audio off, its reader and player are not built at all, so nobody stores them for offline use.
-const noOwnAudio: Plugin = {
-  name: 'no-own-audio',
-  enforce: 'pre',
-  apply: () => process.env.VITE_AUDIO_FILES !== '1' && !process.env.VITEST,
-  resolveId: (id, importer) => /\/local-(decoder|player)$/.test(id) && importer?.includes('stem-player')
-    ? '\0no-own-audio' : undefined,
-  load: (id) => id === '\0no-own-audio'
-    ? 'export const inspectAudio = undefined, openLocal = undefined, openDecoder = undefined, reindexAudio = undefined;'
-    : undefined,
 };
 
 export default defineConfig(() => ({
@@ -35,7 +23,6 @@ export default defineConfig(() => ({
     host: 'localhost',
   },
   plugins: [
-    noOwnAudio,
     react(),
     nxReadySignal(),
     alphaTab(),

@@ -18,7 +18,7 @@ const key = (key: string, label?: string) => fireEvent.keyDown(label ? screen.ge
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
+ 
 });
 
 async function setup(patch: Partial<Song> = {}) {
@@ -34,7 +34,6 @@ async function setup(patch: Partial<Song> = {}) {
     onCount(cb: typeof count) { count = cb; return unsubscribe; },
   });
   const openLocal = vi.fn(() => player);
-  vi.stubEnv('VITE_AUDIO_FILES', '1');
   const audio: AudioRepository = { open: vi.fn().mockResolvedValue({}), cover: vi.fn().mockResolvedValue(undefined), save: vi.fn(), find: vi.fn() };
   repos.audio = audio;
   const onTransport = vi.fn();

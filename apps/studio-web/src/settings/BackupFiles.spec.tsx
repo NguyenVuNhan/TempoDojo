@@ -2,7 +2,6 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BackupError, type ArchivePort, type Job, type Restore } from '@tempodojo/storage';
 import type { Copy, SaveEnv, TempDisk } from '../platform/backup-save';
 import { BackupFiles, type BackupFilesProps } from './BackupFiles';
-import { BackupSection } from './BackupSection';
 
 const exportedAt = new Date(2026, 10, 2, 9, 30).getTime();
 const bytes = Uint8Array.from({ length: 25 }, (_, i) => i);
@@ -308,28 +307,6 @@ it('leaving the screen cancels', async () => {
   await waitFor(() => expect(signal).toBeTruthy());
   p.view.unmount();
   expect(signal.aborted).toBe(true);
-});
-
-it.each([undefined, '1'])('shows the new screen only in trial builds (%s)', async (flag) => {
-  vi.stubEnv('VITE_AUDIO_FILES', flag);
-  const archive = fakeArchive();
-  render(
-    <BackupSection
-      archive={archive}
-      exportBackup={vi.fn()}
-      readBackup={vi.fn()}
-      importBackup={vi.fn()}
-      onImported={vi.fn()}
-    />,
-  );
-  if (flag) {
-    expect(await screen.findByRole('radio', { name: /With songs/ })).toBeTruthy();
-  } else {
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByText('Progress, practice log, presets, settings and your song files, in one file.')).toBeTruthy();
-    expect(archive.estimate).not.toHaveBeenCalled();
-  }
-  vi.unstubAllEnvs();
 });
 
 it.each([

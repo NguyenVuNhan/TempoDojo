@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatBytes } from '../settings/StorageLine';
-import { audioEnabled, isAudioSong } from './audio-import';
+import { isAudioSong } from './audio-import';
 import { ChooseOriginal } from './ChooseOriginal';
 import type { Song, SongKind } from '@tempodojo/core-songlab';
 import type { Splits, SplitView } from '../stem/useSplits';
@@ -137,9 +137,7 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
 
       {count === 0 ? (
         <p className="empty-note">
-          {audioEnabled()
-            ? 'Add an MP3, WAV, Guitar Pro file, MusicXML, PDF or YouTube link to practise along with a song.'
-            : 'Add a Guitar Pro file, a PDF or a YouTube link to practise along with a song.'}
+          Add an MP3, WAV, Guitar Pro file, MusicXML, PDF or YouTube link to practise along with a song.
         </p>
       ) : (
         <ul className="song-list" aria-label="Songs">
