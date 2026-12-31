@@ -8,7 +8,9 @@ import {
   type SongKind,
   type SongStem,
 } from '@tempodojo/core-songlab';
+import { DuplicateAudioError } from '@tempodojo/storage';
 import { readBytes } from '../platform/readBytes';
+import { audioEnabled, fileKind, isAudioSong, saveRecording } from './audio-import';
 import { SongImportError, type PlayerFactories, type SongRepos, type StemLibrary } from './types';
 
 const SCORE_EXTENSIONS = new Set(['gp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp7', 'xml', 'musicxml', 'mxl']);
@@ -50,7 +52,9 @@ export function useSongs(
   probe: PlayerFactories['probeScore'],
   now: () => number = Date.now,
   makeId: () => string = () => crypto.randomUUID(),
+  inspect?: PlayerFactories['inspectAudio'],
 ): StemLibrary {
+  const audio = audioEnabled() ? repos.audio : undefined;
   const [songs, setSongs] = useState<Song[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -72,19 +76,56 @@ export function useSongs(
     let cancelled = false;
     repos.songs.list().then((list) => {
       if (cancelled) return;
-      setSongsNow(() => sortSongs(list));
+      setSongsNow(() => sortSongs(list.filter((s) => s.kind !== 'audio' || (audio && isAudioSong(s)))));
       setLoaded(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [repos, setSongsNow]);
+  }, [repos, audio, setSongsNow]);
+
+  const hasOriginal = useCallback(async (fileId: string) => !!(await audio?.open(fileId)), [audio]);
+
+  const readRecording = useCallback(
+    async (file: File, signal: AbortSignal, songId?: string) => {
+      if (!audio || !inspect) throw new SongImportError('unsupported');
+      const current = songsRef.current.find((s) => s.id === songId);
+      const original = current && isAudioSong(current) ? current : undefined;
+      if (songId && !original) throw new SongImportError('wrong-original');
+      const song = await saveRecording(
+        { audio, inspect, usage: repos.usage, now: nowRef.current, makeId: makeIdRef.current },
+        file, signal, original,
+      ).catch(async (error) => {
+        // A different tab can win the save race after this library loaded.
+        if (error instanceof DuplicateAudioError) {
+          const owner = await repos.songs.get(error.songId);
+          signal.throwIfAborted();
+          if (!owner || !isAudioSong(owner)) throw new SongImportError('unreadable-audio');
+          setSongsNow((prev) => sortSongs([...prev.filter((s) => s.id !== owner.id), owner]));
+        }
+        throw error;
+      });
+      setSongsNow((prev) => original
+        ? prev.map((s) => s.id === song.id ? { ...s, fileName: song.fileName } : s)
+        : sortSongs([...prev, song]));
+      return song;
+    },
+    [audio, inspect, repos.songs, repos.usage, setSongsNow],
+  );
+
+  const relink = useCallback(async (id: string, file: File, signal = new AbortController().signal) => {
+    await readRecording(file, signal, id);
+  }, [readRecording]);
 
   const importFile = useCallback(
-    async (file: File): Promise<Song> => {
+    async (file: File, signal = new AbortController().signal): Promise<Song> => {
       const { base, ext } = splitFileName(file.name);
       let kind: SongKind;
-      if (SCORE_EXTENSIONS.has(ext)) {
+      if (audio) {
+        kind = await fileKind(file, signal);
+        signal.throwIfAborted();
+        if (kind === 'audio') return readRecording(file, signal);
+      } else if (SCORE_EXTENSIONS.has(ext)) {
         kind = 'gp';
       } else if (ext === 'pdf') {
         kind = 'pdf';
@@ -92,7 +133,8 @@ export function useSongs(
         throw new SongImportError('unsupported');
       }
 
-      const bytes = await readBytes(file);
+      const bytes = await readBytes(file, audio ? signal : undefined);
+      signal.throwIfAborted();
       let info: ScoreInfo | null = null;
 
       if (kind === 'gp') {
@@ -105,6 +147,7 @@ export function useSongs(
         throw new SongImportError('unreadable-pdf');
       }
 
+      signal.throwIfAborted();
       const nextId = makeIdRef.current;
       const fileId = nextId();
       const songId = nextId();
@@ -120,6 +163,11 @@ export function useSongs(
         size: bytes.length,
         addedAt: timestamp,
       });
+
+      if (signal.aborted) {
+        await repos.files.remove(fileId);
+        signal.throwIfAborted();
+      }
 
       const song: Song = {
         id: songId,
@@ -140,7 +188,7 @@ export function useSongs(
       setSongsNow((prev) => sortSongs([...prev, song]));
       return song;
     },
-    [repos, setSongsNow],
+    [repos, setSongsNow, audio, readRecording],
   );
 
   const addYoutube = useCallback(
@@ -281,6 +329,8 @@ export function useSongs(
     loaded,
     songs,
     importFile,
+    relink: audio && inspect ? relink : undefined,
+    hasOriginal: audio ? hasOriginal : undefined,
     addYoutube,
     fill,
     rename,

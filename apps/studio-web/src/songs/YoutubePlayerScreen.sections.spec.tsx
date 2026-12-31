@@ -247,6 +247,23 @@ describe('YoutubePlayerScreen Sections button in Song options and All settings',
 });
 
 describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability', () => {
+  it.each(['inside', 'outside'])('consumes Escape %s the docked column before leaving fullscreen', async (where) => {
+    await setup({ withSplit: true, finding: makeTools(makeFound()) });
+    const main = screen.getByRole('main');
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    const settings = screen.getByRole('button', { name: 'All settings' });
+    fireEvent.click(settings);
+    fireEvent.click(screen.getByRole('button', { name: 'Sections' }));
+    const target = where === 'inside' ? screen.getByRole('button', { name: 'Done' }) : settings;
+    target.focus();
+    expect(fireEvent.keyDown(target, { key: 'Escape' })).toBe(false);
+    expect(main.getAttribute('data-docked')).toBeNull();
+    expect(main.getAttribute('data-fill')).toBe('true');
+    expect(document.activeElement).toBe(settings);
+    fireEvent.keyDown(settings, { key: 'Escape' });
+    expect(main.getAttribute('data-fill')).toBeNull();
+  });
+
   it('opens docked from Song options, restores focus to Song options on Done and Escape, and never moves or reloads the video', async () => {
     const { factories } = await setup({ finding: makeTools(makeFound()) });
     const main = screen.getByRole('main');

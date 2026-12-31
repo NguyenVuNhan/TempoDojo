@@ -4,6 +4,7 @@ import { BackupError, type BackupData } from '@tempodojo/storage';
 import './backup.css';
 
 export interface BackupSectionProps {
+  hasAudio?: boolean;
   exportBackup: () => Promise<Uint8Array>;
   readBackup: (zip: Uint8Array) => Promise<BackupData>;
   importBackup: (data: BackupData) => Promise<void>;
@@ -21,6 +22,7 @@ const ERROR_MESSAGES: Record<BackupError['code'], string> = {
   'not-a-backup': 'That file is not a TempoDojo backup. Nothing was changed.',
   'newer-version':
     'That backup comes from a newer version of TempoDojo. Update the app, then try again. Nothing was changed.',
+  'no-room': "There isn't enough room. Free up space and try again. Nothing was changed.",
   corrupt: 'That backup file is damaged and cannot be read. Nothing was changed.',
 };
 
@@ -58,6 +60,7 @@ function errorMessage(err: unknown): string {
 /** Export and import controls for TempoDojo backup archives. */
 
 export function BackupSection({
+  hasAudio = false,
   exportBackup,
   readBackup,
   importBackup,
@@ -109,7 +112,9 @@ export function BackupSection({
     <div className="backup">
       <h3 className="field-label">Backup</h3>
       <p className="backup-note">
-        Progress, practice log, presets, settings and your song files, in one file.
+        {hasAudio
+          ? <>Progress, practice log, presets, settings, scores and PDFs. <strong>Music is not included yet. Keep your originals.</strong></>
+          : 'Progress, practice log, presets, settings and your song files, in one file.'}
       </p>
       <div className="backup-actions">
         <button type="button" className="text-button" onClick={handleExport}>

@@ -15,7 +15,7 @@ class StemPlayer extends AudioWorkletProcessor {
   constructor() {
     super();
     this.port.onmessage = (event: MessageEvent<ToWorklet>) => {
-      if (event.data.type === 'init') void this.init(event.data.totalFrames, event.data.split);
+      if (event.data.type === 'init') void this.init(event.data.totalFrames, event.data.split, event.data.local);
       else this.core?.handle(event.data);
     };
   }
@@ -26,10 +26,10 @@ class StemPlayer extends AudioWorkletProcessor {
     return true;
   }
 
-  private async init(totalFrames: number, split: boolean): Promise<void> {
+  private async init(totalFrames: number, split: boolean, local = false): Promise<void> {
     const post = (message: FromWorklet) => this.port.postMessage(message);
     const stretcher = await Stretcher.create(sampleRate, split);
-    this.core = new PlayerCore({ totalFrames, sampleRate, stretcher, post });
+    this.core = new PlayerCore({ totalFrames, sampleRate, stretcher, post, local });
     post({ type: 'ready' });
   }
 }

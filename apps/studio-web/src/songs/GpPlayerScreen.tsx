@@ -2,8 +2,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
 import type { PracticeSource } from '@tempodojo/core-practice';
 import {
-  clampGpPercent,
+  nextSpeed,
   normalizeRange,
+  SPEED_MAX,
+  SPEED_MIN,
+  trainerFor,
   type LoopRange,
   type LoopTrainer,
   type ScoreInfo,
@@ -11,10 +14,10 @@ import {
   type Song,
 } from '@tempodojo/core-songlab';
 import { type NotationPlayer, type TrackInfo } from '@tempodojo/notation';
+import type { KvRepository } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
 import { TapButton } from '../hud/Dock';
 import { LoopTrack } from '../hud/LoopTrack';
-import { Nudges, percentNudgeLabel } from '../hud/Nudges';
 import { StatusLine } from '../hud/StatusLine';
 import { useTaps } from '../hud/useTaps';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
@@ -25,10 +28,11 @@ import { scoreLayout } from './score-layout';
 import { SectionsSheet } from './SectionsSheet';
 import { SongBar } from './SongBar';
 import { SongName } from './SongName';
+import { SpeedPanel } from './SpeedPanel';
 import { TracksSheet } from './TracksSheet';
-import { TrainerControls } from './TrainerControls';
 import type { PlayerFactories, SongLibrary } from './types';
 import { useLoopTrainer } from './useLoopTrainer';
+import { useSpeedUse } from './useSpeedUse';
 import './song-player.css';
 
 export interface GpPlayerScreenProps {
@@ -39,6 +43,8 @@ export interface GpPlayerScreenProps {
   onBack: () => void;
   onOpenExercise: (ex: Exercise) => void;
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
+  /** Where the use of speeds is remembered. */
+  kv?: KvRepository;
 }
 
 /** The first loop, before one was chosen. */
@@ -61,6 +67,7 @@ export function GpPlayerScreen({
   onBack,
   onOpenExercise,
   onTransport,
+  kv,
 }: GpPlayerScreenProps) {
   const [current, setCurrent] = useState<Song>(song);
   const [info, setInfo] = useState<ScoreInfo | null>(null);
@@ -73,7 +80,7 @@ export function GpPlayerScreen({
   const [countIn, setCountIn] = useState(true);
   const [click, setClick] = useState(false);
 
-  const [basePercent, setBasePercent] = useState(() => clampGpPercent(song.lastPercent));
+  const [basePercent, setBasePercent] = useState(song.lastPercent);
   const saved = song.loop?.kind === 'bars' ? song.loop : null;
   const [fromInput, setFromInput] = useState(String(saved?.startBar ?? 1));
   const [toInput, setToInput] = useState(String(saved?.endBar ?? 4));
@@ -92,9 +99,17 @@ export function GpPlayerScreen({
   useWakeLock(playing);
 
   // The trainer counts passes, so it only owns the speed while something is looping.
-  const activeTrainer = loopEnabled ? current.trainer : null;
+  const panelTrainer = current.trainer && trainerFor(current.trainer, 'fine');
+  const activeTrainer = loopEnabled ? panelTrainer : null;
   const trainer = useLoopTrainer(activeTrainer, basePercent);
-  const effective = trainer.percent;
+  /** Under the finger on the track: heard, not saved yet. */
+  const [live, setLive] = useState<number | null>(null);
+  const effective = live ?? trainer.percent;
+  const speedUse = useSpeedUse(kv, {
+    playing: playing && count === null && live === null,
+    percent: effective,
+    counts: activeTrainer === null,
+  });
 
   const scrollRef = useRef<HTMLDivElement>(null);
   const scoreRef = useRef<HTMLDivElement>(null);
@@ -315,12 +330,26 @@ export function GpPlayerScreen({
     if (t && !current.trainer && !loopEnabled) handleLoopToggle(true);
   };
 
-  const nudge = (delta: number) => {
-    setBasePercent((prev) => clampGpPercent(prev + delta));
+  const choose = (percent: number) => {
+    setLive(null);
+    setBasePercent(percent);
+    persist({ lastPercent: percent });
+  };
+
+  /** One pad step, or several with Shift. The loop trainer sets the speed itself while it is on. */
+  const nudge = (dir: 1 | -1, times = 1) => {
+    if (activeTrainer) return;
+    setBasePercent((prev) => {
+      let next = prev;
+      // At an end of the track or beyond it, the pad that way is off, and so is the arrow.
+      for (let i = 0; i < times && (dir > 0 ? next < SPEED_MAX : next > SPEED_MIN); i++) next = nextSpeed(next, dir, 'fine');
+      return next;
+    });
   };
 
   const { tap, taps } = useTaps((bpm) => {
-    if (info && info.tempo > 0) setBasePercent(clampGpPercent((bpm / info.tempo) * 100));
+    if (!info || info.tempo <= 0) return;
+    setBasePercent(Math.min(SPEED_MAX, Math.max(SPEED_MIN, Math.round((bpm / info.tempo) * 100))));
   });
 
   const toggleCountIn = (checked: boolean) => {
@@ -348,8 +377,8 @@ export function GpPlayerScreen({
 
   useKeyboardTransport({
     toggle: togglePlay,
-    nudge: (d) => nudge(d),
-    nudgeBig: (d) => nudge(d * 5),
+    nudge: (d) => nudge(d > 0 ? 1 : -1),
+    nudgeBig: (d) => nudge(d, 5),
     tap,
   });
 
@@ -480,19 +509,26 @@ export function GpPlayerScreen({
       />
 
       <Sheet open={speedOpen} title="Speed" onClose={() => setSpeedOpen(false)}>
-        <section className="field">
-          {/* The loop trainer sets the speed itself while it is on. */}
-          <Nudges onNudge={nudge} label={percentNudgeLabel} disabled={activeTrainer !== null}>
-            <span className="percent-value">{`${effective} %`}</span>
-          </Nudges>
-          {/* At full speed the file tempo is the big number already. */}
-          {info && effective !== 100 && <p className="deck-hint">{`${info.tempo} BPM in the file`}</p>}
-          <TapButton onTap={tap} taps={taps} disabled={!info || loadError || activeTrainer !== null} />
-        </section>
-        <section className="field">
-          <TrainerControls trainer={current.trainer} onChange={handleTrainerChange} />
-          {current.trainer && !loopEnabled && <p className="deck-hint">Turn on Loop to start the trainer.</p>}
-        </section>
+        <SpeedPanel
+          steps="fine"
+          now={effective}
+          bpm={info && info.tempo > 0 ? info.tempo : null}
+          ready={Boolean(info) && !loadError}
+          quick={() => speedUse.quick('fine')}
+          trainer={current.trainer}
+          running={activeTrainer !== null}
+          pass={trainer.pass}
+          onSlide={setLive}
+          onSpeed={choose}
+          onCancel={() => setLive(null)}
+          onTrainer={handleTrainerChange}
+        >
+          <section className="field">
+            {/* At full speed the file tempo is the big number already. */}
+            {info && effective !== 100 && <p className="deck-hint">{`${info.tempo} BPM in the file`}</p>}
+            <TapButton onTap={tap} taps={taps} disabled={!info || loadError || activeTrainer !== null} />
+          </section>
+        </SpeedPanel>
       </Sheet>
 
       <Sheet open={optionsOpen} title="Song options" onClose={() => setOptionsOpen(false)}>

@@ -1,6 +1,6 @@
 import { newSection, recordSectionClean } from './progress';
 import { normalizeRange, rangeLabel, sectionsFromMarkers } from './ranges';
-import { GP_MAX_PERCENT, GP_MIN_PERCENT, YOUTUBE_RATES, clampGpPercent, snapYoutubeRate, trainerPercent } from './trainer';
+import { GP_MAX_PERCENT, GP_MIN_PERCENT, YOUTUBE_RATES, clampGpPercent, trainerPercent } from './trainer';
 import { parseYoutubeId } from './youtube-id';
 
 describe('normalizeRange', () => {
@@ -79,13 +79,8 @@ describe('tempo limits', () => {
     expect(clampGpPercent(87.4)).toBe(87);
   });
 
-  it('snapYoutubeRate picks the nearest supported rate, ties down', () => {
+  it("YOUTUBE_RATES are the player's own speeds", () => {
     expect(YOUTUBE_RATES).toEqual([0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2]);
-    expect(snapYoutubeRate(60)).toBe(0.5);
-    expect(snapYoutubeRate(63)).toBe(0.75);
-    expect(snapYoutubeRate(62.5)).toBe(0.5);
-    expect(snapYoutubeRate(300)).toBe(2);
-    expect(snapYoutubeRate(10)).toBe(0.25);
   });
 });
 

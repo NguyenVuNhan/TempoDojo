@@ -1,6 +1,25 @@
 import type { FoundSections } from './found';
 
-export type SongKind = 'gp' | 'youtube' | 'pdf';
+export type SongKind = 'gp' | 'youtube' | 'pdf' | 'audio';
+
+export type AudioInfo = {
+  format: 'mp3' | 'wav';
+  artist: string;
+  size: number;
+  sha256: string;
+  /** Frames at 44,100 per second after trimming encoder delay. */
+  frames: number;
+  oneSec: number | null;
+  countIn: boolean;
+};
+
+export type AudioIndex = {
+  version: 1;
+  rate: number;
+  delay: number;
+  padding: number;
+  points: [byte: number, frame: number, discardMp3Frames: number, discardPcmFrames: number][];
+};
 
 /** Bars are 1-based and inclusive; times are seconds. */
 export type LoopRange =
@@ -40,13 +59,14 @@ export interface Song {
   id: string;
   title: string;
   kind: SongKind;
-  /** Stored blob for gp / pdf songs. */
+  /** Stored file for gp, pdf and audio songs. */
   fileId: string | null;
   fileName: string | null;
   /** The video for youtube songs, or the audio paired with a pdf. */
   youtubeId: string | null;
-  /** Song tempo, needed only for a YouTube count-in. */
+  /** Original song tempo for the YouTube count-in and audio beat timing. */
   bpm: number | null;
+  audio?: AudioInfo;
   sections: Section[];
   /** Last tempo used, percent of the original (100 = as written / recorded). */
   lastPercent: number;
@@ -63,6 +83,8 @@ export interface Song {
   createdAt: number;
   lastOpenedAt: number | null;
 }
+
+export type AudioSong = Song & { kind: 'audio'; audio: AudioInfo; fileId: string; youtubeId: null };
 
 /** What the notation adapter reports about a loaded score. Bars are 1-based. */
 export interface ScoreInfo {

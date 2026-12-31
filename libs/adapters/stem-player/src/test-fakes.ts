@@ -11,7 +11,8 @@ export class FakePicture implements VideoPlayer {
   length = 240;
   allowed = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
   playing = false;
-  rate = 1;
+  /** A number here, which old tests read. It never says its speed (no `onRate`), so nothing calls it. */
+  rate = 1 as number & NonNullable<VideoPlayer['rate']>;
   muted = false;
   mutes = 0;
   plays = 0;
@@ -90,7 +91,7 @@ export class FakePicture implements VideoPlayer {
       this.pos = this.time();
       this.anchor = Math.max(this.anchor, this.now());
     }
-    this.rate = rate;
+    this.rate = rate as typeof this.rate;
   }
 
   rates(): number[] {

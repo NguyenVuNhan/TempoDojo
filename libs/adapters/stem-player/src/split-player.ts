@@ -24,6 +24,7 @@ const REFUSE_MS = 800;
 const PIC_JUMP_GRACE_MS = 1000;
 const PIC_ECHO_MS = 1000;
 const PIC_STOP_WAIT_MS = 500;
+const PIC_SPEED_WAIT_MS = 500;
 const LOOP_PASS_SLACK_SEC = 1;
 const NEAR_START_SEC = 3;
 const USED_GAP_MS = 30 * 60 * 1000;
@@ -81,6 +82,8 @@ export function createSplitPlayer(
   let settledReady = false;
   let pos = start;
   let rate = 1;
+  /** The speed last said to be playing. */
+  let saidRate = 1;
   let drumsOn = drums;
   let levels: Record<Part, number> = normalizeLevels({});
   let clickGain = 0;
@@ -110,11 +113,13 @@ export function createSplitPlayer(
   let followTimer: ReturnType<typeof setInterval> | undefined;
   let seekTimer: ReturnType<typeof setTimeout> | undefined;
   let picStopTimer: ReturnType<typeof setTimeout> | undefined;
+  let speedTimer: ReturnType<typeof setTimeout> | undefined;
 
   const playingListeners = new Set<(playing: boolean) => void>();
   const endedListeners = new Set<() => void>();
   const stateListeners = new Set<(state: SplitState) => void>();
   const loopPassListeners = new Set<() => void>();
+  const rateListeners = new Set<(rate: number) => void>();
 
   let resolveReady!: () => void;
   let rejectReady!: (error: unknown) => void;
@@ -213,6 +218,45 @@ export function createSplitPlayer(
   const jumpFollower = (): void => {
     lastFollowerJumpAt = now();
     follower.jump();
+  };
+
+  const sayRate = (next: number): void => {
+    if (next === saidRate) return;
+    saidRate = next;
+    emit(rateListeners, next);
+  };
+
+  const clearSpeedCheck = (): void => {
+    clearTimeout(speedTimer);
+    speedTimer = undefined;
+  };
+
+  /** A picture that is shown, loaded and able to say its speed. Otherwise the sound's speed is the truth. */
+  const pictureSaysSpeed = (): boolean =>
+    !pictureFailed && pictureShown && pictureReady && picture.rate !== undefined && picture.onRate !== undefined;
+
+  /** The sound is what is heard: a picture that still plays another speed after this wait gives it to the sound. */
+  const checkSpeed = (): void => {
+    clearSpeedCheck();
+    speedTimer = setTimeout(() => {
+      speedTimer = undefined;
+      if (destroyed || !pictureSaysSpeed()) return;
+      const played = picture.rate?.() ?? rate;
+      if (played === rate) {
+        sayRate(rate);
+        return;
+      }
+      rate = saidRate = played;
+      engine?.setSpeed(played * 100);
+      follower.rest();
+      emit(rateListeners, played);
+    }, PIC_SPEED_WAIT_MS);
+  };
+
+  const onPictureRate = (played: number): void => {
+    if (destroyed || !pictureSaysSpeed()) return;
+    sayRate(played);
+    if (played !== rate && speedTimer === undefined) checkSpeed();
   };
 
   const playPicture = (): void => {
@@ -488,7 +532,9 @@ export function createSplitPlayer(
     pictureFailed = true;
     pictureReady = false;
     clearPicStop();
+    clearSpeedCheck();
     stopFollow();
+    sayRate(rate);
     const wasWaiting = state.waiting === 'picture';
     if (wasWaiting) clearWait();
     if (pictureShown) {
@@ -596,12 +642,16 @@ export function createSplitPlayer(
   const unsubPicError = picture.onError?.(() => failPicture());
   const unsubPicPlaying = picture.onPlaying(onPicturePlaying);
   const unsubPicEnded = picture.onEnded?.(onPictureEnded);
+  const unsubPicRate = picture.onRate?.(onPictureRate);
 
   picture.ready.then(
     () => {
       if (destroyed || pictureFailed) return;
       pictureReady = true;
-      if (rate !== 1) picture.setRate(rate);
+      if (rate !== 1) {
+        picture.setRate(rate);
+        if (pictureSaysSpeed()) checkSpeed();
+      }
       if (engine) finishReady();
       if (!pictureShown) return;
       if (state.waiting === 'picture') {
@@ -732,7 +782,11 @@ export function createSplitPlayer(
       engine?.setSpeed(nextRate * 100);
       if (!pictureFailed && pictureReady) picture.setRate(nextRate);
       follower.rest();
+      if (pictureSaysSpeed()) checkSpeed();
+      else sayRate(rate);
     },
+    rate: () => saidRate,
+    onRate: (cb) => subscribe(rateListeners, cb),
     rates() {
       if (pictureFailed || !pictureReady) return [...DEFAULT_RATES];
       const picRates = picture.rates();
@@ -775,7 +829,9 @@ export function createSplitPlayer(
 
       if (!on) {
         clearPicStop();
+        clearSpeedCheck();
         stopFollow(true);
+        sayRate(rate);
         const wasWaiting = state.waiting === 'picture';
         if (wasWaiting) clearWait();
         pausePicture();
@@ -801,6 +857,7 @@ export function createSplitPlayer(
       }
       if (!pictureReady || state.lost) return;
 
+      if (pictureSaysSpeed()) checkSpeed();
       picture.mute?.();
       const t = currentTime();
       const dur = picture.duration();
@@ -856,11 +913,13 @@ export function createSplitPlayer(
       clearRefuse();
       clearSeekTimer();
       clearPicStop();
+      clearSpeedCheck();
       stopFollow();
       doc?.removeEventListener('visibilitychange', onVisibilityChange);
       unsubPicError?.();
       unsubPicPlaying();
       unsubPicEnded?.();
+      unsubPicRate?.();
       if (engine) {
         engine.removeEventListener('change', onEngineChange);
         engine.removeEventListener('ended', onEngineEnded);
@@ -873,6 +932,7 @@ export function createSplitPlayer(
       endedListeners.clear();
       stateListeners.clear();
       loopPassListeners.clear();
+      rateListeners.clear();
     },
   };
 }

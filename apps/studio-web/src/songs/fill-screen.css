@@ -253,6 +253,11 @@
   margin-top: auto;
 }
 
+/* Without a switch between them, Exit still stands at the bottom. */
+.fill-right .fill-btn--play + .fill-btn--exit {
+  margin-top: auto;
+}
+
 .fill-btn--play {
   position: absolute;
   top: 50%;

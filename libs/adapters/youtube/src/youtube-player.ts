@@ -7,6 +7,7 @@ interface YTPlayer {
   getCurrentTime(): number;
   getDuration(): number;
   setPlaybackRate(suggestedRate: number): void;
+  getPlaybackRate(): number;
   getAvailablePlaybackRates(): number[];
   mute(): void;
   unMute(): void;
@@ -27,6 +28,7 @@ interface YTPlayerOptions {
     onReady?: () => void;
     onStateChange?: (event: { data: number }) => void;
     onError?: (event: { data: number }) => void;
+    onPlaybackRateChange?: (event: { data: number }) => void;
   };
 }
 
@@ -91,6 +93,7 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
   const listeners = new Set<(playing: boolean) => void>();
   const errorListeners = new Set<() => void>();
   const endedListeners = new Set<() => void>();
+  const rateListeners = new Set<(rate: number) => void>();
   /** The video has played, so YouTube keeps it paused through a seek. */
   let started = false;
   /** Showing a moment of a video nobody has started: it runs muted until YouTube lets it be paused. */
@@ -143,6 +146,9 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
                 if (event.data === 0) for (const cb of endedListeners) cb();
                 for (const cb of listeners) cb(false);
               }
+            },
+            onPlaybackRateChange: (event) => {
+              for (const cb of rateListeners) cb(event.data);
             },
             onError: () => {
               if (!isReady) {
@@ -203,6 +209,15 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
     rates(): number[] {
       return isReady && player ? player.getAvailablePlaybackRates() : [1];
     },
+    rate(): number {
+      return isReady && player ? player.getPlaybackRate() : 1;
+    },
+    onRate(cb: (rate: number) => void): () => void {
+      rateListeners.add(cb);
+      return () => {
+        rateListeners.delete(cb);
+      };
+    },
     onPlaying(cb: (playing: boolean) => void): () => void {
       listeners.add(cb);
       return () => {
@@ -227,6 +242,7 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
       listeners.clear();
       errorListeners.clear();
       endedListeners.clear();
+      rateListeners.clear();
       clearTimeout(timer);
       player?.destroy();
       player = null;

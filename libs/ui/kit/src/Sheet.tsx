@@ -76,7 +76,11 @@ export function Sheet({
       tabIndex={-1}
       onClick={docked ? undefined : (e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        if (e.key === 'Escape') onClose();
+        if (e.key === 'Escape') {
+          // Closing can install a fullscreen listener before this key reaches window.
+          e.preventDefault();
+          onClose();
+        }
         if (!docked && e.key === 'Tab') keepFocusInside(e);
       }}
     >

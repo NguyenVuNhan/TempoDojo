@@ -1,6 +1,7 @@
 import type { Song } from '@tempodojo/core-songlab';
 import { createSheetRepositoryFromDb, type SheetRepository } from './sheet-repository';
 import type { TempoDojoDb } from './db';
+import { removeAudio } from './audio-repository';
 
 export interface StoredFile {
   id: string;
@@ -58,18 +59,24 @@ export function createSongRepositoriesFromDb(db: TempoDojoDb): {
     },
 
     async remove(id: string): Promise<void> {
-      await db.transaction('rw', [db.songs, db.files, db.sheets], async () => {
+      await db.transaction('rw', [db.songs, db.files, db.sheets, db.audioFiles, db.audioBlocks], async () => {
         const existing = await db.songs.get(id);
         await db.songs.delete(id);
         await db.sheets.delete(id);
-        if (existing?.fileId) {
-          await db.files.delete(existing.fileId);
+        const fileId = existing?.fileId;
+        if (fileId && !(await db.songs.filter((song) => song.fileId === fileId).first())) {
+          if (existing.kind === 'audio') await removeAudio(db, fileId);
+          else await db.files.delete(fileId);
         }
       });
     },
 
     async replaceAll(ss: Song[]): Promise<void> {
-      await db.transaction('rw', [db.songs, db.sheets], async () => {
+      await db.transaction('rw', [db.songs, db.sheets, db.audioFiles, db.audioBlocks], async () => {
+        const originals = new Set(ss.filter(song => song.kind === 'audio').map(song => song.fileId));
+        for (const row of await db.audioFiles.toArray()) {
+          if (row.ready && !originals.has(row.fileId)) await removeAudio(db, row.fileId);
+        }
         const keep = new Set(ss.map((song) => song.id));
         await db.sheets.bulkDelete((await db.sheets.toCollection().primaryKeys()).filter((id) => !keep.has(id)));
         await db.songs.clear();
