@@ -1,9 +1,16 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FillSections, SECTION_EPS, sectionNow, type FillSection } from './FillSections';
+import { SectionDock } from './SectionDock';
+import { useFillTouch } from './useFillTouch';
 import './fill-screen.css';
 
 export interface FillBarProps {
   playing: boolean;
+  touch?: 'ours' | 'youtube' | 'sheet';
+  turned?: boolean;
+  held?: boolean;
+  onPick?: (row: FillSection | null) => void;
+  onSkip?: (seconds: number) => void;
   onToggle: () => void;
   playDisabled?: boolean;
   loopOn: boolean;
@@ -18,7 +25,7 @@ export interface FillBarProps {
   onExit: () => void;
   onSettings: () => void;
   viewButton?: ReactNode;
-  /** Count-in digit, on the right above Play. */
+  /** Count-in digit, on the right. */
   count?: number | null;
   /** Notices and errors, in a panel at the left above the bar. */
   notice?: ReactNode;
@@ -34,11 +41,16 @@ export interface FillBarProps {
   sheetOpen?: boolean;
 }
 
-const DIM_DELAY_MS = 3000;
+const ignore = () => undefined;
 
-/** Fullscreen controls over the video: settings, the section and Loop on the left; the view, Play, Drums and Exit on the right. */
+/** Fullscreen controls shared by the picture, recordings and drum sheet. */
 export function FillBar({
   playing,
+  touch = 'ours',
+  turned = false,
+  held = false,
+  onPick = ignore,
+  onSkip,
   onToggle,
   playDisabled,
   loopOn,
@@ -59,53 +71,141 @@ export function FillBar({
   onSection,
   sheetOpen = false,
 }: FillBarProps) {
-  const [dimmed, setDimmed] = useState(false);
+  const [dockOpen, setDockOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState<ReactNode>(null);
+  const [chosen, setChosen] = useState<string>();
   const [listOpen, setListOpen] = useState(false);
+  const [keyboardList, setKeyboardList] = useState(false);
   const nameRef = useRef<HTMLButtonElement>(null);
   const hasSections = sections.length > 0;
-  const current = sectionNow(sections, time);
+  const isLooping = (row: FillSection) =>
+    loop !== null && Math.abs(loop.start - row.start) < SECTION_EPS && Math.abs(loop.end - row.end) < SECTION_EPS;
+  // The chosen name can be an own section inside a longer found one.
+  const current = sections.find((row) => row.id === chosen && isLooping(row)) ?? sectionNow(sections, time);
   const showList = listOpen && hasSections && !sheetOpen;
   if (listOpen && !showList) setListOpen(false);
 
+  const sheet = touch === 'sheet';
+  const { shown, show, layer, skipped, skip } = useFillTouch({
+    playing,
+    turned,
+    sheet,
+    busy: held || dockOpen || showList || sheetOpen,
+    canSkip: !!onSkip,
+    onSkip: onSkip ?? ignore,
+  });
   useEffect(() => {
-    if (!playing || sheetOpen || showList) {
-      setDimmed(false);
-      return;
+    if (showList || sheetOpen || held) show();
+  }, [showList, sheetOpen, held, show]);
+
+  useEffect(() => {
+    if (sheet || sheetOpen || !onSkip) return;
+    const key = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.altKey || e.ctrlKey || e.metaKey || e.repeat) return;
+      if (
+        e.target instanceof HTMLElement &&
+        (e.target.isContentEditable || e.target.matches('input, textarea, select'))
+      )
+        return;
+      const letter = e.key.toLowerCase();
+      if (letter !== 'j' && letter !== 'l') return;
+      e.preventDefault();
+      skip(letter === 'j' ? -1 : 1);
+    };
+    window.addEventListener('keydown', key);
+    return () => window.removeEventListener('keydown', key);
+  }, [sheet, sheetOpen, onSkip, skip]);
+
+  useEffect(() => {
+    if (skipped) {
+      const words = `${skipped.seconds} seconds ${skipped.side > 0 ? 'forward' : 'back'}`;
+      setAnnouncement(<span key={skipped.n}>{words}</span>);
     }
+  }, [skipped]);
 
-    let timer: number | undefined;
-    const arm = () => {
-      window.clearTimeout(timer);
-      timer = window.setTimeout(() => setDimmed(true), DIM_DELAY_MS);
-    };
-    const wake = () => {
-      setDimmed(false);
-      arm();
-    };
+  const choose = (row: FillSection) => {
+    setListOpen(false);
+    const looping = isLooping(row);
+    setChosen(looping ? undefined : row.id);
+    onSection?.(row.start, row.end, looping);
+    setAnnouncement(looping ? row.title : `${row.title}, looping`);
+    show();
+  };
 
-    arm();
-    window.addEventListener('pointerdown', wake, true);
-    window.addEventListener('pointermove', wake, true);
-    window.addEventListener('touchstart', wake, { capture: true, passive: true });
-    window.addEventListener('keydown', wake, true);
-    window.addEventListener('focusin', wake, true);
-    window.addEventListener('click', wake, true);
-
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener('pointerdown', wake, true);
-      window.removeEventListener('pointermove', wake, true);
-      window.removeEventListener('touchstart', wake, true);
-      window.removeEventListener('keydown', wake, true);
-      window.removeEventListener('focusin', wake, true);
-      window.removeEventListener('click', wake, true);
-    };
-  }, [playing, sheetOpen, showList]);
-
-  const dimAttr = dimmed ? 'true' : undefined;
+  const dimAttr = shown ? undefined : 'true';
+  const play = (
+    <button
+      type="button"
+      className="fill-btn fill-btn--play"
+      data-dimmed={dimAttr}
+      aria-label={playing ? 'Stop' : 'Play'}
+      aria-pressed={playing}
+      aria-keyshortcuts="Space"
+      disabled={playDisabled}
+      onClick={onToggle}
+    >
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+        {playing ? (
+          <>
+            <rect x="6" y="5" width="4" height="14" rx="1" />
+            <rect x="14" y="5" width="4" height="14" rx="1" />
+          </>
+        ) : (
+          <path d="M7 5l12 7-12 7Z" />
+        )}
+      </svg>
+    </button>
+  );
 
   return (
     <>
+      {touch === 'ours' && (
+        // Chrome can retarget the synthetic click after pointerup to a button we just revealed.
+        <div
+          className="fill-touch"
+          aria-hidden="true"
+          {...layer}
+          onTouchEnd={(e) => e.preventDefault()}
+          onContextMenu={(e) => e.preventDefault()}
+        />
+      )}
+      {touch === 'ours' && play}
+      {!sheet && (
+        <>
+          {skipped && (
+            <div key={skipped.n} className="fill-skip" data-side={skipped.side} aria-hidden="true">
+              <span>
+                {skipped.side > 0 ? '+' : '\u2212'}
+                {skipped.seconds}
+              </span>
+              <svg viewBox="0 0 18 22">
+                <path d={skipped.side > 0 ? 'M6 4l7 7-7 7' : 'M12 4l-7 7 7 7'} />
+              </svg>
+            </div>
+          )}
+          <button
+            type="button"
+            className="fill-access"
+            disabled={!onSkip}
+            aria-keyshortcuts="J"
+            onClick={() => skip(-1)}
+          >
+            Back 10 seconds
+          </button>
+          <button
+            type="button"
+            className="fill-access"
+            disabled={!onSkip}
+            aria-keyshortcuts="L"
+            onClick={() => skip(1)}
+          >
+            Forward 10 seconds
+          </button>
+        </>
+      )}
+      <div className="fill-access" aria-live="polite" aria-atomic="true">
+        {announcement}
+      </div>
       <div className="fill-scrim" data-dimmed={dimAttr} aria-hidden="true" />
 
       <div className="fill-strip fill-left" data-dimmed={dimAttr}>
@@ -122,16 +222,23 @@ export function FillBar({
         </button>
 
         {hasSections && (
-          <button
+          <SectionDock
             ref={nameRef}
-            type="button"
-            className="fill-now"
-            aria-label="All sections"
-            aria-expanded={showList}
-            onClick={() => setListOpen(true)}
-          >
-            <span>{current?.title ?? 'Sections'}</span>
-          </button>
+            rows={sections}
+            now={current}
+            turned={turned}
+            listOpen={showList}
+            onOpen={(open) => {
+              setDockOpen(open);
+              show();
+            }}
+            onPick={onPick}
+            onChoose={choose}
+            onList={(byKeyboard) => {
+              setListOpen(true);
+              setKeyboardList(byKeyboard);
+            }}
+          />
         )}
 
         <button
@@ -163,26 +270,7 @@ export function FillBar({
           </p>
         )}
 
-        <button
-          type="button"
-          className="fill-btn fill-btn--play"
-          aria-label={playing ? 'Stop' : 'Play'}
-          aria-pressed={playing}
-          aria-keyshortcuts="Space"
-          disabled={playDisabled}
-          onClick={onToggle}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            {playing ? (
-              <>
-                <rect x="6" y="5" width="4" height="14" rx="1" />
-                <rect x="14" y="5" width="4" height="14" rx="1" />
-              </>
-            ) : (
-              <path d="M7 5l12 7-12 7Z" />
-            )}
-          </svg>
-        </button>
+        {sheet && play}
 
         {onDrums && (
           <button
@@ -218,12 +306,7 @@ export function FillBar({
           </button>
         )}
 
-        <button
-          type="button"
-          className="fill-btn fill-btn--exit"
-          aria-label="Exit fill screen"
-          onClick={onExit}
-        >
+        <button type="button" className="fill-btn fill-btn--exit" aria-label="Exit fill screen" onClick={onExit}>
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" />
           </svg>
@@ -234,23 +317,14 @@ export function FillBar({
         <FillSections
           rows={sections}
           now={current}
-          onChoose={(row) => {
-            setListOpen(false);
-            const looping =
-              loop !== null &&
-              Math.abs(loop.start - row.start) < SECTION_EPS &&
-              Math.abs(loop.end - row.end) < SECTION_EPS;
-            onSection?.(row.start, row.end, looping);
-          }}
+          focusCurrent={keyboardList}
+          onChoose={choose}
           onClose={(byKey) => {
             setListOpen(false);
             if (byKey) nameRef.current?.focus({ preventScroll: true });
           }}
         />
       )}
-
-      {/* The first touch wakes the controls without pausing the video or jumping on the sheet. */}
-      <div className="fill-wake" data-dimmed={dimAttr} aria-hidden="true" />
     </>
   );
 }

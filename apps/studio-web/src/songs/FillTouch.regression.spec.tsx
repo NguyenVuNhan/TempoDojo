@@ -93,9 +93,11 @@ it('truncates only the long name and reserves the time beside it', () => {
   pressName();
   wait(350);
   const time = screen.getByText('0:25');
-  const line = time.parentElement!;
+  const line = time.parentElement;
+  assert.isNotNull(line);
+  assert.isNotNull(line.firstElementChild);
   expect(getComputedStyle(line).maxWidth).toContain('%');
-  expect(getComputedStyle(line.firstElementChild!).textOverflow).toBe(
+  expect(getComputedStyle(line.firstElementChild).textOverflow).toBe(
     'ellipsis',
   );
   expect(getComputedStyle(time).flexShrink).toBe('0');

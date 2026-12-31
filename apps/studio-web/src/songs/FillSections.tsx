@@ -36,9 +36,7 @@ export function fillSections(found: FoundSections | null, own: Section[], durati
 
 /** The section at `time`: a found one first, as before; an own one where no found one is. */
 export function sectionNow(rows: FillSection[], time: number): FillSection | undefined {
-  const here = rows.filter(
-    (r) => time >= r.start - SECTION_EPS && (time < r.end || (!r.own && time <= r.end)),
-  );
+  const here = rows.filter((r) => time >= r.start - SECTION_EPS && (time < r.end || (!r.own && time <= r.end)));
   const found = here.filter((r) => !r.own);
   return (found.length > 0 ? found : here).at(-1);
 }
@@ -46,20 +44,25 @@ export function sectionNow(rows: FillSection[], time: number): FillSection | und
 interface FillSectionsProps {
   rows: FillSection[];
   now: FillSection | undefined;
+  focusCurrent?: boolean;
   onChoose: (row: FillSection) => void;
   /** A press elsewhere, or Escape: only the list closes. */
   onClose: (byKey: boolean) => void;
 }
 
 /** All sections over the left side of the video. */
-export function FillSections({ rows, now, onChoose, onClose }: FillSectionsProps) {
+export function FillSections({ rows, now, focusCurrent, onChoose, onClose }: FillSectionsProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
   useEffect(() => {
-    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
+    const current =
+      listRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]') ??
+      listRef.current?.querySelector('button');
+    current?.scrollIntoView?.({ block: 'nearest' });
+    if (focusCurrent) current?.focus({ preventScroll: true });
+  }, [focusCurrent]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

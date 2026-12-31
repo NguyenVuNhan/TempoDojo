@@ -12,7 +12,8 @@ import { isAudioSong } from './audio-import';
 import { AudioBeatSheet, type BeatDraft } from './AudioBeatSheet';
 import { ChooseOriginal } from './ChooseOriginal';
 import { FillBar } from './FillBar';
-import { fillSections } from './FillSections';
+import { skipTarget } from './useFillTouch';
+import { fillSections, type FillSection } from './FillSections';
 import { formatTime } from './section-marks';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
@@ -76,6 +77,8 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const { openLocal } = players;
   const fill = useFillScreen({ enabled: !!player, sheetOpen: sheet !== null });
   const filling = fill.active;
+  const [trackHeld, setTrackHeld] = useState(false);
+  const [lit, setLit] = useState<FillSection | null>(null);
   const screenRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -218,6 +221,12 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const next = parts.find((part) => part.startSec > time);
   const beat = bpm && oneSec !== null && time >= oneSec ? 1 + Math.floor((time - oneSec) * bpm / 60) % 4 : null;
   const duration = player?.duration() ?? 0;
+  // Seeking the recording cancels its count-in in the audio engine and preserves playback.
+  const skip = (by: number) => {
+    if (!player || !duration) return;
+    const bounds = active && { a: active.startSec, b: active.endSec };
+    seek(skipTarget(player.time(), by, duration, bounds));
+  };
   const onClickTrack = grid.length ? (on: boolean) => persist({ mix: { ...mix, click: on } }) : undefined;
   const failure = failed && <p role="alert">{IMPORT_MESSAGES['unreadable-audio']}</p>;
   // A choice in the list does what the section's mark does: pressed again, the song goes on.
@@ -279,7 +288,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           <SectionStrip found={null} own={current.sections} time={time} duration={duration}
             loop={active && { start: active.startSec, end: active.endSec }} sheetOpen={sheet !== null || filling}
             onLoop={chooseSection}>
-            <LoopTrack slim={filling} turned={fill.turned} length={duration} position={time} a={a} b={b} loopOn={loopOn}
+            <LoopTrack lit={lit} onHeld={setTrackHeld} slim={filling} turned={fill.turned} length={duration} position={time} a={a} b={b} loopOn={loopOn}
               ends={{ now: formatTime(time), total: formatTime(duration) }}
               step={0.01} minGap={1} marks={filling ? parts.map((part) => part.startSec) : []} describe={(_, t) => t.toFixed(2) + ' s'}
               onChange={loop} onMark={mark} onSeek={(t) => {
@@ -290,6 +299,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           <SectionClean sections={current.sections} range={active} percent={percent} onChange={(sections) => persist({ sections })} />
         </section>
         {filling ? <FillBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
+          touch="ours" turned={fill.turned} held={trackHeld} onPick={setLit} onSkip={duration > 0 ? skip : undefined}
           click={click} onClickTrack={onClickTrack} onExit={fill.exit} onSettings={() => setSheet('all')}
           notice={failure || undefined} sections={fillSections(null, current.sections, duration)} time={time}
           loop={active && { start: active.startSec, end: active.endSec }} onSection={chooseSection}

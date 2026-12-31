@@ -19,7 +19,8 @@ import { useWakeLock } from '../platform/useWakeLock';
 import type { FoundTools } from '../stem/useFoundSections';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { FillBar } from './FillBar';
-import { fillSections } from './FillSections';
+import { skipTarget } from './useFillTouch';
+import { fillSections, type FillSection } from './FillSections';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
 import { SectionsSheet, type FoundFinding } from './SectionsSheet';
@@ -203,6 +204,15 @@ export function YoutubePlayerScreen({
   const playingRef = useRef(false);
   const previewing = useRef(false);
   const previewingMixRef = useRef(false);
+  // Use the requested position until the video catches up, as on the touch trial page.
+  const requested = useRef<{ time: number; at: number } | null>(null);
+  const readTime = (video: VideoPlayer) => {
+    const time = video.time() || 0;
+    const target = requested.current;
+    if (target && Math.abs(target.time - time) > 1.5 && performance.now() - target.at < 4000) return target.time;
+    requested.current = null;
+    return time;
+  };
   const pendingSeek = useRef<number | null>(null);
   const lastSeek = useRef(-Infinity);
   const seekTimer = useRef<number | undefined>(undefined);
@@ -210,6 +220,7 @@ export function YoutubePlayerScreen({
   const flushSeek = () => {
     window.clearTimeout(seekTimer.current);
     if (pendingSeek.current === null) return;
+    requested.current = null;
     videoRef.current?.seek(pendingSeek.current);
     pendingSeek.current = null;
     lastSeek.current = performance.now();
@@ -240,6 +251,8 @@ export function YoutubePlayerScreen({
   const anySheetOpen = speedOpen || optionsOpen || sectionsOpen || soundsOpen || allSettingsOpen;
   const fill = useFillScreen({ enabled: hasSplit, sheetOpen: anySheetOpen });
   const filling = fill.active;
+  const [trackHeld, setTrackHeld] = useState(false);
+  const [lit, setLit] = useState<FillSection | null>(null);
   const fillingRef = useRef(filling);
   fillingRef.current = filling;
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -480,6 +493,7 @@ export function YoutubePlayerScreen({
       playingRef.current = false;
       log(false);
       video.destroy();
+      requested.current = null;
       videoRef.current = null;
       splitPlayerRef.current = null;
     };
@@ -613,6 +627,7 @@ export function YoutubePlayerScreen({
     const video = videoRef.current;
     if (!video || a === null) return;
     lap.current = { last: null, fromA: false, backAt: performance.now() };
+    requested.current = null;
     if (played) onPass();
     const countInBaseBpm = followingRef.current
       ? (tempoAtRef.current(a) ?? currentFeltBpmRef.current)
@@ -652,7 +667,7 @@ export function YoutubePlayerScreen({
         return;
       }
       if (!active || a === null || b === null) return;
-      const now = video.time();
+      const now = readTime(video);
       const playerOwnsLoop = splitPlayerRef.current !== null && !(countIn && canCountInRef.current);
       if (playerOwnsLoop) {
         if (now < b) {
@@ -684,16 +699,35 @@ export function YoutubePlayerScreen({
     const id = setInterval(() => {
       const video = videoRef.current;
       if (!video) return;
-      const time = roundTenth(video.time() || 0);
+      const time = roundTenth(readTime(video));
       const duration = Math.floor(video.duration() || 0);
       setClock((c) => (c.time === time && c.duration === duration ? c : { time, duration }));
     }, pollMs);
     return () => clearInterval(id);
   }, [pollMs]);
 
+  const seek = (time: number) => {
+    if (filling) {
+      requested.current = { time, at: performance.now() };
+      setClock((c) => ({ ...c, time }));
+    } else requested.current = null;
+    videoRef.current?.seek(time);
+  };
+
+  const skip = (by: number) => {
+    const video = videoRef.current;
+    if (!video || !clock.duration) return;
+    const counting = countInRunningRef.current;
+    const bounds = loopOn && pointA !== null && pointB !== null ? { a: pointA, b: pointB } : null;
+    const from = counting && bounds ? bounds.a : readTime(video);
+    stopCountIn();
+    seek(skipTarget(from, by, clock.duration, bounds));
+    if (counting) video.play();
+  };
+
   const jump = (time: number) => {
     if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
-    videoRef.current?.seek(time);
+    seek(time);
   };
 
   const handleBracketChange = (a: number, b: number) => {
@@ -822,7 +856,7 @@ export function YoutubePlayerScreen({
     setLoopOn(on);
     const time = videoRef.current?.time() ?? 0;
     // From outside, the loop would only start once the song happens to reach it.
-    if (on && pointA !== null && pointB !== null && (time < pointA || time >= pointB)) videoRef.current?.seek(pointA);
+    if (on && pointA !== null && pointB !== null && (time < pointA || time >= pointB)) seek(pointA);
   };
 
   const clearLoop = () => {
@@ -848,7 +882,7 @@ export function YoutubePlayerScreen({
     const end = Math.max(a, b);
     setLoopPoints(start, end);
     setLoopOn(true);
-    videoRef.current?.seek(start);
+    seek(start);
   };
 
   const handleLoopSection = (section: Section) => {
@@ -1235,6 +1269,8 @@ export function YoutubePlayerScreen({
             position={clock.time}
             ends={trackEnds}
             slim={filling}
+            lit={lit}
+            onHeld={setTrackHeld}
             turned={fill.turned}
             step={0.5}
             minGap={MIN_LOOP_SEC}
@@ -1266,6 +1302,11 @@ export function YoutubePlayerScreen({
 
       {filling ? (
         <FillBar
+          touch={showingSheet ? 'sheet' : 'ours'}
+          turned={fill.turned}
+          held={trackHeld}
+          onPick={setLit}
+          onSkip={ready && !unavailable && clock.duration > 0 ? skip : undefined}
           playing={playing}
           onToggle={togglePlay}
           playDisabled={unavailable || !ready}

@@ -1,4 +1,5 @@
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -87,6 +88,7 @@ export function SectionDock(props: SectionDockProps) {
     now: number;
     start: Point;
   } | null>(null);
+  const label = useRef<HTMLSpanElement>(null);
   const overlay = useRef<HTMLDivElement>(null);
   const run = useRef<Run | null>(null);
   const hold = useRef<Hold | null>(null);
@@ -114,23 +116,26 @@ export function SectionDock(props: SectionDockProps) {
     latest.current.onPick(r.rows[index] ?? null);
   };
 
-  const setOff = (r: Run, off: boolean) => {
+  const setOff = useCallback((r: Run, off: boolean) => {
     r.off = off;
     if (off) overlay.current?.setAttribute('data-off', 'true');
     else overlay.current?.removeAttribute('data-off');
-  };
+  }, []);
 
-  const letGo = (cancel: boolean) => {
-    const r = run.current;
-    if (!r || r.phase !== 'slide') return;
-    const chosen = cancel || !r.armed ? -1 : r.pick;
-    r.phase = 'land';
-    r.land = chosen >= 0 ? chosen : r.now;
-    setOff(r, false);
-    for (const el of r.els)
-      (el.lastElementChild as HTMLElement).style.opacity = '0';
-    if (chosen >= 0) latest.current.onChoose(r.rows[chosen]);
-  };
+  const letGo = useCallback(
+    (cancel: boolean) => {
+      const r = run.current;
+      if (!r || r.phase !== 'slide') return;
+      const chosen = cancel || !r.armed ? -1 : r.pick;
+      r.phase = 'land';
+      r.land = chosen >= 0 ? chosen : r.now;
+      setOff(r, false);
+      for (const el of r.els)
+        (el.lastElementChild as HTMLElement).style.opacity = '0';
+      if (chosen >= 0) latest.current.onChoose(r.rows[chosen]);
+    },
+    [setOff],
+  );
 
   const dropHold = () => {
     window.clearTimeout(hold.current?.timer);
@@ -220,6 +225,14 @@ export function SectionDock(props: SectionDockProps) {
     );
     const els = [...box.querySelectorAll<HTMLElement>('.fill-dock-row')];
     for (const el of els) el.style.fontSize = `${layout.font}px`;
+    // The sheet's label is smaller and centred. Measure once, in the rotated stage's axes.
+    const text = label.current;
+    const rect = text?.getBoundingClientRect();
+    const style = text && getComputedStyle(text);
+    const nameScale =
+      (parseFloat(style?.fontSize ?? '') || NAME_PX) / layout.font;
+    const nameLeft = rect ? (turned ? rect.top : rect.left) : 0;
+    const nameWidth = text?.offsetWidth ?? 0;
     const focus = dockRow(layout, Math.max(held.now, 0), 0, 0).y;
     const r: Run = {
       rows: held.rows,
@@ -247,6 +260,7 @@ export function SectionDock(props: SectionDockProps) {
     if (hold.current?.open) pick(r, held.now, false);
     else letGo(true);
 
+    let landingX: number | undefined;
     const draw = (time: number) => {
       const dt = r.last ? Math.min(50, time - r.last) : 16;
       r.last = time;
@@ -268,9 +282,17 @@ export function SectionDock(props: SectionDockProps) {
         // Out of the name when it opens; the chosen one goes back into the name when it lands.
         if (sliding || landing) y = r.mid + (y - r.mid) * e;
         if (landing) {
-          const name = NAME_PX / r.layout.font;
-          scale = name + (scale - name) * e;
-          x = r.left - 4 + (x - r.left + 4) * e;
+          if (landingX === undefined) {
+            const width =
+              (el.firstElementChild as HTMLElement).offsetWidth * nameScale;
+            const inset =
+              style?.textAlign === 'center'
+                ? Math.max(0, (nameWidth - width) / 2)
+                : 0;
+            landingX = nameLeft + inset;
+          }
+          scale = nameScale + (scale - nameScale) * e;
+          x = landingX + (x - landingX) * e;
           opacity = 1;
         } else opacity *= sliding ? e : e * e;
         el.style.transform = `translate3d(${x.toFixed(2)}px, ${y.toFixed(2)}px, 0) scale(${scale.toFixed(4)})`;
@@ -314,7 +336,7 @@ export function SectionDock(props: SectionDockProps) {
       window.removeEventListener('keydown', onEscape, true);
       window.removeEventListener('resize', cancel);
     };
-  }, []);
+  }, [letGo]);
 
   // Turning the phone chooses nothing.
   const wasTurned = useRef(turned);
@@ -361,7 +383,7 @@ export function SectionDock(props: SectionDockProps) {
             latest.current.onList(e.detail === 0);
         }}
       >
-        <span>{now?.title ?? 'Sections'}</span>
+        <span ref={label}>{now?.title ?? 'Sections'}</span>
       </button>
 
       {held && (

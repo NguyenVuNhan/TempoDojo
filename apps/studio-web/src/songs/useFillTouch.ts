@@ -13,6 +13,9 @@ export interface FillTouchOptions {
   /** A finger on the bar, an open list, dock or sheet, or a keyboard focus: no hiding by itself. */
   busy: boolean;
   turned: boolean;
+  /** Notes take their own taps, which also wake the controls. */
+  sheet?: boolean;
+  canSkip?: boolean;
   onSkip: (seconds: number) => void; // +10 or -10, once per tap that counts
 }
 
@@ -20,6 +23,7 @@ export interface FillTouch {
   shown: boolean;
   show: () => void;
   toggle: () => void;
+  skip: (side: -1 | 1) => void;
   /** The sum for the sign; n changes with every tap so that the sign starts again. */
   skipped: { side: -1 | 1; seconds: number; n: number } | null;
   /** For the empty layer over the picture. */
@@ -27,10 +31,17 @@ export interface FillTouch {
 }
 
 /** Showing, hiding and double tap of the fullscreen controls, as on YouTube. */
-export function useFillTouch({ playing, busy, turned, onSkip }: FillTouchOptions): FillTouch {
+export function useFillTouch({
+  playing,
+  busy,
+  turned,
+  sheet = false,
+  canSkip = true,
+  onSkip,
+}: FillTouchOptions): FillTouch {
   const [shown, setShown] = useState(true);
-  /** Every show and every touch starts the time until hiding again. */
-  const [touched, setTouched] = useState(0);
+  const [focused, setFocused] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
   const [skipped, setSkipped] = useState<FillTouch['skipped']>(null);
   // Two taps can arrive before React draws again, so they read from here.
   const shownRef = useRef(true);
@@ -38,7 +49,14 @@ export function useFillTouch({ playing, busy, turned, onSkip }: FillTouchOptions
   const run = useRef<{ side: -1 | 1; taps: number; last: number } | null>(null);
   const signs = useRef(0);
 
-  const rearm = useCallback(() => setTouched((n) => n + 1), []);
+  const rearm = useCallback(() => {
+    window.clearTimeout(timer.current);
+    if (!shownRef.current || !playing || busy || focused) return;
+    timer.current = window.setTimeout(() => {
+      shownRef.current = false;
+      setShown(false);
+    }, HIDE_MS);
+  }, [playing, busy, focused]);
   const set = useCallback(
     (next: boolean) => {
       shownRef.current = next;
@@ -50,35 +68,53 @@ export function useFillTouch({ playing, busy, turned, onSkip }: FillTouchOptions
   const show = useCallback(() => set(true), [set]);
   const toggle = useCallback(() => set(!shownRef.current), [set]);
 
-  // Play and pause show the controls.
-  useEffect(() => show(), [playing, show]);
+  // Play, pause and switching views show the controls. A tap cannot carry across views.
+  useEffect(() => {
+    shownRef.current = true;
+    setShown(true);
+    first.current = run.current = null;
+    setSkipped(null);
+  }, [playing, sheet]);
 
   useEffect(() => {
-    if (!shown || !playing || busy) return;
-    const timer = window.setTimeout(() => set(false), HIDE_MS);
-    return () => window.clearTimeout(timer);
-  }, [shown, playing, busy, touched, set]);
+    rearm();
+    return () => window.clearTimeout(timer.current);
+  }, [shown, rearm]);
 
   useEffect(() => {
     const move = (e: globalThis.PointerEvent) => {
       if (e.pointerType === 'mouse' && (e.movementX || e.movementY)) show();
     };
     const focus = (e: FocusEvent) => {
-      if (e.target instanceof Element && e.target.matches(':focus-visible')) show();
+      // A programmatic focus target (such as the iframe's focus return) is not a control.
+      const keyboard = e.target instanceof HTMLElement && e.target.tabIndex >= 0 && e.target.matches(':focus-visible');
+      setFocused(keyboard);
+      if (keyboard) show();
+    };
+    const blur = () => setFocused(false);
+    const press = () => {
+      setFocused(false);
+      if (sheet) show();
+      else rearm();
     };
 
-    window.addEventListener('pointerdown', rearm, true);
+    window.addEventListener('pointerdown', press, true);
     window.addEventListener('pointermove', move);
     window.addEventListener('focusin', focus);
+    window.addEventListener('focusout', blur);
+    window.addEventListener('keydown', show, true);
 
     return () => {
-      window.removeEventListener('pointerdown', rearm, true);
+      window.removeEventListener('pointerdown', press, true);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('focusin', focus);
+      window.removeEventListener('focusout', blur);
+      window.removeEventListener('keydown', show, true);
     };
-  }, [rearm, show]);
+  }, [rearm, show, sheet]);
 
-  const skip = (side: -1 | 1, taps: number) => {
+  const skip = (side: -1 | 1, taps = 1) => {
+    if (!canSkip) return;
     signs.current += 1;
     setSkipped({ side, seconds: taps * SKIP_SEC, n: signs.current });
     onSkip(side * SKIP_SEC);
@@ -87,6 +123,11 @@ export function useFillTouch({ playing, busy, turned, onSkip }: FillTouchOptions
   // A tap answers at once; a second one on the same side takes that back and skips.
   const onPointerUp = (e: PointerEvent) => {
     if (e.isPrimary === false || e.button) return;
+    if (!canSkip) {
+      first.current = run.current = null;
+      toggle();
+      return;
+    }
     const box = e.currentTarget.getBoundingClientRect();
     // A turned picture's own left to right runs down the glass.
     const along = turned ? (e.clientY - box.top) / box.height : (e.clientX - box.left) / box.width;
@@ -115,7 +156,7 @@ export function useFillTouch({ playing, busy, turned, onSkip }: FillTouchOptions
     toggle();
   };
 
-  return { shown, show, toggle, skipped, layer: { onPointerUp } };
+  return { shown, show, toggle, skip, skipped, layer: { onPointerUp } };
 }
 
 /** Where a skip lands. Outside the loop it is A. */
