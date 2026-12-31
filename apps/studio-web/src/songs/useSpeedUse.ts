@@ -5,6 +5,8 @@ import type { KvRepository } from '@tempodojo/storage';
 const KEY = 'speed-use';
 const TICK_MS = 1_000;
 const WRITE_EVERY_MS = 10_000;
+/** A background tab may tick only once a minute; a longer gap is sleep, not playing. */
+const MAX_GAP_MS = 60_000 + TICK_MS;
 
 /** Remembers how long each speed was played, for the quick speeds of all songs. */
 export function useSpeedUse(
@@ -58,8 +60,9 @@ export function useSpeedUse(
     };
     let last = Date.now();
     const count = () => {
-      const passed = Date.now() - last;
-      last += passed;
+      const gap = Date.now() - last;
+      last += gap;
+      const passed = Math.min(gap, MAX_GAP_MS);
       const before = s.ms;
       s.ms += passed;
       const after = USE_AFTER_SEC * 1000;

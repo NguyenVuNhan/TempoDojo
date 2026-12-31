@@ -165,4 +165,31 @@ describe('useSpeedUse', () => {
     expect(result.current.quick('fine')).toEqual([60, 70, 80, 90]);
     unmount();
   });
+
+  /** The clock moves on while no tick comes, then one tick does. */
+  const tickAfter = async (ms: number) => {
+    vi.setSystemTime(Date.now() + ms - 1_000);
+    await wait(1_000);
+  };
+
+  it('does not count the hours a laptop slept', async () => {
+    const kv = memoryKv();
+    const { unmount } = await setup(kv);
+    await wait(20_000);
+    await tickAfter(8 * 3_600_000);
+    unmount();
+    await wait(0);
+    // 20 s and at most 61 s of the gap; the older seconds weigh a little less.
+    expect(seconds(kv, 80)).toBeGreaterThan(80);
+    expect(seconds(kv, 80)).toBeLessThanOrEqual(81);
+  });
+
+  it('counts a background tab that ticks once a minute', async () => {
+    const kv = memoryKv();
+    const { unmount } = await setup(kv);
+    for (let i = 0; i < 3; i++) await tickAfter(60_000);
+    unmount();
+    await wait(0);
+    expect(seconds(kv, 80)).toBeCloseTo(180, 1);
+  });
 });
