@@ -1,6 +1,6 @@
 # Choosing drums and strokes, and getting louder or softer
 
-Design of 31 December 2026, **waiting for the owner's yes**. Extends `2026-12-29-drum-sheet-design.md` and `2026-12-31-correct-by-ear-design.md`. Plan: `../plans/2026-12-31-drums-and-strokes.md`.
+Design of 31 December 2026, **approved by the owner on 31 December 2026**. Extends `2026-12-29-drum-sheet-design.md` and `2026-12-31-correct-by-ear-design.md`. Plan: `../plans/2026-12-31-drums-and-strokes.md`.
 
 - **Page to tap:** `assets/2026-12-31-drums-and-strokes.html`. With `#signs` after the address it shows every sign.
 - **Picture:** `assets/2026-12-31-drums-and-strokes.png`.
@@ -11,9 +11,11 @@ Where they and this text differ, this text counts. The page always has four note
 
 - The screen for choosing toms, cymbals and strokes, as they saw it, with **the signs of their picture** (section 2).
 - **Buzz** was missing.
-- "Accent, decent accross multiple notes/ bar". **Assumed:** getting louder and getting softer over several notes or bars (crescendo and decrescendo).
+- "Accent, decent accross multiple notes/ bar": getting louder and getting softer over several notes or bars, drawn as a long wedge (confirmed by the owner on 31 December 2026).
+- The `+` stands only on the first closed hi-hat after an open one, not on every closed one (owner's answer, 31 December 2026).
+- A wedge counts for the whole drum kit and not for one drum (confirmed by the owner on 31 December 2026).
 
-**My calls, the owner can change them:** the button's words and place, buzz shares its group with flam and drag, the wedge stands below the staff, a wedge counts for the whole drum kit and not for one drum.
+**My calls, the owner can change them:** the button's words and place, buzz shares its group with flam and drag, the wedge stands below the staff.
 
 ## 1. Screens and words
 
@@ -89,8 +91,7 @@ The staff's lines are numbered from the top, 0 to 8 by half spaces.
 | Louder, softer | wedge below the staff. Over a bar line it goes on in the next bar |
 | Hi-hat or cymbal not known | as today: × without `+` or `o`; open diamond |
 
-**A + on every closed hi-hat** is drawn, as the owner drew it. STEM only says "hi-hat", so its drafts stay without; a `+` appears where a person said `Closed`, also by a tap.
-**I'd advise something else:** `+` only on the first closed one after an open one. Eight of them in a bar say nothing new and hide the `o` and `>`. Only the drawing would change, nothing stored.
+**A `+` stands only on the first closed hi-hat after an open one**, not on every closed one. Eight of them in a bar say nothing new and hide the `o` and `>`. STEM only says "hi-hat", so its drafts stay without; a `+` appears where a person said `Closed` after an open one, also by a tap. Only the drawing changes, nothing stored.
 
 ### Tried with alphaTab 1.9.0, the app's version
 

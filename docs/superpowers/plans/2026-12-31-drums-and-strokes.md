@@ -1,6 +1,6 @@
 # Drums and strokes: building plan
 
-Design: `../specs/2026-12-31-drums-and-strokes-design.md`, called "the design". Page to tap and picture: `../specs/assets/2026-12-31-drums-and-strokes.html` and `.png`. **Nothing starts before the owner has said yes to the design.**
+Design: `../specs/2026-12-31-drums-and-strokes-design.md`, called "the design". Page to tap and picture: `../specs/assets/2026-12-31-drums-and-strokes.html` and `.png`. **The owner said yes to the design on 31 December 2026.**
 
 **Goal:** while correcting on the phone, one says which tom, cymbal and stroke it is, and where it gets louder or softer.
 **How:** one statement for each field, one new statement for wedges, rules in `core-drumsheet`, drawing in alphaTab, two new parts of the correcting screen.
@@ -17,8 +17,8 @@ Design: `../specs/2026-12-31-drums-and-strokes-design.md`, called "the design". 
 
 | Step | Branch | Who | Waits for |
 |---|---|---|---|
-| **1 STEM takes and gives it. Published first** | `feat/strokes-stem` | Gemini Helium, high | the owner's yes |
-| 2 Rules: statements, sheet, similar bars | `feat/strokes-core` | Gemini Neon, high | the owner's yes |
+| **1 STEM takes and gives it. Published first** | `feat/strokes-stem` | Gemini Helium, high | – |
+| 2 Rules: statements, sheet, similar bars | `feat/strokes-core` | Gemini Neon, high | – |
 | 3 Signs on the sheet | `feat/strokes-score` | Gemini Neon, high | 2 |
 | 4 Fetching, storing, choices on the fields | `feat/strokes-choose` | Gemini Neon, high | 2 |
 | 5 Louder, softer | `feat/louder-softer` | Gemini Neon, high | 3, 4 |
@@ -93,7 +93,7 @@ Tests: every row of the two tables in the design's section 3 that concerns the a
 Files: `libs/adapters/notation/src/sheet-score.ts`, `sheet-view.ts`; new `sheet-strokes.spec.ts`.
 
 - `DRUM_ARTICULATIONS` as in the design's section 2. New: `snare.normal`, `snare.rim`, `snare.cross`, `cymbal.crashtwo` (line −4, MIDI 57), `cymbal.bell` (line 0, MIDI 53, `NoteheadDiamondBlack`). `hihat.open` gets `NoteheadXBlack`. Each kind keeps its own name.
-- `also` adds a note to the same alphaTab beat. Everything else as in the table "Tried with alphaTab". `+` and `o` from the kind, not for `hihat` alone. An unsure note keeps its grey head.
+- `also` adds a note to the same alphaTab beat. Everything else as in the table "Tried with alphaTab". `o` from the kind, `+` only on the first closed hi-hat after an open one, not for `hihat` alone. An unsure note keeps its grey head.
 - Grace beats go before their beat in the voice. They get **no** entry in `barBeats` or `beatMap`, so the running line, taps and the loop don't change. The frame of the beat may leave them outside.
 - `beat.text` and the chord `>` use the app's plain face, upright, in the notes' colour. The chord exists once for the staff and shows no diagram.
 - Wedge: every alphaTab beat of the main voice that starts in `[from, to)`, 45 ms tolerance; if none does, the one that contains `from`.
