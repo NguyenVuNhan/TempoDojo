@@ -430,3 +430,13 @@ it('says plainly that the backup part did not load', async () => {
   click('Export backup');
   await waitFor(() => expect(screen.getByRole('alert').textContent).toBe(said));
 });
+
+it('says so where the browser cannot make backups, instead of measuring for ever', () => {
+  vi.stubGlobal('TransformStream', undefined);
+  const archive = fakeArchive();
+  setup({ archive });
+  expect(screen.getByText('This browser can’t make or open backups. Update your browser.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Export backup' })).toBeNull();
+  expect(archive.estimate).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});

@@ -65,7 +65,20 @@ type Feedback = { alert?: string; status?: string; missing?: number; withoutSong
 type Work = { title: string; /** Absent while the step reports none. */ percent?: number };
 type Waiting = { file: File; part: number | 'last'; tapped: boolean; confirmed: () => void };
 
-export function BackupFiles({
+/** The archive needs streams that older browsers do not have. */
+export function BackupFiles(props: BackupFilesProps) {
+  if (typeof TransformStream === 'undefined') {
+    return (
+      <div className="backup">
+        <h3 className="field-label">Backup</h3>
+        <p className="backup-note">This browser can’t make or open backups. Update your browser.</p>
+      </div>
+    );
+  }
+  return <Backup {...props} />;
+}
+
+function Backup({
   archive,
   onImported,
   confirm = (message) => window.confirm(message),
