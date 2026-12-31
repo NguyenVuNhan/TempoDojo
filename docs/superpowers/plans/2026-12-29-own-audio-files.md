@@ -23,6 +23,8 @@
 
 **From step 3** — `save` rejects with `DuplicateAudioError` (`songId`) when another song has the same content, also when that song's file is missing here. Saving with a song's own ID reconnects it. Step 8a holds the lock `tempodojo:<db name>:audio:<session>` while it stages, and reads originals through `audio.open`, because blocks can lie under another key (`blockId`). Step 10 also checks on the iPhone that stored files still play after closing Safari and after a restart, and what happens when space runs out.
 
+**From step 4** — an MP3 shorter than its header says is refused as damaged, and so are changes of sample rate or channels within a file. Step 10 tries this with at least 20 real MP3s of different origin (on the PC, never in Git), because other players do play such files; if a normal one is refused, relax the rule. `openDecoder(source, index)` returns `read(piece, signal)` and `close()`.
+
 ## Order
 
 ### Release A · Practice on this device
