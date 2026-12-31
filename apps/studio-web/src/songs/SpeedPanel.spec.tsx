@@ -229,4 +229,12 @@ describe('SpeedPanel', () => {
       stepPercent: Number(options[0].split(' ')[0]),
     });
   });
+
+  it('changes only that field of the stored trainer, not the rounded others', () => {
+    const stored = { startPercent: 60, targetPercent: 90, stepPercent: 5, everyPasses: 2 };
+    const t = setup({ steps: 'listed', trainer: stored });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Every N passes' }), { target: { value: '4' } });
+    expect(t.props.onTrainer).toHaveBeenLastCalledWith({ ...stored, everyPasses: 4 });
+    expect((screen.getByRole('combobox', { name: 'Step %' }) as HTMLSelectElement).value).toBe('25');
+  });
 });

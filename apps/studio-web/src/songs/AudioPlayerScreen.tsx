@@ -319,7 +319,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           }} />}
         <Sheet open={sheet === 'speed'} title="Speed" onClose={close}>
           <SpeedPanel steps="fine" now={percent} bpm={bpm} ready={!!player} quick={() => speedUse.quick('fine')}
-            trainer={panelTrainer} running={!!activeTrainer} pass={trainer.pass}
+            trainer={current.trainer} running={!!activeTrainer} pass={trainer.pass}
             onSlide={setLive} onSpeed={choose} onCancel={() => setLive(null)}
             onTrainer={(trainer) => persist({ trainer })} />
         </Sheet>

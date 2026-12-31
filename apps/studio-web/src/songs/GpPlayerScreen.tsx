@@ -514,7 +514,7 @@ export function GpPlayerScreen({
           bpm={info && info.tempo > 0 ? info.tempo : null}
           ready={Boolean(info) && !loadError}
           quick={() => speedUse.quick('fine')}
-          trainer={panelTrainer}
+          trainer={current.trainer}
           running={activeTrainer !== null}
           pass={trainer.pass}
           onSlide={setLive}

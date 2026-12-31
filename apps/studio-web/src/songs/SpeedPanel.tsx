@@ -21,6 +21,7 @@ export interface SpeedPanelProps {
   ready: boolean;
   /** Called once, when the panel appears. */
   quick: () => number[];
+  /** As stored: a change keeps what was not touched. */
   trainer: LoopTrainer | null;
   running: boolean;
   pass: number;
@@ -46,7 +47,7 @@ export function SpeedPanel({
   bpm,
   ready,
   quick,
-  trainer,
+  trainer: stored,
   running,
   pass,
   hint,
@@ -61,6 +62,8 @@ export function SpeedPanel({
   /** A bracket under the finger; the trainer hears of it on letting go. */
   const [draft, setDraft] = useState<Partial<{ startPercent: number; targetPercent: number }>>({});
 
+  /** The stored trainer as this player plays it. */
+  const trainer = stored && trainerFor(stored, steps);
   const moved = trainer && { ...trainer, ...draft };
   const range = running && moved ? { start: moved.startPercent, target: moved.targetPercent } : null;
   const size = padStep(steps);
@@ -68,7 +71,7 @@ export function SpeedPanel({
     [`${which}Percent`]: percent,
   });
   const set = (more: Partial<LoopTrainer>) => {
-    if (trainer) onTrainer({ ...trainer, ...more });
+    if (stored) onTrainer({ ...stored, ...more });
   };
 
   const pad = (dir: 1 | -1) => {

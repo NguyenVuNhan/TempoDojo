@@ -1378,7 +1378,7 @@ export function YoutubePlayerScreen({
           bpm={headBaseBpm}
           ready={ready && !unavailable}
           quick={() => speedUse.quick(steps)}
-          trainer={panelTrainer}
+          trainer={current.trainer}
           running={activeTrainer !== null}
           pass={trainer.pass}
           hint={listed ? LISTED_HINT : undefined}
