@@ -1,0 +1,36 @@
+.hud-screen.song-screen.local-recording {
+  grid-template-areas: 'head' 'stage' 'dock';
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+
+.recording-body {
+  grid-area: stage;
+  display: grid;
+  align-content: safe center;
+  justify-items: center;
+  gap: 16px;
+  padding: 12px var(--gutter);
+  overflow: auto;
+  text-align: center;
+}
+
+.recording-body output {
+  color: var(--lime);
+  font: 800 clamp(2.5rem, 15vmin, 7rem)/1 var(--font);
+  text-shadow: var(--glow-lime);
+}
+
+.local-recording .dock-play {
+  color: var(--lime);
+  border-color: var(--lime);
+  background: var(--lime-fill);
+  box-shadow: var(--glow-lime-control);
+}
+
+.local-recording .dock-play[aria-pressed='true'] {
+  color: #000;
+  background: var(--lime);
+  border-color: var(--lime);
+  box-shadow: var(--glow-lime-box);
+}
