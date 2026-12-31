@@ -45,7 +45,7 @@ function day(timestamp: number) {
 }
 
 type Feedback = { alert?: string; status?: string; missing?: number };
-type Work = { title: string; percent: number };
+type Work = { title: string; /** Absent while the step reports none. */ percent?: number };
 type Waiting = { file: File; part: number | 'last'; tapped: boolean; confirmed: () => void };
 
 export function BackupFiles({
@@ -205,7 +205,7 @@ export function BackupFiles({
         await staged.discard();
         return;
       }
-      setWork({ title: 'Restoring', percent: 100 });
+      setWork({ title: 'Restoring' });
       await staged.apply();
       onImported();
       setFeedback({ status: 'Backup restored.' });
@@ -344,7 +344,9 @@ export function BackupFiles({
                 ) : (
                   <>
                     <progress className="backup-progress" max={100} value={work.percent} aria-label={work.title} />
-                    <p className="backup-note">{work.percent}% · Keep TempoDojo open.</p>
+                    <p className="backup-note">
+                      {work.percent !== undefined && `${work.percent}% · `}Keep TempoDojo open.
+                    </p>
                   </>
                 )}
               </div>
