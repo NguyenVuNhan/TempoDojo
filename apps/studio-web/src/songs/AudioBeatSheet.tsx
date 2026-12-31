@@ -28,7 +28,8 @@ export function AudioBeatSheet({ player, rate, playing, bpm, oneSec, onToggle, o
     const value = Number(text);
     onChange({ bpm: value >= MIN_BPM && value <= MAX_BPM ? value : null, oneSec });
   }
-  const { tap, taps } = useTaps((heard) => enter(String(originalBpm(heard, rate))));
+  // Two decimals keep the click within 25 ms over five minutes at 120 BPM.
+  const { tap, taps } = useTaps((heard) => enter(String(Math.round(originalBpm(heard, rate) * 100) / 100)));
   const last = player.duration() - 1 / 44100;
   const mark = (t: number) => onChange({ bpm, oneSec: Math.max(0, Math.min(last, t)) });
 

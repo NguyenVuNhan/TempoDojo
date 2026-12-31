@@ -36,6 +36,11 @@
   display: none;
 }
 
+.recording-body .song-split {
+  justify-content: center;
+  justify-items: center;
+}
+
 .local-recording .song-sub {
   font-size: 0.75rem;
   color: var(--fg-soft);
