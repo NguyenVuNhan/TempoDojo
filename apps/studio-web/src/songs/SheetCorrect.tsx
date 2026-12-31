@@ -138,7 +138,13 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     const skipped = new Set(repeated.left.map(item => sheet.bars[item.bar].from));
     const copies = repeated.marks.filter(mark => !skipped.has(mark.bar[0]));
     const left = repeated.left.map(item => sheet.bars[item.bar].number);
-    const stamp = tools.say([...offer.first, ...copies]);
+    // On an older STEM a grey tap can still confirm simultaneous drums.
+    // Naming just the family keeps all of them without using newer fields.
+    const step = [...offer.first, ...copies];
+    const stamp = tools.say(tools.writes ? step : step.map((mark): RepeatMark =>
+      mark.say === 'is' && (mark.also || mark.signs)
+        ? { say: 'is', bar: mark.bar, t: mark.t, kind: familyOf(mark.kind) }
+        : mark));
     if (stamp === undefined) return;
     for (const index of [offer.index, ...chosen]) {
       if (!skipped.has(sheet.bars[index].from)) opened.current.delete(index);

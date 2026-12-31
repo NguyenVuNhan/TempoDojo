@@ -246,6 +246,20 @@ it('keeps the original controls and statements with an older STEM', async () => 
   ]);
 });
 
+it('can repeat a grey field with simultaneous toms on an older STEM', async () => {
+  const queued = await setup([
+    [0, 'kick', 1, 1], [0, 'tom.high', 1, 0.2], [0, 'tom.low', 1, 0.2],
+    [2, 'kick', 1, 1], [2, 'tom.high', 1, 0.2], [2, 'tom.low', 1, 0.2],
+  ], false);
+  tap('Tom, 1, unsure');
+  tap('Choose bars');
+  tap('Change 1 bar');
+  expect(queued().slice(-2)).toEqual([
+    { say: 'is', bar, t: 0, kind: 'tom' },
+    { say: 'is', bar: [2, 4], t: 2, kind: 'tom' },
+  ]);
+});
+
 it('edits only the nearest note when a coarser division groups two hi-hats', async () => {
   const queued = await setup([[0.0625, 'kick', 1, 1], [0.125, 'hihat.open', 1, 1], [0.1875, 'hihat.closed', 1, 1]]);
   tap('Notes 8');

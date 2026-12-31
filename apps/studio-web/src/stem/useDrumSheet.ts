@@ -224,7 +224,12 @@ function openSheet(
         change(now => ({
           songId,
           format: 2,
-          answer: { ...answer, marks: mergeMarks(answer.marks, now?.answer.marks ?? []) },
+          answer: {
+            ...answer,
+            // During a rollout the two requests may reach different versions.
+            ...((news.writes ?? 0) < 2 && answer.writes !== undefined && { writes: news.writes }),
+            marks: mergeMarks(answer.marks, now?.answer.marks ?? []),
+          },
           unsent: now?.unsent ?? [],
           beats: timing?.beats ?? now?.beats ?? [],
           duration: timing?.duration ?? now?.duration ?? 0,

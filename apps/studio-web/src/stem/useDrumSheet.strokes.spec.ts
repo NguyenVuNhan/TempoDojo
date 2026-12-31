@@ -18,6 +18,24 @@ const old: StoredSheet = {
 
 afterEach(cleanup);
 
+it('does not send queued strokes when song news lacks writes despite a newer sheet response', async () => {
+  let row: StoredSheet = { ...old, unsent: [swell] };
+  const sheets: SheetRepository = {
+    get: async () => row,
+    all: async () => [row],
+    async update(_, change) { row = change(row) ?? row; },
+  };
+  const api = fakeStemApi(loaded);
+  api.sheet.mockResolvedValue({ ...old.answer, writes: 2 });
+  const stem = fakeStem({ api });
+  const songData = { ...loaded, sheet: { ...news, writes: undefined } };
+  const { result } = renderHook(() => useDrumSheet(song, stem, songData, false, sheets));
+  await act(async () => Promise.resolve());
+  expect(result.current.writes).toBe(false);
+  expect(api.saveMarks).not.toHaveBeenCalled();
+  expect(row.unsent).toEqual([swell]);
+});
+
 it('keeps offline edits during a failed upgrade and fetches once on reconnect even at equal marksAt', async () => {
   let row = old;
   const sheets: SheetRepository = {
