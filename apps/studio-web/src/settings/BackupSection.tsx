@@ -22,6 +22,7 @@ const ERROR_MESSAGES: Record<BackupError['code'], string> = {
   'not-a-backup': 'That file is not a TempoDojo backup. Nothing was changed.',
   'newer-version':
     'That backup comes from a newer version of TempoDojo. Update the app, then try again. Nothing was changed.',
+  'no-room': "There isn't enough room. Free up space and try again. Nothing was changed.",
   corrupt: 'That backup file is damaged and cannot be read. Nothing was changed.',
 };
 

@@ -27,7 +27,7 @@ export class DuplicateAudioError extends Error {
   }
 }
 
-const BLOCK = 1024 * 1024;
+export const BLOCK = 1024 * 1024;
 type Ready = Extract<StoredAudio, { ready: true }>;
 
 function blocks(db: TempoDojoDb, id: string) {
@@ -37,9 +37,12 @@ function blocks(db: TempoDojoDb, id: string) {
 export async function removeAudio(db: TempoDojoDb, fileId: string) {
   const row = await db.audioFiles.get(fileId);
   if (row && !row.ready) return;
-  if (!row && (await db.audioFiles.filter((other) => other.ready && other.blockId === fileId).first()))
-    return;
-  await blocks(db, row?.blockId ?? fileId).delete();
+  // Songs with the same recording can share its blocks.
+  const key = row?.blockId ?? fileId;
+  const shared = await db.audioFiles
+    .filter((other) => other.ready && other.fileId !== fileId && (other.blockId ?? other.fileId) === key)
+    .first();
+  if (!shared) await blocks(db, key).delete();
   await db.audioFiles.delete(fileId);
 }
 
@@ -52,7 +55,7 @@ async function complete(db: TempoDojoDb, fileId: string) {
   return undefined;
 }
 
-function source(db: TempoDojoDb, row: Ready): AudioSource {
+export function source(db: TempoDojoDb, row: Pick<Ready, 'fileId' | 'size' | 'blockId'>): AudioSource {
   return {
     size: row.size,
     async read(offset, length, signal) {
@@ -83,6 +86,18 @@ function lockName(db: TempoDojoDb, session: string) {
   return `tempodojo:${db.name}:audio:${session}`;
 }
 
+/** Removes the unpublished files and restore rows of one session. */
+export function discardStaged(db: TempoDojoDb, session: string) {
+  return db.transaction('rw', db.audioFiles, db.audioBlocks, db.restoreRows, async () => {
+    const staged = await db.audioFiles.filter((row) => !row.ready && row.session === session).toArray();
+    for (const row of staged) {
+      await blocks(db, row.fileId).delete();
+      await db.audioFiles.delete(row.fileId);
+    }
+    await db.restoreRows.where('session').equals(session).delete();
+  });
+}
+
 // The archive stager must hold this same session lock until apply/discard.
 async function recover(db: TempoDojoDb) {
   const locks = globalThis.navigator?.locks;
@@ -94,16 +109,7 @@ async function recover(db: TempoDojoDb) {
   for (const session of sessions) {
     await locks.request(lockName(db, session), { ifAvailable: true }, (lock) => {
       if (!lock) return;
-      return Dexie.vip(() =>
-        db.transaction('rw', db.audioFiles, db.audioBlocks, db.restoreRows, async () => {
-          const staged = await db.audioFiles.filter((row) => !row.ready && row.session === session).toArray();
-          for (const row of staged) {
-            await blocks(db, row.fileId).delete();
-            await db.audioFiles.delete(row.fileId);
-          }
-          await db.restoreRows.where('session').equals(session).delete();
-        }),
-      );
+      return Dexie.vip(() => discardStaged(db, session));
     });
   }
 }
