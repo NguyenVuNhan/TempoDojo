@@ -135,15 +135,20 @@ function lowerBound(notes: MarkedNote[], t: number): number {
   return lo;
 }
 
+// Rounding can put `t + window` on the other side of an edge than the distance itself.
+// Scan a little wider and let the distance alone decide, as for statements said before.
+const SCAN_SEC = MERGE_WINDOW_SEC + 1e-6;
+
 function nearestIndex(notes: MarkedNote[], t: number, kind: string): number {
   const family = familyOf(kind);
   let best = -1;
   let distance = Infinity;
-  for (let i = lowerBound(notes, t - MERGE_WINDOW_SEC); i < notes.length; i++) {
+  for (let i = lowerBound(notes, t - SCAN_SEC); i < notes.length; i++) {
     const note = notes[i];
-    if (note.t > t + MERGE_WINDOW_SEC) break;
+    if (note.t > t + SCAN_SEC) break;
     if (familyOf(note.kind) !== family) continue;
     const d = Math.abs(note.t - t);
+    if (d > MERGE_WINDOW_SEC) continue;
     if (
       best < 0 ||
       d < distance - 1e-9 ||
@@ -173,9 +178,11 @@ export function withMarks(hits: Hit[], marks: SheetMark[]): MarkedNote[] {
       }
     } else if (mark.say === 'not') {
       const family = familyOf(mark.kind);
-      const start = lowerBound(notes, mark.t - MERGE_WINDOW_SEC);
-      for (let i = start; i < notes.length && notes[i].t <= mark.t + MERGE_WINDOW_SEC;) {
-        if (familyOf(notes[i].kind) === family) notes.splice(i, 1);
+      const start = lowerBound(notes, mark.t - SCAN_SEC);
+      for (let i = start; i < notes.length && notes[i].t <= mark.t + SCAN_SEC;) {
+        const { t, kind } = notes[i];
+        if (familyOf(kind) === family && Math.abs(t - mark.t) <= MERGE_WINDOW_SEC)
+          notes.splice(i, 1);
         else i++;
       }
     } else if (mark.say === 'right') {
@@ -186,14 +193,25 @@ export function withMarks(hits: Hit[], marks: SheetMark[]): MarkedNote[] {
       const approved = simultaneous(
         mark.notes.map(([t, kind], i) => confirmed(t, kind, undefined, signs.get(i))),
       );
-      if (!mark.signs) {
-        for (const note of approved) {
-          const prev = previous[nearestIndex(previous, note.t, note.kind)];
-          if (prev?.signs) note.signs = prev.signs;
-          if (prev?.also && !note.also) note.also = prev.also;
+      // The sheet can round a note just outside the bar into it. It is still the same note.
+      for (const { t, kind } of approved) {
+        for (let i = lowerBound(notes, t); notes[i]?.t === t; i++) {
+          if (familyOf(notes[i].kind) !== familyOf(kind)) continue;
+          previous.push(...notes.splice(i, 1));
+          break;
         }
       }
-      notes.splice(start, 0, ...approved);
+      previous.sort((a, b) => a.t - b.t);
+      for (const note of approved) {
+        const prev = mark.signs ? undefined : previous[nearestIndex(previous, note.t, note.kind)];
+        if (prev?.signs) note.signs = prev.signs;
+        if (prev?.also && !note.also) {
+          // An older phone names one drum of the field, not always the first.
+          const drums = [prev.kind, ...prev.also];
+          if (drums.includes(note.kind)) note.also = drums.filter((kind) => kind !== note.kind);
+        }
+        notes.splice(lowerBound(notes, note.t), 0, note);
+      }
     }
   }
 

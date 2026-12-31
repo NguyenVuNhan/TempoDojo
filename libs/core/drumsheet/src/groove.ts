@@ -37,11 +37,9 @@ function positions(bar: SheetBar) {
 }
 
 function sameDrums(a: SheetNote, b: SheetNote): boolean {
-  return (
-    a.kind === b.kind &&
-    (a.also?.length ?? 0) === (b.also?.length ?? 0) &&
-    (!a.also || a.also.every((kind, i) => kind === b.also?.[i]))
-  );
+  const drums = [a.kind, ...(a.also ?? [])];
+  const others = [b.kind, ...(b.also ?? [])];
+  return drums.length === others.length && drums.every((kind) => others.includes(kind));
 }
 
 function sameSigns(a: Sign[] = [], b: Sign[] = []): boolean {
@@ -171,7 +169,8 @@ export function repeatIn(sheet: DrumSheet, bars: number[], changes: NoteChange[]
           t: grid.t + share * (end - grid.t),
           kind: after.kind,
           ...(after.also?.length && { also: after.also }),
-          ...(signsChanged && { signs: after.signs ?? [] }),
+          // Nothing is there to keep, so an added note brings all its strokes.
+          ...((signsChanged || after.signs?.length) && { signs: after.signs ?? [] }),
         });
       }
     }

@@ -9,6 +9,8 @@ export type SwellMark = {
   way: Swell['way'] | 'none';
 };
 
+const ROUNDING_SEC = 1e-9;
+
 /** What counts now, by time, never overlapping by more than the merge window. */
 export function swellsOf(marks: SheetMark[]): Swell[] {
   let swells: Swell[] = [];
@@ -16,7 +18,10 @@ export function swellsOf(marks: SheetMark[]): Swell[] {
     if (mark.say !== 'swell') continue;
     const { t: from, to, way } = mark;
     swells = swells.filter(
-      (old) => Math.min(old.to, to) <= Math.max(old.from, from) + MERGE_WINDOW_SEC,
+      (old) =>
+        // One between two fast notes can be shorter than the window; it must still go.
+        !(old.from === from && old.to === to) &&
+        Math.min(old.to, to) - Math.max(old.from, from) <= MERGE_WINDOW_SEC + ROUNDING_SEC,
     );
     if (way !== 'none') swells.push({ from, to, way });
   }
