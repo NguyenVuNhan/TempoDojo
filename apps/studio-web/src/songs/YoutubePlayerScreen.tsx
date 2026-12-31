@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Exercise } from '@tempodojo/core-ladder';
-import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
+import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM, type MetronomeSettings } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { DEFAULT_MIX, YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
+import { DEFAULT_MIX, YOUTUBE_RATES, nextSpeed, normalizeRange, snapSpeed, trainerFor, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix, type SpeedSteps } from '@tempodojo/core-songlab';
 import { feltBeats, feltBpm, tempoFinder, type LostReason, type SplitPlayer, type SplitState, type StemSong } from '@tempodojo/stem-player';
 import type { KvRepository } from '@tempodojo/storage';
 import type { VideoPlayer } from '@tempodojo/youtube';
@@ -30,10 +30,11 @@ import { SheetStage } from './SheetStage';
 import { SongBar } from './SongBar';
 import { SongName } from './SongName';
 import { SoundsSheet } from './SoundsSheet';
-import { TrainerControls } from './TrainerControls';
+import { SpeedPanel } from './SpeedPanel';
 import type { PlayerFactories, SongLibrary } from './types';
 import { useFillScreen } from './useFillScreen';
 import { useLoopTrainer } from './useLoopTrainer';
+import { useSpeedUse } from './useSpeedUse';
 import { ViewButton } from './ViewButton';
 import './song-player.css';
 import './fill-screen.css';
@@ -76,6 +77,9 @@ const MAX_STEP_SEC = 2.5;
 const SEEK_WAIT_MS = 2000;
 /** Play was pressed and nothing has moved by now. */
 const START_TIMEOUT_MS = 10_000;
+/** A player that still plays another speed by now refuses the step. */
+const REFUSE_SPEED_MS = 500;
+const LISTED_HINT = 'YouTube only plays this video at the marked speeds here.';
 
 function roundTenth(sec: number): number {
   return Math.round(sec * 10) / 10;
@@ -90,22 +94,7 @@ function splitHasBeats(split: YoutubePlayerScreenProps['split']): boolean {
   return Boolean(split?.hasBeats ?? split?.beats?.length);
 }
 
-function pickAllowedRate(percent: number, allowed: number[]): number {
-  const snapped = snapYoutubeRate(percent);
-  if (allowed.length === 0 || allowed.includes(snapped)) return snapped;
-  let best = allowed[0];
-  let bestDiff = Math.abs(snapped - best);
-  for (let i = 1; i < allowed.length; i++) {
-    const diff = Math.abs(snapped - allowed[i]);
-    if (diff < bestDiff) {
-      best = allowed[i];
-      bestDiff = diff;
-    }
-  }
-  return best;
-}
-
-/** YouTube player screen: 16:9 video, A/B loop, allowed speeds, BPM count-in, loop trainer, and sections. */
+/** YouTube player screen: 16:9 video, A/B loop, speed, BPM count-in, loop trainer, and sections. */
 export function YoutubePlayerScreen({
   song,
   library,
@@ -116,6 +105,7 @@ export function YoutubePlayerScreen({
   onOpenExercise,
   onTransport,
   pollMs = 250,
+  kv,
   split,
   note,
   finding,
@@ -151,7 +141,16 @@ export function YoutubePlayerScreen({
   const canCountInRef = useRef(canCountIn);
   canCountInRef.current = canCountIn;
 
-  const [allowedRates, setAllowedRates] = useState<number[] | null>(null);
+  /** The video can be controlled. */
+  const [ready, setReady] = useState(false);
+  /** The video is heard to play, not only asked to. */
+  const [sounding, setSounding] = useState(false);
+  /** This device refuses steps of 5, for this visit. */
+  const [listed, setListed] = useState(false);
+  /** What the player says it plays, in percent; a player that cannot say leaves it null. */
+  const [said, setSaid] = useState<number | null>(null);
+  /** Under the finger on the track: heard, not saved yet. */
+  const [live, setLive] = useState<number | null>(null);
   const [playing, setPlaying] = useState(false);
   const saved = song.loop?.kind === 'time' ? song.loop : null;
   const [pointA, setPointA] = useState<number | null>(saved?.startSec ?? null);
@@ -196,8 +195,8 @@ export function YoutubePlayerScreen({
   drumsRef.current = drums;
   const unavailableRef = useRef(unavailable);
   unavailableRef.current = unavailable;
-  const allowedRatesRef = useRef(allowedRates);
-  allowedRatesRef.current = allowedRates;
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
   const found = finding?.found ?? null;
   const shiftRef = useRef(found?.shift ?? 0);
   shiftRef.current = found?.shift ?? 0;
@@ -224,6 +223,8 @@ export function YoutubePlayerScreen({
   const startTimer = useRef<number | undefined>(undefined);
   const countInRunningRef = useRef(false);
   const countInUnsubRef = useRef<(() => void) | null>(null);
+  /** The song's BPM at full speed, for the running count-in. */
+  const countInBpmRef = useRef(0);
 
   const onTransportRef = useRef(onTransport);
   onTransportRef.current = onTransport;
@@ -313,11 +314,19 @@ export function YoutubePlayerScreen({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [sectionsOpen]);
 
+  const steps: SpeedSteps = listed ? 'listed' : 'five';
   // The trainer counts passes, so it only owns the speed while something is looping.
-  const shownTrainer = current.trainer && youtubeTrainer(current.trainer);
-  const activeTrainer = loopOn ? shownTrainer : null;
+  const panelTrainer = current.trainer && trainerFor(current.trainer, steps);
+  const activeTrainer = loopOn ? panelTrainer : null;
   const trainer = useLoopTrainer(activeTrainer, current.lastPercent);
-  const effectiveRate = allowedRates ? pickAllowedRate(trainer.percent, allowedRates) : snapYoutubeRate(trainer.percent);
+  const wanted = live ?? trainer.percent;
+  /** What the player is asked for. A stored speed goes on unchanged; a refused step goes to a mark. */
+  const sent = listed && !YOUTUBE_RATES.includes(wanted / 100) ? snapSpeed(wanted, steps) : wanted;
+  const sentRef = useRef(sent);
+  sentRef.current = sent;
+  /** What really plays, in percent. */
+  const shown = said ?? sent;
+  const effectiveRate = shown / 100;
   const effectiveRateRef = useRef(effectiveRate);
   effectiveRateRef.current = effectiveRate;
 
@@ -357,6 +366,7 @@ export function YoutubePlayerScreen({
 
   /** The practice log follows the video itself, however it was started or stopped. */
   const log = (on: boolean) => {
+    setSounding(on);
     if (logged.current === on) return;
     logged.current = on;
     onTransportRef.current?.(on ? 'play' : 'stop', { kind: 'song', songId: currentRef.current.id });
@@ -442,12 +452,15 @@ export function YoutubePlayerScreen({
       log(false);
     };
     const offError = video.onError?.(fail);
+    // While a correction is being heard, its speed is not the song's.
+    const offRate = video.onRate?.((r) => {
+      if (!cancelled && !hearing.current) setSaid(Math.round(r * 100));
+    });
 
     video.ready.then(() => {
       if (cancelled) return;
-      const rates = video.rates();
-      const allowed = YOUTUBE_RATES.filter((r) => rates.includes(r));
-      setAllowedRates(allowed);
+      if (video.rate && video.onRate) setSaid(Math.round(video.rate() * 100));
+      setReady(true);
     }, fail);
 
     return () => {
@@ -455,6 +468,7 @@ export function YoutubePlayerScreen({
       offPlaying();
       offEnded?.();
       offError?.();
+      offRate?.();
       offLoopPass?.();
       offState?.();
       stopCountIn();
@@ -497,7 +511,7 @@ export function YoutubePlayerScreen({
     return () => {
       player.pause();
       player.setLoop(splitLoopRef.current);
-      player.setRate(effectiveRateRef.current);
+      player.setRate(sentRef.current / 100);
       player.setDrums(drumsRef.current);
       applyMix(player, mix, splitHasBeats(splitRef.current));
       player.seek(position);
@@ -531,9 +545,35 @@ export function YoutubePlayerScreen({
   }, [from, to, beatShift]);
 
   useEffect(() => {
-    if (!allowedRates || !videoRef.current || hearing.current) return;
-    videoRef.current.setRate(effectiveRate);
-  }, [allowedRates, effectiveRate]);
+    const video = videoRef.current;
+    if (!ready || !video || hearing.current) return;
+    video.setRate(sent / 100);
+    // YouTube's own speeds are never refused; anything else is looked at again.
+    if (listed || !video.rate || YOUTUBE_RATES.includes(sent / 100)) return;
+    const timer = window.setTimeout(() => {
+      if (!hearing.current && Math.round((video.rate?.() ?? sent / 100) * 100) !== sent) setListed(true);
+    }, REFUSE_SPEED_MS);
+    return () => window.clearTimeout(timer);
+  }, [ready, sent, listed]);
+
+  const countInSettings = (bpm: number): MetronomeSettings => ({
+    ...DEFAULT_SETTINGS,
+    bpm: Math.round(bpm * effectiveRateRef.current),
+    meter: { beatsPerBar: 4, denominator: 4, beatUnit: 'quarter' },
+    subdivision: 1,
+    countInBars: 0,
+    automator: { speedUp: null, gap: null },
+  });
+
+  useEffect(() => {
+    if (countInRunningRef.current) engineRef.current.update(countInSettings(countInBpmRef.current));
+  }, [effectiveRate]);
+
+  const speedUse = useSpeedUse(kv, {
+    playing: sounding && count === null && live === null && !splitState?.waiting && !splitState?.blocked,
+    percent: shown,
+    counts: !activeTrainer && !listening,
+  });
 
   const loopStateRef = useRef({
     loopOn,
@@ -586,14 +626,8 @@ export function YoutubePlayerScreen({
         }
       });
       countInUnsubRef.current = unsub;
-      void engineRef.current.start({
-        ...DEFAULT_SETTINGS,
-        bpm: Math.round(countInBaseBpm * effectiveRateRef.current),
-        meter: { beatsPerBar: 4, denominator: 4, beatUnit: 'quarter' },
-        subdivision: 1,
-        countInBars: 0,
-        automator: { speedUp: null, gap: null },
-      });
+      countInBpmRef.current = countInBaseBpm;
+      void engineRef.current.start(countInSettings(countInBaseBpm));
     } else {
       video.seek(a);
     }
@@ -704,7 +738,7 @@ export function YoutubePlayerScreen({
 
   const togglePlay = () => {
     const video = videoRef.current;
-    if (!video || unavailable || !allowedRates) return;
+    if (!video || unavailable || !ready) return;
     setStalled(false);
     if (playingRef.current) {
       stopCountIn();
@@ -726,16 +760,16 @@ export function YoutubePlayerScreen({
     }
   };
 
+  const chooseSpeed = (percent: number) => {
+    setLive(null);
+    persist({ lastPercent: percent });
+  };
+
   const nudgeRate = (delta: number) => {
     // The loop trainer sets the speed itself while it is on.
-    if (!allowedRates || allowedRates.length === 0 || activeTrainer) return;
-    const idx = allowedRates.indexOf(effectiveRate);
-    const currentIdx = idx === -1 ? 0 : idx;
-    const nextIdx = Math.min(allowedRates.length - 1, Math.max(0, currentIdx + (delta > 0 ? 1 : -1)));
-    const nextRate = allowedRates[nextIdx];
-    if (nextRate === effectiveRate) return;
-    persist({ lastPercent: nextRate * 100 });
-    videoRef.current?.setRate(nextRate);
+    if (!ready || activeTrainer) return;
+    const next = nextSpeed(shown, delta > 0 ? 1 : -1, steps);
+    if (next !== shown) chooseSpeed(next);
   };
 
   const correct = () => {
@@ -823,7 +857,7 @@ export function YoutubePlayerScreen({
       },
       onHear(at: number) {
         const video = videoRef.current;
-        if (!video || unavailableRef.current || !allowedRatesRef.current) return;
+        if (!video || unavailableRef.current || !readyRef.current) return;
         const target = Math.max(0, at + shiftRef.current);
         // A loop elsewhere would jump back before the new start, 2 s from here, is heard.
         const { pointA: a, pointB: b } = loopStateRef.current;
@@ -1045,10 +1079,10 @@ export function YoutubePlayerScreen({
           <SongName title={current.title} onRename={handleRename} />
           <p className="song-sub">
             {/* The hint stands where the loop's times will. */}
-            {!allowedRates && !unavailable && (
+            {!ready && !unavailable && (
               <span role="status">{split ? 'Getting the song without drums…' : 'Loading video…'}</span>
             )}
-            {allowedRates && !abReady && !draft && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
+            {ready && !abReady && !draft && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
             {shownA !== null && (
               <span className="in-readout">{`A ${formatTime(shownA)} · B ${shownB !== null ? formatTime(shownB) : '–'}`}</span>
             )}
@@ -1098,7 +1132,8 @@ export function YoutubePlayerScreen({
               className="text-button"
               onClick={() => {
                 setUnavailable(false);
-                setAllowedRates(null);
+                setReady(false);
+                setSaid(null);
                 setAttempt((n) => n + 1);
               }}
             >
@@ -1218,7 +1253,7 @@ export function YoutubePlayerScreen({
         <FillBar
           playing={playing}
           onToggle={togglePlay}
-          playDisabled={unavailable || !allowedRates}
+          playDisabled={unavailable || !ready}
           loopOn={loopOn}
           loopDisabled={!abReady}
           onLoop={handleLoop}
@@ -1242,7 +1277,7 @@ export function YoutubePlayerScreen({
         <SongBar
           playing={playing}
           onToggle={togglePlay}
-          playDisabled={unavailable || !allowedRates}
+          playDisabled={unavailable || !ready}
           loopOn={loopOn}
           loopDisabled={!abReady}
           onLoop={handleLoop}
@@ -1332,41 +1367,27 @@ export function YoutubePlayerScreen({
       </Sheet>
 
       <Sheet open={speedOpen} title="Speed" onClose={() => setSpeedOpen(false)}>
-        {allowedRates && (
-          <section className="field">
-            <div className="segmented speed-rates" role="radiogroup" aria-label="Speed">
-              {allowedRates.map((rate) => (
-                <label key={rate}>
-                  <input
-                    type="radio"
-                    name="yt-speed"
-                    value={rate}
-                    checked={effectiveRate === rate}
-                    // The loop trainer sets the speed itself while it is on.
-                    disabled={activeTrainer !== null}
-                    onChange={() => {
-                      persist({ lastPercent: rate * 100 });
-                      videoRef.current?.setRate(rate);
-                    }}
-                  />
-                  <span>{`${rate * 100}%`}</span>
-                </label>
-              ))}
+        <SpeedPanel
+          steps={steps}
+          now={shown}
+          bpm={headBaseBpm}
+          ready={ready && !unavailable}
+          quick={() => speedUse.quick(steps)}
+          trainer={panelTrainer}
+          running={activeTrainer !== null}
+          pass={trainer.pass}
+          hint={listed ? LISTED_HINT : undefined}
+          onSlide={setLive}
+          onSpeed={chooseSpeed}
+          onCancel={() => setLive(null)}
+          onTrainer={handleTrainerChange}
+        >
+          {current.trainer && !abReady && (
+            <div className="field">
+              <p className="deck-hint">Set A and B on the timeline to start the trainer.</p>
             </div>
-          </section>
-        )}
-        <section className="field">
-          <TrainerControls
-            rates={(allowedRates ?? YOUTUBE_RATES).map((rate) => rate * 100)}
-            trainer={shownTrainer}
-            onChange={handleTrainerChange}
-          />
-          {current.trainer && !loopOn && (
-            <p className="deck-hint">
-              {abReady ? 'Turn on Loop to start the trainer.' : 'Set A and B on the timeline to start the trainer.'}
-            </p>
           )}
-        </section>
+        </SpeedPanel>
       </Sheet>
 
       <Sheet open={optionsOpen} title="Song options" onClose={() => setOptionsOpen(false)}>

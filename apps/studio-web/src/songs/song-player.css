@@ -334,44 +334,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-.song-screen .segmented.speed-rates {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.song-screen .segmented.speed-rates span {
-  border: 1.5px solid var(--lime-edge);
-  background: var(--lime-fill);
-  color: var(--lime);
-  font-weight: 700;
-  text-shadow: var(--glow-lime-soft);
-  box-shadow: var(--glow-lime-control);
-  transition: none;
-}
-
-.song-screen .segmented.speed-rates label:hover input:not(:checked) + span {
-  border-color: var(--lime);
-  background: var(--lime-fill);
-  color: var(--lime);
-}
-
-.song-screen .segmented.speed-rates input:disabled:not(:checked) + span {
-  border-color: var(--line);
-  background: none;
-  color: var(--fg-dim);
-  text-shadow: none;
-  box-shadow: none;
-}
-
-.song-screen .segmented.speed-rates input:checked + span {
-  border-color: var(--lime);
-  background: var(--lime);
-  color: #000;
-  text-shadow: none;
-  box-shadow: var(--glow-lime-box);
-}
-
 .song-dock .check span {
   padding: 0 10px;
   border: 1.5px solid var(--lime-edge);
