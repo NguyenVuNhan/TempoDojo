@@ -32,7 +32,7 @@ it('adds the sheet table without losing songs on upgrade from version 3', async 
   old.close();
   const repos = createDexieRepositories('sheet-upgrade');
   expect(await repos.songs.get(song.id)).toEqual(song);
-  expect(repos.db.verno).toBe(4);
+  expect(repos.db.verno).toBe(5);
   await repos.sheets.update(song.id, () => row);
   expect(await repos.sheets.get(song.id)).toEqual(row);
 });
