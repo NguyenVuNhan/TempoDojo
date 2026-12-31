@@ -143,7 +143,12 @@ export function App({ deps }: { deps?: AppDeps }) {
     async (bytes: Uint8Array) => (playersRef.current ?? (await loadDefaultPlayers())).probeScore(bytes),
     [],
   );
-  const library = useSongs(songRepos, probe, undefined, undefined, players?.inspectAudio);
+  const inspect = useCallback<NonNullable<PlayerFactories['inspectAudio']>>(async (file, signal) => {
+    const { inspectAudio } = playersRef.current ?? (await loadDefaultPlayers());
+    if (!inspectAudio) throw new Error('No audio reader');
+    return inspectAudio(file, signal);
+  }, []);
+  const library = useSongs(songRepos, probe, undefined, undefined, inspect);
   const [openSong, setOpenSong] = useState<Song | null>(null);
   const stem = useStem(resolved.kv, resolved.stemApi ?? null);
   const splits = useSplits(library, stem, tab === 'songs' && !openSong);
