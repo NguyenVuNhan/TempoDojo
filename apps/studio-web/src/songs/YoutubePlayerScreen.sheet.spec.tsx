@@ -153,7 +153,7 @@ describe('Drum sheet on the song page', () => {
     click('Sheet');
     await tick();
     click('Fill screen');
-    expect(button('Video').closest('.fill-left')).toBeTruthy();
+    expect(button('Video').closest('.fill-right')).toBeTruthy();
     fireEvent(window, new Event('orientationchange'));
     click('Play');
     await tick(3100);

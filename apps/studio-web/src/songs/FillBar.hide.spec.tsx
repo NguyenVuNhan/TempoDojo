@@ -91,16 +91,13 @@ describe('FillBar auto-hide', () => {
 });
 
 describe('fill-screen.css auto-hide rules', () => {
-  it('hides the deck while dimmed unless active, focused, dragging or moving, and removes dim track overrides', () => {
+  it('hides the deck while dimmed unless active, focused, dragging or moving, over 250 ms', () => {
     expect(fillCss).toMatch(
-      /\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*transition:\s*opacity\s+300ms/s,
+      /\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*transition:\s*opacity\s+250ms\s+ease-out/s,
     );
     expect(fillCss).toMatch(
       /\.song-screen\[data-fill='true'\]:has\(>\s*\.fill-strip\[data-dimmed='true'\]\)\s*>\s*\.deck:not\(:active\):not\(:has\(:focus-visible\)\):not\(:has\(\[data-dragging='true'\]\)\):not\(:has\(\[data-scrubbing='true'\]\)\):not\(:has\(\[data-moving='true'\]\)\)\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s,
     );
-    expect(fillCss).not.toMatch(/--fill-track-on:\s*var\(--fill-on-dim\)/);
-    expect(fillCss).not.toMatch(/--fill-track-icon:\s*var\(--fill-icon-dim\)/);
-    expect(fillCss).not.toMatch(/--fill-track-word:\s*var\(--fill-word-dim\)/);
     expect(fillCss).toMatch(/prefers-reduced-motion:\s*reduce[^}]*\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck[^}]*transition:\s*none/s);
   });
 

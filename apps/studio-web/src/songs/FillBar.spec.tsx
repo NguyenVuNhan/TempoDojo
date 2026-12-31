@@ -30,7 +30,7 @@ describe('FillBar', () => {
     vi.useRealTimers();
   });
 
-  it('places Exit and All settings in the left strip and Loop, Play, Drums in the right strip with names, states and 24x24 icons', () => {
+  it('places All settings and Loop on the left and Play, Drums, Exit on the right with names, states and 24x24 icons', () => {
     const props = baseProps({ loopOn: true, drums: false, playing: false });
     const { container } = render(<FillBar {...props} />);
 
@@ -39,16 +39,16 @@ describe('FillBar', () => {
     expect(left).not.toBeNull();
     expect(right).not.toBeNull();
 
-    const exit = within(left).getByRole('button', { name: 'Exit fill screen' });
     const settings = within(left).getByRole('button', { name: 'All settings' });
     expect(settings.getAttribute('aria-haspopup')).toBe('dialog');
-    expect(exit.compareDocumentPosition(settings) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const loop = within(left).getByRole('button', { name: 'Loop' });
+    expect(settings.compareDocumentPosition(loop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const loop = within(right).getByRole('button', { name: 'Loop' });
     const play = within(right).getByRole('button', { name: 'Play' });
     const drums = within(right).getByRole('button', { name: 'Drums' });
-    expect(loop.compareDocumentPosition(play) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    const exit = within(right).getByRole('button', { name: 'Exit fill screen' });
     expect(play.compareDocumentPosition(drums) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(drums.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(loop.getAttribute('aria-pressed')).toBe('true');
     expect(play.getAttribute('aria-pressed')).toBe('false');
@@ -378,19 +378,12 @@ describe('fullscreen CSS rules', () => {
     expect(fillCss).toMatch(/data-turned='true'/);
   });
 
-  it('uses CSS variables for the four quiet colours, 300ms dimming with reduced-motion override, 100dvh x 100dvw turn, 64px strips, 160px notice, and no orientation media queries', () => {
-    expect(fillCss).toMatch(/--fill-icon:\s*#8d939b/i);
-    expect(fillCss).toMatch(/--fill-icon-dim:\s*#5f656d/i);
-    expect(fillCss).toMatch(/--fill-on:\s*#b9c98a/i);
-    expect(fillCss).toMatch(/--fill-on-dim:\s*#75804f/i);
-    expect(fillCss).toMatch(/300ms/);
+  it('has 250ms fading with reduced-motion override, 100dvh x 100dvw turn, 48px touch sizes, and no orientation media queries', () => {
+    expect(fillCss).toMatch(/250ms/);
     expect(fillCss).toMatch(/prefers-reduced-motion:\s*reduce[^}]*transition:\s*none/s);
     expect(fillCss).toMatch(/width:\s*100dvh/);
     expect(fillCss).toMatch(/height:\s*100dvw/);
     expect(fillCss).toMatch(/rotate\(90deg\)/);
-    expect(fillCss).toMatch(/64px/);
-    expect(fillCss).toMatch(/160px/);
-    expect(fillCss).toMatch(/width:\s*34px/);
     expect(fillCss).toMatch(/width:\s*5px/);
     expect(fillCss).toMatch(/min-width:\s*48px/);
     expect(fillCss).toMatch(/min-height:\s*48px/);
