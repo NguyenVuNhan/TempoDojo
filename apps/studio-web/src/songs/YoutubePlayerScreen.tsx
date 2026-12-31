@@ -1383,17 +1383,12 @@ export function YoutubePlayerScreen({
           running={activeTrainer !== null}
           pass={trainer.pass}
           hint={listed ? LISTED_HINT : undefined}
+          noLoop={!abReady}
           onSlide={setLive}
           onSpeed={chooseSpeed}
           onCancel={() => setLive(null)}
           onTrainer={handleTrainerChange}
-        >
-          {current.trainer && !abReady && (
-            <div className="field">
-              <p className="deck-hint">Set A and B on the timeline to start the trainer.</p>
-            </div>
-          )}
-        </SpeedPanel>
+        />
       </Sheet>
 
       <Sheet open={optionsOpen} title="Song options" onClose={() => setOptionsOpen(false)}>

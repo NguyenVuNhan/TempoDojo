@@ -260,3 +260,11 @@ it.each([
   key(arrow);
   expect(update).not.toHaveBeenCalled();
 });
+
+it('without A and B says only that they are needed', async () => {
+  await setup({ trainer: { startPercent: 70, targetPercent: 80, stepPercent: 5, everyPasses: 1 } });
+  press(/^Speed/);
+  expect(screen.getAllByText('Set A and B on the timeline to start the trainer.')).toHaveLength(1);
+  expect(screen.queryByText('Turn on Loop to start the trainer.')).toBeNull();
+  expect(screen.getByText('Set A and B on the timeline to start the trainer.').closest('.field')?.querySelector('input[type="checkbox"]')).toBeTruthy();
+});

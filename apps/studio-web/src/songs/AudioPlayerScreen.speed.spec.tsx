@@ -154,3 +154,10 @@ it('switching the trainer on also turns Loop on when a loop exists', async () =>
   await waitFor(() => expect(player.setLoop).toHaveBeenLastCalledWith({ a: 2, b: 3 }));
   expect(screen.getByRole('slider', { name: 'Trainer start' })).toBeTruthy();
 });
+
+it('without A and B says only that they are needed', async () => {
+  await setup({ trainer: { startPercent: 70, targetPercent: 80, stepPercent: 5, everyPasses: 1 } });
+  press(/^Speed/);
+  expect(screen.getByText('Set A and B on the timeline to start the trainer.')).toBeTruthy();
+  expect(screen.queryByText('Turn on Loop to start the trainer.')).toBeNull();
+});

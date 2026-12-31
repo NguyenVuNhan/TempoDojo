@@ -26,6 +26,8 @@ export interface SpeedPanelProps {
   running: boolean;
   pass: number;
   hint?: string;
+  /** The song loops between A and B, and they are not set yet. */
+  noLoop?: boolean;
   onSlide: (percent: number) => void;
   onSpeed: (percent: number) => void;
   onCancel: () => void;
@@ -51,6 +53,7 @@ export function SpeedPanel({
   running,
   pass,
   hint,
+  noLoop,
   onSlide,
   onSpeed,
   onCancel,
@@ -98,6 +101,7 @@ export function SpeedPanel({
 
   const summary = () => {
     if (!trainer) return null;
+    if (noLoop) return 'Set A and B on the timeline to start the trainer.';
     if (!running) return 'Turn on Loop to start the trainer.';
     const { startPercent: from, targetPercent: to, stepPercent, everyPasses } = trainer;
     const every = everyPasses === 1 ? 'pass' : `${everyPasses} passes`;
