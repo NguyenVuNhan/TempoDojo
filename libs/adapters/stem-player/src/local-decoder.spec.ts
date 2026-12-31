@@ -20,7 +20,7 @@ class TestWorker {
     const event = new MessageEvent('message', { data: structuredClone(data, { transfer }) });
     queueMicrotask(() => this.onmessage?.(event));
   });
-  postMessage(data: unknown, transfer: Transferable[] = []) {
+  postMessage(data: Parameters<TestWorker['receive']>[0], transfer: Transferable[] = []) {
     const request = structuredClone(data, { transfer });
     queueMicrotask(() => this.receive(request));
   }
@@ -109,6 +109,11 @@ test.each(['cbr-44k1', 'mono-44k1', 'stereo-48k', 'vbr-xing'])('trimDelayOnce %s
   expect(info.frames).toBe(44100 * 2.5);
 });
 
+test.each([[44100, 1], [44100, 2], [48000, 2]])('WAV reference %i Hz %i channels', async (rate, channels) => {
+  const result = await reference(wav(2.5, rate, channels));
+  expect(result.info.frames).toBe(110250);
+});
+
 test('badHeader', async () => {
   const float = wav();
   float[20] = 3;
@@ -138,7 +143,7 @@ test('abortSeek', async () => {
   const decoder = await openDecoder(input, index);
   const original = input.read;
   const controller = new AbortController();
-  input.read = async (...args) => {
+  input.read = async () => {
     input.read = original;
     controller.abort();
     return new Promise(() => undefined);
@@ -147,4 +152,93 @@ test('abortSeek', async () => {
   expect((await decoder.read(0, signal)).length).toBe(441000);
   decoder.close();
   expect(terminated).toHaveBeenCalledTimes(2);
+});
+
+function tagged(art?: Uint8Array) {
+  function frame(id: string, data: Uint8Array) {
+    const head = Buffer.alloc(10);
+    head.write(id);
+    head.writeUInt32BE(data.length, 4);
+    return Buffer.concat([head, data]);
+  }
+  const body = Buffer.concat([
+    frame('TIT2', Buffer.from('\0Warm up')),
+    frame('TPE1', Buffer.from('\0Studio')),
+    ...(art ? [frame('APIC', Buffer.concat([Buffer.from('\0image/png\0\x03\0'), art]))] : []),
+  ]);
+  const header = new Uint8Array([73, 68, 51, 3, 0, 0, 0, 0, body.length >> 7, body.length & 127]);
+  return new File([header, body, fixture('vbr-noxing').slice(45)], 'test.mp3');
+}
+
+test('reads ID3 title and artist without decoding a picture over four megapixels', async () => {
+  const decode = vi.fn();
+  vi.stubGlobal('createImageBitmap', decode);
+  const png = Buffer.from('89504e470d0a1a0a0000000d494844520000080000000800', 'hex');
+  const result = await inspectAudio(tagged(png), signal);
+  expect(result.title).toBe('Warm up');
+  expect(result.info.artist).toBe('Studio');
+  expect(decode).not.toHaveBeenCalled();
+  expect(result.cover).toBeUndefined();
+});
+
+test('scans across encoded windows and reopens without scanning the middle', async () => {
+  const tone = fixture('vbr-noxing').slice(45);
+  const input = source(new Uint8Array(Buffer.concat(Array(60).fill(tone))));
+  const index = await reindexAudio(input, 'mp3', signal);
+  expect(index.points.length).toBeGreaterThan(100);
+  const read = vi.spyOn(input, 'read');
+  const decoder = await openDecoder(input, index);
+  expect(read.mock.calls.length).toBeLessThanOrEqual(2);
+  const sought = await decoder.read(5, signal);
+  expect(sought.some(x => x !== 0)).toBe(true);
+  const codec = await openCodec(wasm(), input, signal);
+  const sequential = await codec.range(0, 6 * PIECE_FRAMES, false, signal);
+  expect(sought.every((x, i) => Math.abs(x - sequential[10 * PIECE_FRAMES + i]) <= 2)).toBe(true);
+  decoder.close();
+}, 10000);
+
+test('rejects oversized files before reading, and rejects a format mismatch', async () => {
+  const read = vi.fn();
+  await expect(reindexAudio({ size: 300000001, read }, 'wav', signal)).rejects.toThrow(/300 MB/);
+  expect(read).not.toHaveBeenCalled();
+  await expect(reindexAudio(source(wav()), 'mp3', signal)).rejects.toThrow(/PCM WAV/);
+});
+
+test('a broken ID3 length does not hide the playable MP3', async () => {
+  const bytes = fixture('vbr-noxing');
+  bytes.set([127, 127, 127, 127], 6);
+  const result = await inspectAudio(new File([bytes], 'Practice.mp3'), signal);
+  expect(result.title).toBe('Practice');
+  expect(result.info.frames).toBeGreaterThan(88200);
+});
+
+test('resizes accepted art to 256 px and closes the bitmap', async () => {
+  const close = vi.fn();
+  const canvas = {
+    width: 0, height: 0,
+    getContext: () => ({ drawImage: vi.fn() }),
+    toBlob: (callback: (blob: Blob) => void) => callback(new Blob(['small'])),
+  };
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 1024, height: 512, close }));
+  vi.stubGlobal('document', { createElement: () => canvas });
+  const png = Buffer.from('89504e470d0a1a0a0000000d494844520000040000000200', 'hex');
+  const result = await inspectAudio(tagged(png), signal);
+  expect(result.cover?.size).toBe(5);
+  expect([canvas.width, canvas.height]).toEqual([256, 128]);
+  expect(close).toHaveBeenCalledOnce();
+});
+
+test('checks the duration from WAV frames without reading the payload', async () => {
+  const size = 44 + 10801 * 8000 * 2;
+  const header = wav(1, 8000);
+  const view = new DataView(header.buffer);
+  view.setUint32(4, size - 8, true);
+  view.setUint32(40, size - 44, true);
+  const read = vi.fn(async (offset: number, length: number) => {
+    const block = new Uint8Array(length);
+    block.set(header.subarray(offset, offset + length));
+    return block;
+  });
+  await expect(reindexAudio({ size, read }, 'wav', signal)).rejects.toThrow(/three hours.*10801/);
+  expect(read.mock.calls.length).toBeLessThan(4);
 });
