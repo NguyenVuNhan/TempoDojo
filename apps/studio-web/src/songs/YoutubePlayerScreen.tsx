@@ -764,7 +764,10 @@ export function YoutubePlayerScreen({
   const chooseSpeed = (percent: number) => {
     setLive(null);
     // With only the marks, a quick speed chosen before the refusal plays the nearest one: that is what is kept.
-    persist({ lastPercent: listed ? snapSpeed(percent, steps) : percent });
+    const kept = listed ? snapSpeed(percent, steps) : percent;
+    persist({ lastPercent: kept });
+    // Nothing changes for the effect, but YouTube may be playing another speed than the one asked for.
+    if (kept === sentRef.current && !hearing.current) videoRef.current?.setRate(kept / 100);
   };
 
   const nudgeRate = (delta: number) => {

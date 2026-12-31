@@ -239,3 +239,14 @@ it('counts the speed played for the quick speeds', async () => {
   await act(() => vi.advanceTimersByTimeAsync(11_000));
   expect(kv.rows.get('speed-use')).toHaveProperty('80');
 });
+
+it('choosing the stored speed asks for it again when YouTube plays another', async () => {
+  const { video, update } = await setup({ lastPercent: 80 });
+  video.say(1);
+  press(/^Speed/);
+  expect(big()).toBe('100 %');
+  press('80 %');
+  expect(video.setRate).toHaveBeenLastCalledWith(0.8);
+  expect(big()).toBe('80 %');
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 80 }));
+});
