@@ -1,6 +1,6 @@
 import type { Bars } from './bars';
 import { familyOf, type withMarks } from './marks';
-import type { DrumSheet, SheetBar, SheetBeat, SheetNote, SheetPlace } from './types';
+import type { DrumSheet, Hit, SheetBar, SheetBeat, SheetNote, SheetPlace } from './types';
 
 /** Minimum sureness for an unmarked hit to show as sure (from rules.md). */
 export const SURE_CUT = 0.7;
@@ -32,11 +32,24 @@ interface PlacedCandidate {
   note: MarkedNote;
 }
 
-// Match the editor's tolerance for a timestamp reconstructed from a grid place.
+/**
+ * Tells the notes a person placed from the draft's own hits. Confirming a hit keeps
+ * its time, so only a time the draft does not have was chosen by the person.
+ */
+export function handPlaced(draft: readonly Hit[]): (note: { t: number; kind: string }) => boolean {
+  const key = (t: number, kind: string) => `${t}/${familyOf(kind)}`;
+  const own = new Set(draft.map(([t, kind]) => key(t, kind)));
+  return ({ t, kind }) => !own.has(key(t, kind));
+}
+
+/** How far a hand-placed note may sit from its place after the beat map has moved. */
+const MOVED_SHARE = 1 / 64;
+
+// Every odd eighth is further than twice this from each sixteenth and triplet place.
 export function correctionGrid(shares: number[]): 'eight' | 'mixed' | undefined {
-  const exact = (x: number) => Math.abs(x - Math.round(x)) < 1e-6;
-  if (!shares.some((x) => exact(x * 8) && Math.round(x * 8) % 2 === 1)) return;
-  return shares.some((x) => exact(x * 6) && Math.round(x * 6) % 3 !== 0) ? 'mixed' : 'eight';
+  const near = (x: number, n: number) => Math.abs(x - Math.round(x * n) / n) <= MOVED_SHARE + 1e-9;
+  if (!shares.some((x) => near(x, 8) && Math.round(x * 8) % 2 === 1)) return;
+  return shares.some((x) => near(x, 6) && Math.round(x * 6) % 3 !== 0) ? 'mixed' : 'eight';
 }
 
 function subdivision(points: number[], span: number, unit: 4 | 8): 1 | 2 | 3 | 4 | 6 | 8 {
@@ -112,7 +125,11 @@ function isBetter(cand: PlacedCandidate, prev: PlacedCandidate): boolean {
   return cand.note.sure > prev.note.sure;
 }
 
-export function buildSheet(notes: ReturnType<typeof withMarks>, bars: Bars): DrumSheet {
+export function buildSheet(
+  notes: ReturnType<typeof withMarks>,
+  bars: Bars,
+  draft: readonly Hit[] = [],
+): DrumSheet {
   const numberOffset = bars.pickup ? 0 : 1;
   const flatBeats: FlatBeat[] = [];
   const barOffsets: number[] = [];
@@ -157,11 +174,14 @@ export function buildSheet(notes: ReturnType<typeof withMarks>, bars: Bars): Dru
     rawGroups[idx].push({ x, note });
   }
 
-  // An exact hand-placed 32nd needs no corroborating draft hits. If the
-  // player also placed triplets, retain the existing best-fit subdivision.
+  // A hand-placed 32nd needs no corroborating draft hits. If the player also
+  // placed triplets, retain the existing best-fit subdivision.
+  const byHand = handPlaced(draft);
   const grids = rawGroups.map((group) =>
     bars.unit === 4
-      ? correctionGrid(group.filter((item) => item.note.said).map((item) => item.x))
+      ? correctionGrid(
+          group.filter((item) => item.note.said && byHand(item.note)).map((item) => item.x),
+        )
       : undefined,
   );
   const subdivs = flatBeats.map((beat, idx) =>
@@ -205,7 +225,8 @@ export function buildSheet(notes: ReturnType<typeof withMarks>, bars: Bars): Dru
       const bucket = placed[targetBeat][slot];
       const cand: PlacedCandidate = { dist, sure, note };
       const existing = bucket.get(fam);
-      if (existing && grids[targetBeat]) {
+      // A draft note nobody confirmed stays a guess: it never joins a confirmed one.
+      if (existing && grids[targetBeat] && note.said && existing.note.said) {
         // Keep the winning field's timing and strokes, and show every distinct drum.
         const [winner, other] = isBetter(cand, existing) ? [cand, existing] : [existing, cand];
         const also = new Set([

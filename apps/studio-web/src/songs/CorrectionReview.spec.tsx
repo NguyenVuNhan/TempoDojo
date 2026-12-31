@@ -174,3 +174,19 @@ it('keeps the original times when approving two toms printed on one stem', async
   tap('Bar is right');
   expect(queued().at(-1)).toEqual({ say: 'right', bar, notes: [...notes].reverse(), signs: [] });
 });
+
+const triplet: Hit[] = [0, 0.19, 0.3].map(t => [t, 'snare', 1, 0.4]);
+
+it('keeps STEM triplets after confirming the grey middle note', async () => {
+  await setup(triplet);
+  expect(button('Notes 3')).toBeTruthy();
+  tap('Snare, 1 trip, unsure');
+  expect(button('Notes 3')).toBeTruthy();
+});
+
+it('keeps STEM triplets after "Bar is right"', async () => {
+  await setup(triplet);
+  tap('Bar is right');
+  tap('Previous bar');
+  expect(button('Notes 3')).toBeTruthy();
+});

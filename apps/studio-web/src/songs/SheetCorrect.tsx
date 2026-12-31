@@ -331,6 +331,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange, onSwell }: Shee
               // After entering conflicting subdivisions, follow the engraved grid.
               if (stamp !== undefined && sheet.unit === 4 && divisions[current.t]) {
                 const shares = [...(tools.corrections ?? []), ...notes.filter(note => note.say === 'is')]
+                  .filter(note => tools.byHand?.(note))
                   .map(note => (note.t - current.t) / grid.span)
                   .filter(x => x >= 0 && x < 1);
                 if (correctionGrid(shares) === 'mixed') {
