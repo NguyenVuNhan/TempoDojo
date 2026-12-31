@@ -1,4 +1,9 @@
 import 'fake-indexeddb/auto';
+import {
+  ZipReader,
+  BlobReader,
+  Uint8ArrayWriter,
+} from '@zip.js/zip.js/lib/zip-core-native.js';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
@@ -9,6 +14,19 @@ import {
   createArchive,
   type BackupMode,
 } from './index';
+
+async function fixture() {
+  const reader = new ZipReader(new BlobReader(await write()), {
+    useWebWorkers: false,
+  });
+  const entries: Record<string, Uint8Array> = {};
+  for (const entry of await reader.getEntries()) {
+    if (!entry.directory)
+      entries[entry.filename] = await entry.getData(new Uint8ArrayWriter());
+  }
+  await reader.close();
+  return entries;
+}
 
 const fresh = () => createDexieRepositories(crypto.randomUUID());
 let a: ReturnType<typeof fresh>, b: typeof a;
@@ -241,21 +259,17 @@ it('oversizedEntry', async () => {
 });
 it('wrongDigest', async () => {
   await save(a);
-  const entries = unzipSync(
-    new Uint8Array(await (await write()).arrayBuffer()),
-  );
+  const entries = await fixture();
   entries['audio/track'][0] ^= 1;
   await refused(zipSync(entries));
 }, 20000);
 it('refuses unknown kinds', async () => {
-  const entries = unzipSync(
-    new Uint8Array(await (await write()).arrayBuffer()),
-  );
+  const entries = await fixture();
   entries['records.ndjson'] = strToU8('{"kind":"future","value":{}}\n');
   await refused(zipSync(entries), 'newer-version');
 });
 it('crossFourGiB', async () => {
-  const size = 288 * 1024 * 1024;
+  const size = 274 * 1024 * 1024;
   for (let i = 0; i < 15; i++)
     await a.songs.put({
       ...song,
@@ -266,17 +280,22 @@ it('crossFourGiB', async () => {
   let sent = 0,
     produced = 0,
     peak = 0;
-  a.audio.open = async () => ({
-    index,
-    source: {
-      size,
-      async read(offset, length) {
-        produced += length;
-        peak = Math.max(peak, produced - sent, length);
-        return new Uint8Array(length).fill(offset >>> 20);
+  // Generate one repeating block on demand per track. Count every requested
+  // byte through to sink acceptance even when the backing storage is reused.
+  a.audio.open = async (key) => {
+    let block: Uint8Array | undefined;
+    return {
+      index,
+      source: {
+        size,
+        async read(_offset, length) {
+          produced += length;
+          peak = Math.max(peak, produced - sent, length);
+          return (block ??= new Uint8Array(length).fill(Number(key)));
+        },
       },
-    },
-  });
+    };
+  };
   const estimate = await archive(a).estimate('with-songs');
   await archive(a).write(
     'with-songs',
@@ -291,4 +310,193 @@ it('crossFourGiB', async () => {
   expect(sent).toBeGreaterThan(2 ** 32);
   expect(Math.abs(estimate - sent)).toBeLessThan(65536);
   expect(peak).toBeLessThanOrEqual(32 * 1024 * 1024);
+}, 20000);
+it('holds the recovery lock until the decision and rolls back a failed swap', async () => {
+  await save(a);
+  await save(b, { ...song, id: 'before' });
+  const staged = await archive(b).stage([await write()], job);
+  const session = (await b.db.restoreRows.toCollection().first())?.session;
+  await navigator.locks.request(
+    'tempodojo:' + b.db.name + ':audio:' + session,
+    { ifAvailable: true },
+    (lock) => {
+      expect(lock).toBeNull();
+    },
+  );
+  const tab = createDexieRepositories(b.db.name);
+  try {
+    await tab.db.open();
+    expect(await tab.db.restoreRows.count()).toBeGreaterThan(0);
+    expect(await tab.db.songs.get('before')).toBeTruthy();
+    b.db.songs.hook('creating', () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    });
+    await expect(staged.apply()).rejects.toThrow(
+      "We couldn't restore this backup. Nothing changed.",
+    );
+    expect(await tab.db.events.get('old')).toBeTruthy();
+    expect(await tab.db.restoreRows.count()).toBe(0);
+    expect(await tab.db.audioBlocks.count()).toBe(2);
+    expect(await tab.audio.open(song.fileId)).toBeTruthy();
+    expect(await tab.db.songs.get('before')).toBeTruthy();
+  } finally {
+    tab.db.close();
+  }
+}, 20000);
+it('rejects traversal, missing parts, unexpected versions and insufficient space', async () => {
+  const zip = await write();
+  await refused(new Uint8Array(await zip.slice(0, -10).arrayBuffer()));
+  await refused(
+    zipSync({ 'tempodojo.json': strToU8('{"version":4}') }),
+    'newer-version',
+  );
+  await refused(
+    zipSync({
+      'tempodojo.json': strToU8(JSON.stringify(legacy)),
+      'files/../secret': new Uint8Array(),
+    }),
+  );
+  vi.stubGlobal('navigator', {
+    storage: { estimate: async () => ({ usage: 100, quota: 101 }) },
+  });
+  await refused(oldZip());
+}, 20000);
+it('stops a changing export and aborts its sink', async () => {
+  const abort = vi.fn();
+  let first = true;
+  await expect(
+    archive(a).write(
+      'with-songs',
+      new WritableStream({
+        abort,
+        async write() {
+          if (first) {
+            first = false;
+            await a.kv.set('prefs', {});
+          }
+        },
+      }),
+      job,
+    ),
+  ).rejects.toThrow(/changed/);
+  expect(abort).toHaveBeenCalledOnce();
+}, 20000);
+it('checks row and file limits on both paths', async () => {
+  const entries = await fixture();
+  entries['records.ndjson'] = new Uint8Array(8 * 1024 * 1024).fill(32);
+  await refused(zipSync(entries));
+  await a.songs.put({ ...song, audio: { ...song.audio, size: 300000001 } });
+  await expect(write()).rejects.toThrow(/limit/);
+  await a.songs.put({ ...song, title: 'x'.repeat(8 * 1024 * 1024) });
+  await expect(write('without-songs')).rejects.toThrow(/limit/);
+}, 20000);
+it('rejects dangling references and inconsistent counts', async () => {
+  await save(a);
+  const entries = await fixture();
+  delete entries['audio/track'];
+  await refused(zipSync(entries));
+  await refused(
+    zipSync({
+      'tempodojo.json': strToU8(
+        JSON.stringify({
+          ...legacy,
+          version: 2,
+          songs: [{ ...song, kind: 'gp' }],
+          files: [],
+        }),
+      ),
+    }),
+  );
+}, 20000);
+it('streams escaped legacy fields across chunk boundaries', async () => {
+  const title = '[}"\\,🎵'.repeat(50000);
+  await a.songs.put({ ...song, title, kind: 'pdf', audio: undefined });
+  await a.files.put({
+    id: song.fileId,
+    name: 'music.pdf',
+    type: 'application/pdf',
+    size: 3,
+    bytes: bytes.slice(0, 3),
+    addedAt: 1,
+  });
+  await (await archive(b).stage([file(await exportBackup(a))], job)).apply();
+  expect((await b.songs.get(song.id))?.title).toEqual(title);
+  expect(await b.files.all()).toEqual(await a.files.all());
+}, 20000);
+it('rejects truncated or malformed JSON and invalid record shapes', async () => {
+  const manifest = JSON.stringify(legacy);
+  for (const text of [
+    manifest + '"trailing"',
+    manifest.replace('"events":[]', '"events":[{"id":"e"}]'),
+    manifest.replace('"events":[]', '"events":[,]'),
+  ]) {
+    await refused(zipSync({ 'tempodojo.json': strToU8(text) }));
+  }
+});
+it('keeps practice, settings, song and log but excludes private storage', async () => {
+  await a.kv.set('activation', 'secret');
+  await a.kv.set('upload', 'private');
+  await save(a, { ...song, stem: { id: 'hidden', ready: true, drums: true } });
+  await a.events.add({
+    id: 'e',
+    type: 'play',
+    source: { kind: 'song', songId: song.id },
+    at: 123,
+  });
+  await a.prefs.save({
+    weeklyTarget: { minutes: 10, sessions: 1 },
+    hasDoublePedal: true,
+  });
+  const entries = await fixture();
+  const text = new TextDecoder().decode(entries['records.ndjson']);
+  expect(text).not.toMatch(/hidden|private|secret|points|cover/);
+  const restored = await archive(b).stage([file(zipSync(entries))], job);
+  await restored.apply();
+  expect(await b.events.all()).toEqual(await a.events.all());
+  expect(await b.prefs.load()).toEqual(await a.prefs.load());
+  expect(await b.kv.get('activation')).toBe('secret');
+}, 20000);
+
+it('cleans up a restore that a closed page left behind', async () => {
+  await save(a);
+  await save(b, { ...song, id: 'before' });
+  // A page that is gone holds no lock: grant it without keeping it.
+  vi.stubGlobal('navigator', {
+    locks: {
+      request: async (
+        _name: string,
+        _options: unknown,
+        granted: (lock: object) => unknown,
+      ) => {
+        void granted({});
+      },
+    },
+  });
+  await archive(b).stage([await write()], job);
+  expect(await b.db.audioBlocks.count()).toBe(4);
+  b.db.close();
+  const next = createDexieRepositories(b.db.name);
+  try {
+    await next.db.open();
+    expect(await next.db.restoreRows.count()).toBe(0);
+    expect(await next.db.audioFiles.count()).toBe(1);
+    expect(await next.db.audioBlocks.count()).toBe(2);
+    expect(await next.songs.get('before')).toBeTruthy();
+  } finally {
+    next.db.close();
+    await b.db.open();
+  }
+}, 20000);
+it('restores record ids that never become paths', async () => {
+  const preset = {
+    id: 'old:preset/1',
+    name: 'Old',
+    settings: {},
+    updatedAt: 1,
+  };
+  const zip = zipSync({
+    'tempodojo.json': strToU8(JSON.stringify({ ...legacy, presets: [preset] })),
+  });
+  await (await archive(b).stage([file(zip)], job)).apply();
+  expect(await b.db.presets.toArray()).toEqual([preset]);
 }, 20000);
