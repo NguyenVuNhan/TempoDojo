@@ -168,11 +168,12 @@ it('keeps speed changes in one-percent steps within the audio limits', async () 
   const { player, saved } = await setup({ lastPercent: 199 });
   press('Play');
   press(/^Speed/);
-  press('Faster by 1 %');
-  press('Faster by 5 %');
-  expect(player.setRate).toHaveBeenLastCalledWith(2);
+  // Above the track the first change comes inside 50 to 150.
   press('Slower by 1 %');
-  expect(await saved()).toMatchObject({ lastPercent: 199 });
+  press('Faster by 1 %');
+  expect(player.setRate).toHaveBeenLastCalledWith(1.5);
+  press('Slower by 1 %');
+  expect(await saved()).toMatchObject({ lastPercent: 149 });
   expect(player.play).toHaveBeenCalledOnce();
   expect(player.pause).not.toHaveBeenCalled();
 }, 20000);
@@ -188,7 +189,7 @@ it('saves count in without an anchor and keeps click unavailable', async () => {
   press('Done');
   expect(player.setGrid).toHaveBeenLastCalledWith([], 110, true);
   expect(screen.queryByRole('button', { name: 'Click' })).toBeNull();
-  expect(await saved()).toMatchObject({ lastPercent: 25, bpm: 110, audio: { oneSec: null, countIn: true } });
+  expect(await saved()).toMatchObject({ lastPercent: 50, bpm: 110, audio: { oneSec: null, countIn: true } });
 }, 20000);
 
 const chorus = { ...section, id: '2', name: 'Chorus', range: { kind: 'time' as const, startSec: 4, endSec: 9 } };

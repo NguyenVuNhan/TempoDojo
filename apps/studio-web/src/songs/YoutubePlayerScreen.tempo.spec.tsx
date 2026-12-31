@@ -147,7 +147,7 @@ describe('YoutubePlayerScreen following tempo', () => {
     expect(headBpm()).toBe('97');
 
     openSheet('Speed');
-    fireEvent.click(screen.getByRole('radio', { name: '50%' }));
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Speed' }), { key: 'Home' });
     expect(headBpm()).toBe('49');
 
     player.t = 20;
