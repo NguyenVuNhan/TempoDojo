@@ -183,11 +183,11 @@ def test_sending_twice_and_duplicate_ids_in_one_batch(env, monkeypatch):
     use_spy = Mock(wraps=env.nas.database.use)
     monkeypatch.setattr(env.nas.database, "use", use_spy)
     song = env.nas.library.get(song_id)
-    assert env.sheets.news(person.id, song) == {"state": "ready", "run": run_id, "marksAt": dup_ms}
+    assert env.sheets.news(person.id, song) == {"state": "ready", "run": run_id, "marksAt": dup_ms, "writes": 2}
     assert env.sheets.answer(person.id, song)["marks"] == [*batch, dup_mark]
     assert use_spy.call_count == 0
 
-    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_id, "marksAt": dup_ms}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_id, "marksAt": dup_ms, "writes": 2}
     sheet_body = person.http.get(sheet_url).json()
     assert sheet_body["marksAt"] == dup_ms
     assert sheet_body["marks"] == [*batch, dup_mark]
@@ -247,7 +247,7 @@ def test_two_people_stay_isolated_and_cannot_claim_others_ids(env):
     assert res_max.json() == {"kept": ["shared-id", "max-only"], "marksAt": now_ms}
 
     # Ana sees no marks and marksAt 0.
-    assert ana_p.http.get(f"/app/v1/songs/{ana_entry}").json()["sheet"] == {"state": "ready", "run": run_id, "marksAt": 0}
+    assert ana_p.http.get(f"/app/v1/songs/{ana_entry}").json()["sheet"] == {"state": "ready", "run": run_id, "marksAt": 0, "writes": 2}
     assert ana_p.http.get(f"/app/v1/songs/{ana_entry}/sheet").json()["marks"] == []
 
     # Ana sends a colliding mark ID alone -> not in kept, marksAt stays 0.

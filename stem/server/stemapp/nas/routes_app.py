@@ -218,7 +218,7 @@ def create_app_api(
             raise HTTPException(422, "This sheet update is too big.")
         try:
             body = json.loads(raw, parse_constant=lambda _: (_ for _ in ()).throw(ValueError()))
-        except ValueError:
+        except (ValueError, RecursionError):
             raise HTTPException(422, "The sheet update must be valid JSON.") from None
         return await run_in_threadpool(sheets.save, request.state.person.id, song, body)
 
