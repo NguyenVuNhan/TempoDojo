@@ -12,6 +12,7 @@ import { copyPractice, type AudioIndex, type AudioSong, type Song } from '@tempo
 import {
   createDexieRepositories,
   exportBackup,
+  readBackup,
   createArchive,
   type BackupMode,
 } from './index';
@@ -718,4 +719,18 @@ it('videoTransferThenRestore keeps the copied practice and the recording', async
   expect(await b.songs.get('video')).toEqual(video);
   const opened = await b.audio.open('track');
   expect(await opened?.source.read(0, bytes.length, signal)).toEqual(bytes);
+});
+
+it('the single-file reader says a streamed backup is newer, not damaged', async () => {
+  await save(a);
+  const made = new Uint8Array(await (await write()).arrayBuffer());
+  await expect(readBackup(made)).rejects.toMatchObject({ code: 'newer-version' });
+  await expect(readBackup(made.slice(0, 500))).rejects.toMatchObject({ code: 'newer-version' });
+});
+
+it('says newer, not damaged, for a later format with entries this version does not know', async () => {
+  const later = zipSync({ 'tempodojo.json': strToU8('{"version":4}'), 'covers/one': strToU8('x') });
+  await expect(archive(b).stage([file(later)], job)).rejects.toMatchObject({ code: 'newer-version' });
+  const same = zipSync({ 'tempodojo.json': strToU8(JSON.stringify(legacy)), 'covers/one': strToU8('x') });
+  await expect(archive(b).stage([file(same)], job)).rejects.toMatchObject({ code: 'corrupt' });
 });
