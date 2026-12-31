@@ -193,6 +193,11 @@
   grid-column: auto;
 }
 
+/* Keep the section shortcut clear of the wider elapsed time, including before beat one. */
+.local-recording:has(.audio-clock [aria-label='Elapsed time']) .fill-now {
+  max-width: 44%;
+}
+
 .song-screen.local-recording[data-fill] .audio-details p[aria-label] {
   font-size: clamp(1.25rem, 8vmin, 2.5rem);
 }
