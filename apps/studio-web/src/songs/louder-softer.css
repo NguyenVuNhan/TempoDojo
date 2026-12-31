@@ -1,0 +1,167 @@
+.sheet-stage[aria-modal]:has(.swell-open, .louder-softer) .gp-score {
+  padding-block: 0 18px;
+}
+
+@media (orientation: portrait) and (min-height: 600px) {
+  .sheet-stage[aria-modal]:has(.swell-open, .louder-softer) .correct-hearing {
+    padding-bottom: 6px;
+  }
+}
+
+.sheet-stage .correct-actions .swell-open,
+.sheet-stage .swell-keys button:has(svg) {
+  display: flex;
+  justify-content: center;
+  gap: 7px;
+  padding-inline: 2px;
+}
+
+.swell-open svg,
+.swell-keys svg {
+  width: 22px;
+  height: 10px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+
+.louder-softer {
+  /* Match the beat buttons, counts, five fields and actions in the regular editor. */
+  height: calc(1px + 8px + 48px + 22px + 5 * 48px + 6 * var(--correct-gap) + 72px);
+  display: grid;
+  grid-template: 48px auto auto minmax(90px, 1fr) auto / minmax(0, 1fr);
+}
+
+.sheet-stage .louder-softer .beat-choices button:last-child {
+  flex: 1;
+}
+
+.louder-softer p {
+  margin: 0;
+  font-size: 0.875rem;
+  line-height: 28px;
+  white-space: nowrap;
+}
+
+.swell-counts,
+.swell-columns,
+.swell-keys {
+  display: grid;
+  gap: 6px;
+}
+
+.swell-counts {
+  margin-block: var(--correct-gap);
+  text-align: center;
+  color: var(--fg-soft);
+  font: 700 0.875rem/20px var(--font);
+}
+
+.sheet-stage[aria-modal] .swell-columns button {
+  position: relative;
+  container-type: inline-size;
+  height: 100%;
+  align-self: stretch;
+  padding: 7px min(2vw, 7px) 24px;
+  grid-template: repeat(5, 1fr) / 1fr;
+  gap: 4px;
+  background: transparent;
+  border-color: color-mix(in srgb, var(--edge) 60%, transparent);
+}
+
+.sheet-stage[aria-modal] .swell-columns .marked {
+  background: var(--lime-fill);
+  border-color: var(--lime-edge);
+}
+
+.sheet-stage[aria-modal] .swell-columns .endpoint,
+.sheet-stage .swell-keys button[aria-pressed='true'] {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: var(--bg);
+}
+
+.swell-columns span {
+  place-self: stretch;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--fg) 16%, var(--bg));
+}
+
+.swell-columns .hit {
+  background: var(--fg);
+}
+
+.swell-columns .endpoint span {
+  background: color-mix(in srgb, var(--bg) 18%, transparent);
+}
+
+.swell-columns .endpoint .hit {
+  background: var(--bg);
+}
+
+.swell-columns em {
+  position: absolute;
+  bottom: 6px;
+  font: 700 clamp(0.5625rem, 28cqi, 0.8125rem)/1 var(--font);
+}
+
+.swell-keys {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  padding-block: 6px 12px;
+}
+
+.swell-keys .wide {
+  grid-column: 1 / -1;
+}
+
+.swell-keys small {
+  font-size: 0.8125rem;
+}
+
+@media (max-width: 359px) {
+  .sheet-stage .correct-actions .swell-open,
+  .louder-softer p {
+    font-size: 0.75rem;
+  }
+
+  .sheet-stage .correct-actions .swell-open {
+    gap: 3px;
+  }
+
+  .swell-keys small {
+    font-size: 0.75rem;
+  }
+}
+
+@media (max-height: 599px) and (orientation: portrait), (max-height: 369px) {
+  .louder-softer {
+    height: calc(1px + 2px + 48px + 16px + 5 * 48px + 6 * var(--correct-gap) + 52px);
+  }
+
+  .louder-softer p,
+  .swell-counts {
+    line-height: 20px;
+  }
+
+  .swell-keys {
+    row-gap: 4px;
+    padding-block: 4px 1px;
+  }
+}
+
+@media (orientation: landscape) {
+  .louder-softer {
+    height: auto;
+  }
+
+  .swell-keys {
+    padding-bottom: 0;
+  }
+
+  /* Keep the left-hand score and hearing row in place when the actions move right. */
+  .sheet-stage[aria-modal]:has(.louder-softer)::after {
+    content: '';
+    grid-area: actions;
+    height: 72px;
+  }
+}

@@ -3,10 +3,12 @@ import {
   buildSheet,
   lastMark,
   steadyBars,
+  swellsOf,
   unsteadyShare,
   withMarks,
   type DrumSheet,
   type SheetMark,
+  type SheetNote,
 } from '@tempodojo/core-drumsheet';
 import { feltBeats, type Song } from '@tempodojo/core-songlab';
 import { StemError, type StemSong } from '@tempodojo/stem-player';
@@ -18,9 +20,14 @@ export type NewMark = {
 }[SheetMark['say']];
 
 export interface SheetTools {
+  writes: boolean;
   state: 'absent' | 'waiting' | 'none' | 'doubtful' | 'ready';
   doubt: 'soft' | 'few' | 'bars' | null;
   sheet: DrumSheet | null;
+  /** Confirmed hits before the score rounds them to its inferred subdivisions. */
+  corrections?: SheetNote[];
+  /** All hits before engraving, including drafts grouped into another field. */
+  hits?: readonly Pick<SheetNote, 't' | 'kind'>[];
   marks: SheetMark[];
   /** Reconstruct a past correction from the same hits and timing. */
   sheetWith: (marks: SheetMark[]) => DrumSheet | null;
@@ -36,8 +43,13 @@ const MAX_BATCH = 50;
 const MAX_BODY_BYTES = 15_000;
 const encoder = new TextEncoder();
 
-function batchOf(unsent: SheetMark[]): SheetMark[] {
+function batchOf(unsent: SheetMark[], writes: boolean): SheetMark[] {
   const marks = unsent.slice(0, MAX_BATCH);
+  // A downgraded server refuses the entire batch. Keep new statements queued in order.
+  if (!writes) {
+    const first = marks.findIndex(mark => mark.say === 'swell' || 'also' in mark || 'signs' in mark);
+    if (first >= 0) marks.splice(first);
+  }
   while (marks.length && encoder.encode(JSON.stringify({ marks })).length >= MAX_BODY_BYTES) {
     marks.pop();
   }
@@ -71,15 +83,22 @@ function lastStep(marks: SheetMark[]): SheetMark[] {
 }
 
 function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, 'say' | 'undo' | 'look'> {
-  const empty = { sheet: null, marks: [], sheetWith: () => null, grey: 0, doubt: null, canUndo: false };
+  const writes = (row?.answer.writes ?? 0) >= 2;
+  const empty = { writes, sheet: null, marks: [], sheetWith: () => null, grey: 0, doubt: null, canUndo: false };
   if (!row) return { ...empty, state: 'absent' };
   const { answer, beats, duration } = row;
   if (answer.state !== 'ready') return { ...empty, state: answer.state };
   const bars = steadyBars(feltBeats(beats, double), duration);
   if (!bars) return { ...empty, state: 'none' };
   const marks = allMarks(row);
-  const sheetWith = (history: SheetMark[]) => buildSheet(withMarks(answer.hits, history), bars);
+  const notes = withMarks(answer.hits, marks);
+  const sheetWith = (history: SheetMark[]) => ({
+    ...buildSheet(history === marks ? notes : withMarks(answer.hits, history), bars),
+    swells: swellsOf(history),
+  });
   const sheet = sheetWith(marks);
+  const corrections = notes.filter(note => note.said).map(({ t, kind, also, signs }) =>
+    ({ t, kind, also, signs, sure: true }));
   const doubt = answer.doubt ?? (unsteadyShare(bars) > 0.2 ? 'bars' : null);
   let grey = 0;
   for (const bar of sheet.bars) {
@@ -89,7 +108,7 @@ function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, '
       }
     }
   }
-  return { state: doubt ? 'doubtful' : 'ready', doubt, sheet, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
+  return { writes, state: doubt ? 'doubtful' : 'ready', doubt, sheet, corrections, hits: notes, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
 }
 
 // Marks are append-only. A GET already in flight can be missing the latest PUT.
@@ -112,9 +131,11 @@ function openSheet(
   let lastLook = -Infinity;
   let sending = false;
   let signedOut = false;
+  let needsUpgrade = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const cached = sheets.get(songId).catch(() => undefined).then(stored => {
     row = stored;
+    needsUpgrade = !!stored && stored.format !== 2;
     if (!closed) show(row);
   });
 
@@ -136,7 +157,7 @@ function openSheet(
     sending = true;
     try {
       while (row?.unsent.length) {
-        const batch = batchOf(row.unsent);
+        const batch = batchOf(row.unsent, (row.answer.writes ?? 0) >= 2);
         if (!batch.length) break;
         const { kept } = await stem.api.saveMarks(stemId, batch);
         const accepted = batch.filter(mark => kept.includes(mark.id));
@@ -191,15 +212,26 @@ function openSheet(
       if (closed || ticket !== request || song.id !== stemId || song.status !== 'ready') return;
       const news = song.sheet;
       const current = row?.answer;
+      // News advertises what this server accepts even when the draft has not changed.
+      if (current && current.writes !== news?.writes && (!needsUpgrade || (news?.writes ?? 0) < 2)) {
+        change(now => now && { ...now, answer: { ...now.answer, writes: news?.writes } });
+      }
       const timing = song.beats?.length && song.duration > 0
         ? { beats: song.beats, duration: song.duration }
         : null;
-      if (news && (news.run !== (current?.run ?? null) || news.marksAt > (current?.marksAt ?? 0))) {
+      if (news && (needsUpgrade || news.run !== (current?.run ?? null) || news.marksAt > (current?.marksAt ?? 0))) {
         const answer = await stem.api.sheet(stemId);
         if (closed || ticket !== request) return;
+        needsUpgrade = false;
         change(now => ({
           songId,
-          answer: { ...answer, marks: mergeMarks(answer.marks, now?.answer.marks ?? []) },
+          format: 2,
+          answer: {
+            ...answer,
+            // During a rollout the two requests may reach different versions.
+            ...((news.writes ?? 0) < 2 && answer.writes !== undefined && { writes: news.writes }),
+            marks: mergeMarks(answer.marks, now?.answer.marks ?? []),
+          },
           unsent: now?.unsent ?? [],
           beats: timing?.beats ?? now?.beats ?? [],
           duration: timing?.duration ?? now?.duration ?? 0,

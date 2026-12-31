@@ -42,6 +42,8 @@ export interface SheetView {
    * (bar numbers are for reading only). Null shows everything again.
    */
   setBar(at: { bar: number; beat: number } | null): void;
+  /** While correcting, highlight a pending start or a whole-kit wedge. */
+  setSwell?(at: { from: number; to?: number } | null): void;
   setLayout(layout: ScoreLayout): void;
   destroy(): void;
 }
@@ -140,6 +142,10 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
   settings.display.scale = layout.scale;
   hideNotationElements(settings, SHEET_HIDDEN_ELEMENTS);
   applyScoreColors(settings, opts.colors);
+  const fonts = settings.display.resources.elementFonts;
+  const face = "'HUD Mono', ui-monospace, 'Roboto Mono', Menlo, monospace";
+  fonts.set(alphaTab.NotationElement.EffectText, new alphaTab.model.Font(face, 14));
+  fonts.set(alphaTab.NotationElement.EffectChordNames, new alphaTab.model.Font(face, 16));
 
   let currentSheet: DrumSheet | null = null;
   let currentBuilt: BuiltSheetScore | null = null;
@@ -224,13 +230,82 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
   attachHandler();
   const offPlayerReady = api.playerReady.on(attachHandler);
 
+  let focus: { from: number; to?: number } | null = null;
+  let wedges: SVGSVGElement | null = null;
   let frameEl: HTMLDivElement | null = null;
 
   const clearBeatFrame = (): void => {
+    wedges?.remove();
+    wedges = null;
     if (frameEl) {
       frameEl.remove();
       frameEl = null;
     }
+  };
+
+  // In the single-bar view keep the wedge's opening across bar lines. alphaTab
+  // otherwise draws a complete hairpin per system, and groups its colour with
+  // other signs. The same timed bounds as the cursor also cover sparse beats.
+  const drawSwells = (host: HTMLElement, bottom: number): void => {
+    wedges?.remove();
+    wedges = null;
+    if (!currentSheet || !currentBuilt || !activeBar || !api.boundsLookup) return;
+    const bar = currentSheet.bars[activeBar.bar];
+    const pending = focus && focus.to === undefined && focus.from >= bar.from && focus.from < bar.to;
+    const ranges = currentSheet.swells?.filter(s => s.from < bar.to && s.to > bar.from) ?? [];
+    if (!pending && !ranges.length) return;
+
+    const built = currentBuilt;
+    const lookup = api.boundsLookup;
+    const points = built.barBeats[activeBar.bar].flat().flatMap(beat => {
+      const timing = built.beatMap.get(beat);
+      const bounds = lookup.findBeat(beat);
+      if (!timing || !bounds) return [];
+      const box = bounds.barBounds.masterBarBounds.visualBounds;
+      return [{ t: timing.startTime, x: bounds.onNotesX, right: box.x + box.w }];
+    });
+    const last = points.at(-1);
+    if (!last) return;
+    points.push({ t: bar.to, x: last.right, right: last.right });
+    const x = (t: number) => {
+      if (t <= bar.from) return points[0].x;
+      const i = points.findIndex(point => point.t >= t);
+      if (i < 0) return last.right;
+      if (i === 0) return points[0].x;
+      const a = points[i - 1];
+      const b = points[i];
+      return a.x + (b.x - a.x) * (t - a.t) / (b.t - a.t);
+    };
+
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.classList.add('at-sheet-swell');
+    svg.setAttribute('aria-hidden', 'true');
+    svg.style.cssText = `position:absolute;pointer-events:none;left:0;top:${bottom + 4}px;width:100%;height:16px`;
+    const line = (d: string, color: string, width: number) => {
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      path.setAttribute('fill', 'none');
+      path.setAttribute('stroke', color);
+      path.setAttribute('stroke-width', String(width));
+      svg.append(path);
+    };
+    for (let i = 0; i < ranges.length; i++) {
+      const { from, way } = ranges[i];
+      let { to } = ranges[i];
+      const chosen = focus?.from === from && focus.to === to;
+      while (!chosen && ranges[i + 1]?.from === to && ranges[i + 1].way === way && focus?.from !== to) {
+        to = ranges[++i].to;
+      }
+      const a = Math.max(bar.from, from);
+      const b = Math.min(bar.to, to);
+      const height = (t: number) => 6 * (way === 'louder' ? t - from : to - t) / (to - from);
+      line(`M${x(a)} ${8 - height(a)}L${x(b)} ${8 - height(b)}M${x(a)} ${8 + height(a)}L${x(b)} ${8 + height(b)}`,
+        chosen ? opts.colors.frame : opts.colors.note, 1.8);
+    }
+    if (pending && focus) line(`M${x(focus.from)} 2v12`, opts.colors.frame, 3);
+    host.append(svg);
+    wedges = svg;
   };
 
   const applyBeatFrame = (): void => {
@@ -276,6 +351,7 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
     if (frameEl.parentElement !== host) {
       host.appendChild(frameEl);
     }
+    drawSwells(host, barBottom);
     const padX = 4;
     const padY = 2;
     frameEl.style.left = `${Math.max(0, Math.round(minX - padX))}px`;
@@ -323,7 +399,10 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
     const endSystem = endMb.staffSystemBounds;
     if (!startSystem || !endSystem) return;
 
-    const startX = startBeat.index === 0 ? startMb.visualBounds.x : startBounds.realBounds.x;
+    const startX =
+      startBeat === currentBuilt.barBeats[startBeat.voice.bar.index][0][0]
+        ? startMb.visualBounds.x
+        : startBounds.realBounds.x;
     const endX =
       endBeat.index === endBeat.voice.beats.length - 1
         ? endMb.visualBounds.x + endMb.visualBounds.w
@@ -394,7 +473,8 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
     const ratio = span > 0 ? Math.min(1, Math.max(0, (clampedSec - meta.startTime) / span)) : 0;
 
     let nextX = beatBounds.realBounds.x + beatBounds.realBounds.w;
-    const nextBeat = beat.nextBeat;
+    let nextBeat = beat.nextBeat;
+    while (nextBeat && !currentBuilt.beatMap.has(nextBeat)) nextBeat = nextBeat.nextBeat;
     if (nextBeat) {
       const nextBounds = lookup.findBeat(nextBeat);
       if (
@@ -461,7 +541,10 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
 
   const offBeatMouseUp = api.beatMouseUp.on((beat) => {
     if (!beat || !currentBuilt) return;
-    const meta = currentBuilt.beatMap.get(beat);
+    // A grace note has no time of its own: a tap there means the beat it leads into.
+    let timed: alphaTab.model.Beat | null = beat;
+    while (timed && timed.graceType !== alphaTab.model.GraceType.None) timed = timed.nextBeat;
+    const meta = timed && currentBuilt.beatMap.get(timed);
     if (!meta) return;
     for (const cb of tapListeners) {
       cb(meta.beatTime);
@@ -545,6 +628,8 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
       activeBar = at ? { bar: at.bar, beat: at.beat } : null;
 
       if (at === null) {
+        focus = null;
+        api.settings.notation.elements.delete(alphaTab.NotationElement.EffectCrescendo);
         clearBeatFrame();
         el.toggleAttribute('data-at-playing', isPlaying);
         api.settings.display.startBar = 1;
@@ -566,11 +651,18 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
       const clampedBar = barCount > 0 ? Math.min(Math.max(0, at.bar), barCount - 1) : Math.max(0, at.bar);
       activeBar = { bar: clampedBar, beat: at.beat };
       clearLoopHighlight();
+      api.settings.notation.elements.set(alphaTab.NotationElement.EffectCrescendo, false);
       api.settings.display.startBar = clampedBar + 1;
       api.settings.display.barCount = 1;
       api.settings.display.barsPerRow = 1;
       api.updateSettings();
       if (api.score) api.render();
+    },
+
+    setSwell(at): void {
+      if (destroyed) return;
+      focus = at;
+      applyBeatFrame();
     },
 
     setLayout(next: ScoreLayout): void {

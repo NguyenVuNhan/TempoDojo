@@ -43,7 +43,7 @@ describe('sheet API', () => {
     { hits: [[1, 'kick', 1]] }, { hits: [[1, 'kick', '1', 1]] }, { doubt: 'unknown' },
     { marksAt: null }, { marks: null }, { marks: [{ ...marks[0], bar: [1] }] },
     { marks: [{ ...marks[1], t: '1' }] }, { marks: [{ ...marks[2], notes: [[0]] }] },
-    { marks: [{ ...marks[3], say: 'skip' }] }, { marks: [{ ...marks[4], of: 42 }] },
+    { marks: [{ ...marks[4], of: 42 }] },
   ])('rejects malformed answers %j', async patch => {
     await expect(setup({ ...answer, ...patch }).api.sheet('a')).rejects.toMatchObject({ kind: 'away' });
   });

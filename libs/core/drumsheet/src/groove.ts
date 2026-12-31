@@ -1,6 +1,6 @@
 import { familyOf } from './marks';
 import { history } from './steps';
-import type { DrumSheet, SheetBar, SheetNote, SheetMark } from './types';
+import type { DrumSheet, SheetBar, SheetNote, SheetMark, Sign } from './types';
 
 export interface NoteChange {
   beat: number;
@@ -13,7 +13,8 @@ export interface LikeBar {
   chosen: boolean;
 }
 export type RepeatMark =
-  | { say: 'is' | 'not'; bar: [number, number]; t: number; kind: string }
+  | { say: 'is'; bar: [number, number]; t: number; kind: string; also?: string[]; signs?: Sign[] }
+  | { say: 'not'; bar: [number, number]; t: number; kind: string }
   | { say: 'undo'; bar: [number, number]; of: string };
 
 const EPSILON = 1e-6;
@@ -35,6 +36,21 @@ function positions(bar: SheetBar) {
   return notes;
 }
 
+// Explicit normal clears a detailed snare mark, but sounds like plain snare.
+function drumKind(kind: string): string {
+  return kind === 'snare.normal' ? 'snare' : kind;
+}
+
+function sameDrums(a: SheetNote, b: SheetNote): boolean {
+  const drums = [a.kind, ...(a.also ?? [])].map(drumKind);
+  const others = [b.kind, ...(b.also ?? [])].map(drumKind);
+  return drums.length === others.length && drums.every((kind) => others.includes(kind));
+}
+
+function sameSigns(a: Sign[] = [], b: Sign[] = []): boolean {
+  return a.length === b.length && a.every((sign) => b.includes(sign));
+}
+
 export function changesIn(before: SheetBar, after: SheetBar): NoteChange[] {
   const old = positions(before);
   const current = positions(after);
@@ -47,7 +63,8 @@ export function changesIn(before: SheetBar, after: SheetBar): NoteChange[] {
     if (
       previous &&
       next &&
-      previous.note.kind === next.note.kind &&
+      sameDrums(previous.note, next.note) &&
+      sameSigns(previous.note.signs, next.note.signs) &&
       (previous.note.sure || !next.note.sure)
     )
       continue;
@@ -124,11 +141,27 @@ export function repeatIn(sheet: DrumSheet, bars: number[], changes: NoteChange[]
         if (note) marks.push({ say: 'not', bar, t: note.t, kind: note.kind });
         continue;
       }
-      const confirm = before?.kind === after.kind;
+      const drumsChanged = !before || !sameDrums(before, after);
+      const signsChanged = !sameSigns(before?.signs, after.signs);
       if (note) {
-        const kind = confirm || !after.kind.includes('.') ? note.kind : after.kind;
-        if (!note.sure || kind !== note.kind) marks.push({ say: 'is', bar, t: note.t, kind });
-      } else if (!confirm) {
+        // A detailed kind replaces the whole field, so a stroke-only edit
+        // must say the target's extra drums again.
+        const drums = drumsChanged && after.kind.includes('.') ? after : note;
+        if (
+          note.sure &&
+          sameDrums(note, drums) &&
+          (!signsChanged || sameSigns(note.signs, after.signs))
+        )
+          continue;
+        marks.push({
+          say: 'is',
+          bar,
+          t: note.t,
+          kind: drums.kind,
+          ...(drums.also?.length && { also: drums.also }),
+          ...(signsChanged && { signs: after.signs ?? [] }),
+        });
+      } else if (drumsChanged) {
         const division = n === 3 || n === 6 ? 6 : 8;
         if (Math.abs(share - Math.round(share * division) / division) > EPSILON) {
           skipped = true;
@@ -140,6 +173,9 @@ export function repeatIn(sheet: DrumSheet, bars: number[], changes: NoteChange[]
           bar,
           t: grid.t + share * (end - grid.t),
           kind: after.kind,
+          ...(after.also?.length && { also: after.also }),
+          // Nothing is there to keep, so an added note brings all its strokes.
+          ...((signsChanged || after.signs?.length) && { signs: after.signs ?? [] }),
         });
       }
     }

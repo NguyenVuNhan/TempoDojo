@@ -58,9 +58,9 @@ describe('sheet-score', () => {
     expect(byKind.get('cymbal.crash')?.staffLine).toBe(-2);
     expect(byKind.get('cymbal.ride')?.staffLine).toBe(0);
 
-    // Diamond U+E0DD for unknown cymbal, circle-X for open hi-hat, X for hi-hat/crash/ride.
+    // Diamond U+E0DD for unknown cymbal, X for hi-hat/crash/ride.
     expect(byKind.get('cymbal')?.noteHead).toBe(0xe0dd);
-    expect(byKind.get('hihat.open')?.noteHead).toBe(alphaTab.model.MusicFontSymbol.NoteheadCircleX);
+    expect(byKind.get('hihat.open')?.noteHead).toBe(alphaTab.model.MusicFontSymbol.NoteheadXBlack);
     expect(byKind.get('hihat')?.noteHead).toBe(alphaTab.model.MusicFontSymbol.NoteheadXBlack);
     expect(byKind.get('hihat.closed')?.noteHead).toBe(alphaTab.model.MusicFontSymbol.NoteheadXBlack);
     expect(byKind.get('cymbal.crash')?.noteHead).toBe(alphaTab.model.MusicFontSymbol.NoteheadXBlack);
