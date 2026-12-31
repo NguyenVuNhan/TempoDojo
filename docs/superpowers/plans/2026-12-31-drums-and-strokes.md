@@ -81,7 +81,7 @@ Files: `libs/core/drumsheet/src/types.ts`, `marks.ts`, `sheet.ts`, `groove.ts`, 
 - `inBar`, `lastMark`, `activeMarks` and `draft` treat a `swell` by its `t`. `withMarks` skips it.
 - `swellsOf`: from oldest to newest; each takes away what it overlaps by more than `MERGE_WINDOW_SEC`, then adds itself unless `none`. `buildSheet` doesn't call it; whoever has the marks adds `swells` to the sheet.
 - `setSwell`: `none` over `old`, then `next`, in this order. `bar` comes from `barAt(t)`.
-- `changesIn`: another `also`, or other signs in any order, is a change. `repeatIn` copies only what differs between `before` and `after`: only signs changed means the target's `kind`, no `also`, and the new `signs`; only the drum changed means no `signs`. An added note carries all.
+- `changesIn`: another `also`, or other signs in any order, is a change. `repeatIn` copies only what differs between `before` and `after`. When only signs change, send the target's `kind`, its `also` if present, and the new `signs`. When only the drum changes, leave out `signs`. An added note carries all.
 - `likeBars` and `sharedSteps` ignore `swell`.
 
 Tests: every row of the two tables in the design's section 3 that concerns the app; a tap from an older phone after a stroke; two phones in both orders; rimshot back to normal; two toms, then one; `right`, then a new draft; undo of each; wedge over a bar line, moved, turned, removed, touching, covering two others, taken back; `draft` and undoing it; similar bars with only a new stroke, only a new drum, both, a triplet bar; arguments unchanged.

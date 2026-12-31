@@ -11,7 +11,7 @@ const news: SheetNews = { state: 'ready', run: 'a', marksAt: 1 };
 const beats: StoredSheet['beats'] = Array.from({ length: 32 }, (_, i) => [i / 2, i % 4 ? 0 : 1]);
 const loaded = stemSong({ id: 'split', duration: 16, beats, shift: 9, sheet: news });
 const answer: SheetAnswer = { ...news, hits: [[0, 'kick', 1, 0.2]], doubt: null, marks: [] };
-const saved: StoredSheet = { songId: song.id, answer, unsent: [], beats, duration: 16 };
+const saved: StoredSheet = { songId: song.id, format: 2, answer, unsent: [], beats, duration: 16 };
 const kick: NewMark = { say: 'is', bar: [0, 2], kind: 'kick', t: 0 };
 const snare: NewMark = { say: 'is', bar: [0, 2], kind: 'snare', t: 1 };
 

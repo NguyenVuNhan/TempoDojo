@@ -46,6 +46,7 @@ function fakes() {
 async function setup(patch: Partial<SheetTools> = {}, normal = false) {
   const f = fakes();
   const tools: SheetTools = {
+    writes: false,
     state: 'ready', doubt: null, sheet, marks: [], sheetWith: () => sheet, grey: 0, canUndo: false,
     look: vi.fn(), say: vi.fn(), undo: vi.fn(), ...patch,
   };
