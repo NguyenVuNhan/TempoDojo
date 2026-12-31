@@ -145,3 +145,11 @@ it('accepts the first field tap after keyboard Undo removes the open note', asyn
   tap('Kick, 1');
   expect(queued().at(-1)).toMatchObject({ say: 'is', kind: 'kick' });
 });
+
+it('suppresses the native menu event delivered to the newly focused heading', async () => {
+  await setup();
+  fireEvent.keyDown(button('Kick, 1'), { key: 'ContextMenu' });
+  const heading = screen.getByRole('heading', { name: 'Kick at 1' });
+  expect(document.activeElement).toBe(heading);
+  expect(fireEvent.contextMenu(heading)).toBe(false);
+});

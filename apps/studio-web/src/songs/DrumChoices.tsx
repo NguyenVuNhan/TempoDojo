@@ -95,7 +95,7 @@ export function DrumChoices({ row, anchor, target, close }: DrumChoicesProps) {
   return (
     <section className="drum-choices" aria-labelledby="drum-heading">
       <header>
-        <h2 id="drum-heading" tabIndex={-1} ref={heading}>
+        <h2 id="drum-heading" tabIndex={-1} ref={heading} onContextMenu={event => event.preventDefault()}>
           {field ? `${row.name} at ${field.place}` : `${row.name}: a tap writes`}
         </h2>
         <button type="button" onClick={close}>Done</button>
