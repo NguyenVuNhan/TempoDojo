@@ -60,7 +60,8 @@
 }
 
 .shell:has(.song-screen[data-correcting]) > :is(.mode-bar, .status-slot),
-.song-screen[data-correcting] :is(.song-head, .sheet-position, .deck, .song-dock, .at-cursor-bar, .at-cursor-beat) {
+.song-screen[data-correcting] :is(.song-head, .sheet-position, .deck, .song-dock, .at-cursor-bar),
+.song-screen[data-correcting] .sheet-stage:not([data-hearing]) .at-cursor-beat {
   display: none;
 }
 
@@ -79,6 +80,7 @@
   grid-template:
     'head' auto
     'score' minmax(104px, 1fr)
+    'hearing' auto
     'grid' auto
     'actions' auto / minmax(0, 1fr);
   overflow-y: auto;
@@ -161,6 +163,23 @@
   color: var(--lime);
 }
 
+.correct-hearing {
+  grid-area: hearing;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 var(--gutter) 12px;
+}
+
+.sheet-stage .correct-hearing button {
+  padding: 0 2px;
+  font-size: 0.75rem;
+}
+
+.sheet-stage .correct-hearing button:last-child {
+  padding-inline: 12%;
+}
+
 .correct-actions {
   grid-area: actions;
   padding: 12px var(--gutter);
@@ -210,14 +229,26 @@
 }
 
 .correct-open:active,
-.sheet-stage[aria-modal] :is(.beat-choices, .correct-actions) button[aria-pressed='true'],
+.sheet-stage[aria-modal] :is(.beat-choices, .correct-hearing) button[aria-pressed='true'],
 .sheet-stage[aria-modal] button:active:not(:disabled) {
   color: var(--bg);
   background: var(--lime);
 }
 
+.beat-frame {
+  position: absolute;
+  grid-row: 2 / 7;
+  inset: -2px;
+  border: 2px solid var(--amber);
+  border-radius: var(--radius);
+  pointer-events: none;
+  z-index: 1;
+}
+
 .beat-grid {
+  position: relative;
   display: grid;
+  grid-template-rows: auto repeat(5, 48px);
   align-items: center;
   gap: var(--correct-gap) 6px;
   margin-top: var(--correct-gap);
@@ -258,23 +289,27 @@
 
 @media (max-height: 599px) and (orientation: portrait), (max-height: 369px) {
   .sheet-stage[aria-modal] {
-    --correct-gap: 2px;
+    --correct-gap: 1px;
   }
 
   .correct-head {
-    padding-block: 2px;
+    padding-block: 0;
+  }
+
+  .correct-hearing {
+    padding-bottom: 2px;
   }
 
   .correct-actions {
-    padding-block: 8px 6px;
+    padding-block: 3px 1px;
   }
 
   .beat-editor {
-    padding-top: 4px;
+    padding-top: 2px;
   }
 
   .beat-grid > span {
-    line-height: 20px;
+    line-height: 16px;
   }
 }
 
@@ -283,6 +318,7 @@
     grid-template:
       'head grid' auto
       'score grid' minmax(104px, 1fr)
+      'hearing grid' auto
       'actions grid' auto / minmax(0, 1fr) min(50%, 400px);
   }
 

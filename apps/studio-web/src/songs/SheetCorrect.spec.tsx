@@ -26,10 +26,10 @@ afterEach(() => {
 });
 
 // Use the real offline mark and undo paths. Split time 0 is video time 3.
-async function setup(hits: Hit[] = [], { pickup = false, loop = false, drums = false, strict = false } = {}) {
+async function setup(hits: Hit[] = [], { pickup = false, loop = false, drums = false, strict = false, percent = 100 } = {}) {
   const song = songRow('local', {
     kind: 'youtube', youtubeId: 'dQw4w9WgXcQ', stem: { id: 'split', drums, ready: true },
-    bpm: 120, loop: { kind: 'time', startSec: 5, endSec: 7 },
+    bpm: 120, lastPercent: percent, loop: { kind: 'time', startSec: 5, endSec: 7 },
     trainer: { startPercent: 50, targetPercent: 100, stepPercent: 25, everyPasses: 1 },
     mix: { levels: { drums: 0, guitar: 75 }, click: false, clickLevel: 50 },
   });
@@ -240,13 +240,13 @@ it('asks before returning to the whole split draft and lets Undo restore the cor
   expect(pressed('Kick, 1')).toBe(true);
 });
 
-it.each(['Done', 'Escape', 'Back', 'Video', 'Fill screen', 'ended', 'unmount'])(
+it.each(['Done', 'Escape', 'Back', 'Video', 'Fill screen', 'ended', 'error', 'lost', 'unmount'])(
   'restores the trainer loop and muted drums on %s without logging practice',
   async exit => {
     const { player, view, library, onTransport, split, unmount } = await setup([], { loop: true });
     expect(view.setBar).toHaveBeenLastCalledWith({ bar: 1, beat: 0 });
     click('Next bar');
-    click('Hear bar');
+    click('▶ Bar');
     expect(player.setLoop).toHaveBeenLastCalledWith({ a: 7, b: 9 });
     expect(player.setDrums).toHaveBeenLastCalledWith(true);
     expect(player.setLevels).toHaveBeenLastCalledWith({ drums: 100, guitar: 75 });
@@ -256,14 +256,20 @@ it.each(['Done', 'Escape', 'Back', 'Video', 'Fill screen', 'ended', 'unmount'])(
     await tick(500);
     expect(player.seek).toHaveBeenLastCalledWith(7);
     expect(player.setRate).toHaveBeenLastCalledWith(0.5);
+    click('Only drums');
+    click('Speed 50%');
+    expect(player.setRate).toHaveBeenLastCalledWith(1);
     if (exit === 'Escape') fireEvent.keyDown(window, { key: 'Escape' });
     else if (exit === 'ended') act(() => player.emitEnded());
+    else if (exit === 'error') act(() => player.emitError());
+    else if (exit === 'lost') act(() => player.emitState({ lost: 'broken' }));
     else if (exit === 'unmount') unmount();
     else click(exit);
     expect(player.setLoop).toHaveBeenLastCalledWith({ a: 5, b: 7 });
     expect(player.setDrums).toHaveBeenLastCalledWith(false);
     expect(player.setLevels).toHaveBeenLastCalledWith({ drums: 0, guitar: 75 });
     expect(player.time()).toBe(5);
+    expect(player.setRate).toHaveBeenLastCalledWith(0.5);
     expect(split.onDrums).not.toHaveBeenCalled();
     expect(onTransport).not.toHaveBeenCalled();
     expect(library.update).not.toHaveBeenCalled();
@@ -278,14 +284,14 @@ it.each(['Done', 'Escape', 'Back', 'Video', 'Fill screen', 'ended', 'unmount'])(
 
 it('follows bar changes while listening, then restores an inactive loop and enabled drums', async () => {
   const { player } = await setup([], { drums: true });
-  click('Hear bar');
+  click('▶ Bar');
   expect(player.setLoop).toHaveBeenLastCalledWith({ a: 3, b: 5 });
   click('Next bar');
   expect(player.setLoop).toHaveBeenLastCalledWith({ a: 5, b: 7 });
-  click('Hear bar');
+  click('❚❚ Bar');
   expect(player.setLoop).toHaveBeenLastCalledWith(null);
   expect(player.setDrums).toHaveBeenLastCalledWith(true);
-  expect(pressed('Hear bar')).toBe(false);
+  expect(pressed('▶ Bar')).toBe(false);
 });
 
 it.each([[320, 568], [390, 844], [844, 390]])('keeps every field 48 px high at %ix%i', async (width, height) => {
@@ -304,4 +310,69 @@ it.each([[320, 568], [390, 844], [844, 390]])('keeps every field 48 px high at %
   } finally {
     style.remove();
   }
+});
+
+it('moves a shifted beat loop directly, including the final beat, and leaves edits uninterrupted', async () => {
+  const { player, view } = await setup([], { percent: 50 });
+  player.t = 3.21;
+  click('▶ Bar');
+  player.seek.mockClear();
+  player.setLoop.mockClear();
+  click('Beat 2');
+  expect(player.seek).not.toHaveBeenCalled();
+  click('▶ Beat 2');
+  expect(pressed('▶ Bar')).toBe(false);
+  act(() => view.onTap.mock.calls[0][0](1.5));
+  expect(player.setLoop.mock.calls).toEqual([[{ a: 3.5, b: 4 }], [{ a: 4.5, b: 5 }]]);
+  expect(player.seek.mock.calls).toEqual([[3.5], [4.5]]);
+  player.play.mockClear();
+  player.pause.mockClear();
+  click('Kick, 4');
+  click('Speed 50%');
+  click('Only drums');
+  expect(player.play).not.toHaveBeenCalled();
+  expect(player.pause).not.toHaveBeenCalled();
+  expect(player.seek).toHaveBeenCalledTimes(2);
+  expect(player.setLevels).toHaveBeenLastCalledWith({ drums: 100, bass: 0, guitar: 0, piano: 0, other: 0, vocals: 0 });
+  click('❚❚ Beat 4');
+  expect(player.time()).toBe(3.21);
+  click('▶ Bar');
+  expect(player.setRate).toHaveBeenLastCalledWith(1);
+  expect(pressed('Only drums')).toBe(true);
+  click('Only drums');
+  expect(player.setLevels).toHaveBeenLastCalledWith({ drums: 100, guitar: 75 });
+  click('Done');
+  click('Correct');
+  expect(pressed('Only drums')).toBe(false);
+  expect(button('Speed 50%')).toBeTruthy();
+});
+
+it('includes a nonstandard starting speed in the round without changing the song', async () => {
+  const { player, library } = await setup([], { percent: 125 });
+  for (const percent of [125, 100, 75, 50]) click(`Speed ${percent}%`);
+  click('▶ Beat 1');
+  expect(player.setRate).toHaveBeenLastCalledWith(1.25);
+  expect(button('Speed 125%')).toBeTruthy();
+  expect(library.update).not.toHaveBeenCalled();
+});
+
+it('tracks the split clock on the score and only frames the selected beat', async () => {
+  const { player, view } = await setup();
+  const cell = button('Kick, 1');
+  click('▶ Bar');
+  player.t = 3.26;
+  await tick(64);
+  expect(view.follow).toHaveBeenLastCalledWith(player.t - 3, true);
+  const frame = document.querySelector<HTMLElement>('.beat-frame');
+  expect(frame?.style.gridColumn).toBe('4 / 5');
+  click('Notes 4');
+  await tick(64);
+  expect(frame?.style.gridColumn).toBe('5 / 6');
+  player.t = 3.5;
+  await tick(64);
+  expect(frame?.hidden).toBe(true);
+  expect(button('Kick, 1 place 1 of 6')).toBe(cell);
+  expect(pressed('Beat 1')).toBe(true);
+  click('❚❚ Bar');
+  expect(document.querySelector('.beat-frame')).toBeNull();
 });
