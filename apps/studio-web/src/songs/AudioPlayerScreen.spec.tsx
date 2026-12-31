@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { DEFAULT_MIX, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioRepository } from '@tempodojo/storage';
 import { AudioPlayerScreen } from './AudioPlayerScreen';
@@ -35,7 +35,7 @@ async function setup(patch: Partial<Song> = {}) {
   });
   const openLocal = vi.fn(() => player);
   vi.stubEnv('VITE_AUDIO_FILES', '1');
-  const audio: AudioRepository = { open: vi.fn().mockResolvedValue({}), cover: vi.fn(), save: vi.fn(), find: vi.fn() };
+  const audio: AudioRepository = { open: vi.fn().mockResolvedValue({}), cover: vi.fn().mockResolvedValue(undefined), save: vi.fn(), find: vi.fn() };
   repos.audio = audio;
   const onTransport = vi.fn();
   function Practice() {
@@ -45,7 +45,8 @@ async function setup(patch: Partial<Song> = {}) {
       onTransport={onTransport} pollMs={10000} />;
   }
   const view = render(<Practice />);
-  await screen.findByRole('button', { name: 'Play' });
+  // Play can render before React runs the effects that configure the new player.
+  await waitFor(() => expect(player.setLoop).toHaveBeenCalled());
   return { ...view, player, openLocal, factories, unsubscribe, onTransport,
     pass: () => act(() => pass()), count: (n: number) => act(() => count(n)),
     saved: () => songs.get(song.id) };
@@ -189,3 +190,124 @@ it('saves count in without an anchor and keeps click unavailable', async () => {
   expect(screen.queryByRole('button', { name: 'Click' })).toBeNull();
   expect(await saved()).toMatchObject({ lastPercent: 25, bpm: 110, audio: { oneSec: null, countIn: true } });
 }, 20000);
+
+const chorus = { ...section, id: '2', name: 'Chorus', range: { kind: 'time' as const, startSec: 4, endSec: 9 } };
+const first = { ...section, range: { ...loop, startSec: 0 } };
+const filled = () => screen.getByRole('main').getAttribute('data-fill');
+const middle = () => document.querySelector('.recording-body') as HTMLElement;
+
+it('fills the screen without drums or a sheet and leaves with the same player', async () => {
+  const { openLocal, player } = await setup();
+  expect(filled()).toBeNull();
+  press('Fill screen');
+  expect(filled()).toBe('true');
+  for (const name of ['All settings', 'Loop', 'Play', 'Exit fill screen']) screen.getByRole('button', { name });
+  for (const name of ['Drums', 'Click', 'Song options', /sheet/i])
+    expect(screen.queryByRole('button', { name })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'All sections' })).toBeNull();
+  press('Play');
+  expect(player.play).toHaveBeenCalledOnce();
+  expect(document.querySelector('.loop-track')?.getAttribute('data-slim')).toBe('true');
+  press('Exit fill screen');
+  expect(filled()).toBeNull();
+  expect(document.querySelector('.loop-track')?.getAttribute('data-slim')).toBeNull();
+  expect(openLocal).toHaveBeenCalledOnce();
+  expect(player.destroy).not.toHaveBeenCalled();
+});
+
+it('switches the click from the fullscreen bar once a beat is set', async () => {
+  const { player, saved } = await setup(beat);
+  press('Fill screen');
+  const click = screen.getByRole('button', { name: 'Click' });
+  expect(click.getAttribute('aria-pressed')).toBe('false');
+  fireEvent.click(click);
+  expect(click.getAttribute('aria-pressed')).toBe('true');
+  expect(player.setClick).toHaveBeenLastCalledWith(DEFAULT_MIX.clickLevel);
+  expect((await saved())?.mix?.click).toBe(true);
+});
+
+it('keeps the number and the present and next section in the middle of fullscreen', async () => {
+  const { player, count } = await setup({ bpm: 120, sections: [chorus, first] });
+  press('Fill screen');
+  expect(screen.getByLabelText('Elapsed time').textContent).toBe('0:00');
+  expect(screen.getByLabelText('Now').textContent).toContain('Verse');
+  expect(screen.getByLabelText('Next').textContent).toContain('Chorus');
+  expect(screen.queryByRole('button', { name: 'Set beat' })).toBeNull();
+  expect(middle().querySelector('.audio-pass')).toBeNull();
+  press('Play');
+  count(3);
+  expect(screen.getByLabelText('Count in').textContent).toBe('3');
+  expect(document.querySelector('.fill-count')).toBeNull();
+  expect(player.play).toHaveBeenCalledOnce();
+});
+
+it('lists all sections in fullscreen, loops the chosen one and lets it go on the second choice', async () => {
+  const { player, saved } = await setup({ sections: [chorus, first] });
+  press('Fill screen');
+  press('All sections');
+  press(/^Chorus/);
+  expect(player.setLoop).toHaveBeenLastCalledWith({ a: 4, b: 9 });
+  expect(player.seek).toHaveBeenLastCalledWith(4);
+  expect(screen.getByRole('button', { name: 'All sections' }).textContent).toBe('Chorus');
+  expect(screen.getByRole('button', { name: 'Loop' }).getAttribute('aria-pressed')).toBe('true');
+  press('All sections');
+  press(/^Chorus/);
+  expect(player.setLoop).toHaveBeenLastCalledWith(null);
+  expect((await saved())?.loop).toEqual({ kind: 'time', startSec: 4, endSec: 9 });
+});
+
+it('reaches speed, sections and song options through All settings in fullscreen', async () => {
+  await setup();
+  press('Fill screen');
+  press('All settings');
+  press('Speed and trainer');
+  screen.getByRole('dialog', { name: 'Speed' });
+  press('Done');
+  press('All settings');
+  press('Song options');
+  screen.getByRole('dialog', { name: 'Song options' });
+  press('Done');
+  press('All settings');
+  press(/^Sections/);
+  expect(screen.getByRole('main').getAttribute('data-docked')).toBe('true');
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(screen.getByRole('main').getAttribute('data-docked')).toBeNull();
+  expect(filled()).toBe('true');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'All settings' }));
+  // Pressed inside the column it closes the column only, and so does Done.
+  press('All settings');
+  press(/^Sections/);
+  // Marked as used before it reaches the window: a browser would otherwise hand the key on to fullscreen.
+  let used = false;
+  const see = (e: KeyboardEvent) => { used = e.defaultPrevented; };
+  document.body.addEventListener('keydown', see);
+  fireEvent.keyDown(screen.getByRole('dialog', { name: 'Sections' }), { key: 'Escape' });
+  document.body.removeEventListener('keydown', see);
+  expect(used).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(filled()).toBe('true');
+  press('All settings');
+  press(/^Sections/);
+  press('Done');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'All settings' }));
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(filled()).toBeNull();
+});
+
+it('turns the track with the page on an upright phone', async () => {
+  vi.stubGlobal('innerWidth', 390);
+  vi.stubGlobal('innerHeight', 844);
+  try {
+    const { saved } = await setup({ loop: { kind: 'time', startSec: 29, endSec: 40 } });
+    press('Fill screen');
+    expect(screen.getByRole('main').getAttribute('data-turned')).toBe('true');
+    const b = screen.getByRole('slider', { name: 'Loop end B' });
+    vi.spyOn(b.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 30, 240));
+    fireEvent.pointerDown(b, { pointerId: 1, clientX: 20, clientY: 140 });
+    fireEvent.pointerMove(b, { pointerId: 1, clientX: 20, clientY: 148 });
+    fireEvent.pointerUp(b, { pointerId: 1, clientX: 20, clientY: 148 });
+    expect((await saved())?.loop).toEqual({ kind: 'time', startSec: 29, endSec: 48 });
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
