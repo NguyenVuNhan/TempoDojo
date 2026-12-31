@@ -1,100 +1,281 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { audioBeats, DEFAULT_MIX, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
+import { Sheet } from '@tempodojo/ui-kit';
+import { LoopTrack } from '../hud/LoopTrack';
+import { Nudges, percentNudgeLabel } from '../hud/Nudges';
 import { StatusLine } from '../hud/StatusLine';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
 import { formatBytes } from '../settings/StorageLine';
 import { isAudioSong } from './audio-import';
+import { AudioBeatSheet, type BeatDraft } from './AudioBeatSheet';
 import { ChooseOriginal } from './ChooseOriginal';
 import { formatTime } from './section-marks';
+import { SectionClean } from './SectionClean';
+import { SectionsButton } from './SectionsButton';
+import { SectionsSheet } from './SectionsSheet';
+import { SectionStrip } from './SectionStrip';
+import { SongBar } from './SongBar';
 import { SongName } from './SongName';
+import { TrainerControls } from './TrainerControls';
 import { IMPORT_MESSAGES } from './types';
+import { useLoopTrainer } from './useLoopTrainer';
 import type { YoutubePlayerScreenProps } from './YoutubePlayerScreen';
+import './song-player.css';
 import './audio-player.css';
 
 type Props = Omit<YoutubePlayerScreenProps, 'split' | 'engine'> & { audio: AudioRepository };
+type SheetName = 'beat' | 'options' | 'speed' | 'sections' | null;
 
-export function AudioPlayerScreen({ song, audio, library, players, onBack, onTransport, pollMs = 250 }: Props) {
+export function AudioPlayerScreen(props: Props) {
+  return isAudioSong(props.song) ? <Practice key={props.song.id} {...props} song={props.song} /> : null;
+}
+
+function Practice({ song, audio, library, players, onBack, onTransport, exercises, onOpenExercise, pollMs = 40 }:
+  Props & { song: AudioSong }) {
+  // The decoder belongs to the opened recording. Edits update the running transport in place.
+  const [opened] = useState(song);
+  const row = library.songs.find((s) => s.id === song.id);
+  const current = row && isAudioSong(row) ? row : song;
+  const persist = (patch: Partial<Song>) => void library.update({ ...current, ...patch });
   const [player, setPlayer] = useState<AudioPlayer>();
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
+  const [count, setCount] = useState<number | null>(null);
+  const [cover, setCover] = useState<string>();
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [sheet, setSheet] = useState<SheetName>(null);
+  const [preview, setPreview] = useState<BeatDraft | null>(null);
+  const [first, setFirst] = useState<number | null>(null);
+  const range = current.loop?.kind === 'time' ? current.loop : null;
+  const [loopOn, setLoopOn] = useState(!!range);
+  const a = range?.startSec ?? first;
+  const b = range?.endSec ?? null;
+  const active = loopOn ? range : null;
+  const activeTrainer = active ? current.trainer : null;
+  const trainer = useLoopTrainer(activeTrainer, current.lastPercent);
+  const { percent, onPass } = trainer;
+  const rate = percent / 100;
+  const mix = current.mix ?? DEFAULT_MIX;
   const { touch, rename } = library;
-  const title = library.songs.find((s) => s.id === song.id)?.title ?? song.title;
   const { openLocal } = players;
 
-  useEffect(() => { void touch(song.id); }, [touch, song.id]);
+  useEffect(() => { void touch(opened.id); }, [touch, opened]);
 
   useEffect(() => {
-    if (missing || !isAudioSong(song)) return;
+    if (missing) return;
     let left = false;
     let local: AudioPlayer | undefined;
-    void audio.open(song.fileId).then((file) => {
+    let url: string | undefined;
+    const subscriptions: (() => void)[] = [];
+    void audio.open(opened.fileId).then((file) => {
       if (left) return;
       if (!file) return setMissing(true);
       if (!openLocal) return setFailed(true);
-      local = openLocal(song, file.source, file.index);
-      local.onPlaying(setPlaying);
-      local.onError?.(() => setFailed(true));
+      local = openLocal(opened, file.source, file.index);
+      subscriptions.push(local.onPlaying((on) => {
+        setPlaying(on);
+        if (!on) setCount(null);
+      }), local.onCount(setCount), local.onLoopPass(onPass));
+      if (local.onError) subscriptions.push(local.onError(() => setFailed(true)));
       setPlayer(local);
+      void audio.cover(opened.fileId).then((blob) => {
+        if (left || !blob) return;
+        url = URL.createObjectURL(blob);
+        setCover(url);
+      }).catch(() => undefined); // Artwork is optional.
     }).catch(() => {
       if (!left) setFailed(true);
     });
     return () => {
       left = true;
+      subscriptions.forEach((off) => off());
       local?.destroy();
+      if (url) URL.revokeObjectURL(url);
     };
-  }, [audio, song, openLocal, missing]);
+  }, [audio, opened, openLocal, missing, onPass]);
 
   useEffect(() => {
     if (!player) return;
     setTime(player.time());
     if (!playing) return;
-    const source = { kind: 'song' as const, songId: song.id };
+    const source = { kind: 'song' as const, songId: opened.id };
     onTransport?.('play', source);
     const timer = window.setInterval(() => setTime(player.time()), pollMs);
     return () => {
       window.clearInterval(timer);
       onTransport?.('stop', source);
     };
-  }, [playing, player, song.id, pollMs, onTransport]);
+  }, [playing, player, opened, pollMs, onTransport]);
+
+  const bpm = preview ? preview.bpm : current.bpm;
+  const oneSec = preview ? preview.oneSec : current.audio.oneSec;
+  const { countIn } = current.audio;
+  const grid = useMemo(() => audioBeats({ ...opened, bpm, audio: { ...opened.audio, oneSec } }), [opened, bpm, oneSec]);
+  const click = !!grid.length && (!!preview || mix.click);
+  useEffect(() => player?.setGrid(grid, bpm, countIn), [player, grid, bpm, countIn]);
+  useEffect(() => player?.setClick(click ? mix.clickLevel : 0), [player, click, mix.clickLevel]);
+  useEffect(() => player?.setRate(rate), [player, rate]);
+  useEffect(() => {
+    player?.setLoop(loopOn && a !== null && b !== null ? { a, b } : null);
+  }, [player, loopOn, a, b]);
 
   function toggle() {
     setFailed(false);
     if (playing) player?.pause();
     else player?.play();
   }
+  function nudge(delta: number) {
+    if (!activeTrainer && player) persist({ lastPercent: Math.max(25, Math.min(200, percent + delta)) });
+  }
   useWakeLock(playing);
-  useKeyboardTransport({ toggle, nudge: () => undefined });
+  useKeyboardTransport({ toggle, nudge });
+
+  function seek(t: number) {
+    if (!player) return;
+    setCount(null);
+    player.seek(t);
+    setTime(player.time());
+  }
+  function enable(on: boolean) {
+    setLoopOn(on);
+    trainer.reset();
+    const now = player?.time() ?? 0;
+    if (on && range && (now < range.startSec || now >= range.endSec)) seek(range.startSec);
+  }
+  function loop(startSec: number, endSec: number, fromStart = false) {
+    if (endSec - startSec < 1 - 1e-9) return;
+    persist({ loop: { kind: 'time', startSec, endSec } });
+    setLoopOn(true);
+    trainer.reset();
+    const now = player?.time() ?? 0;
+    if (fromStart || now < startSec || now >= endSec) seek(startSec);
+  }
+  function mark(edge: 'a' | 'b') {
+    const t = player?.time() ?? 0;
+    const other = edge === 'a' ? b : (a ?? 0);
+    if (other === null) setFirst(t);
+    else loop(Math.min(t, other), Math.max(t, other));
+  }
+  function close() {
+    setSheet(null);
+    setPreview(null);
+  }
+
+  const parts = useMemo(() => current.sections.flatMap(({ name, range }) =>
+    range.kind === 'time' ? [{ name, ...range }] : []).sort((x, y) => x.startSec - y.startSec), [current.sections]);
+  const now = parts.find((part) => part.startSec <= time && time < part.endSec);
+  const next = parts.find((part) => part.startSec > time);
+  const beat = bpm && oneSec !== null && time >= oneSec ? 1 + Math.floor((time - oneSec) * bpm / 60) % 4 : null;
+  const duration = player?.duration() ?? 0;
+  const setBeat = <button type="button" className="text-button" onClick={() => {
+    setPreview({ bpm, oneSec });
+    setSheet('beat');
+  }}>Set beat</button>;
+  const art = <div className="audio-art" aria-hidden="true">{cover ? <img alt="" src={cover} /> : '♪'}</div>;
 
   return (
-    <main className="hud-screen song-screen local-recording">
+    <main className="hud-screen song-screen local-recording" data-docked={sheet === 'sections' || undefined}>
       <StatusLine />
       <header className="song-head">
         <button type="button" className="back-button" onClick={onBack}>Back</button>
+        {art}
         <div className="song-id">
-          <SongName title={title} onRename={(next) => rename(song.id, next)} />
-          {song.audio && <p className="song-sub">
-            {song.audio.artist && <span>{song.audio.artist}</span>}
-            <span>{formatBytes(song.audio.size)}</span>
-          </p>}
+          <SongName title={current.title} onRename={(title) => rename(song.id, title)} />
+          <p className="song-sub">
+            {current.audio.artist && <span>{current.audio.artist}</span>}
+            <span>{formatBytes(current.audio.size)}</span>
+          </p>
         </div>
+        {bpm && <p className="song-bpm">
+          <span className="song-bpm-value">{Math.round(bpm * rate)}</span>
+          <span className="song-bpm-unit">BPM</span>
+        </p>}
       </header>
       <div className="recording-body">
         {missing && <ChooseOriginal library={library} songId={song.id} onSaved={() => setMissing(false)} />}
-        {player && <>
-          <output aria-label="Elapsed time">{formatTime(time)}</output>
-          <p className="songs-hint">Saved on this device. Keep your original or make a backup.</p>
-        </>}
         {failed && <p role="alert">{IMPORT_MESSAGES['unreadable-audio']}</p>}
+        {player && <>
+          {art}
+          <div className="audio-clock">
+            {count !== null ? <output aria-label="Count in">{count}</output>
+              : beat !== null ? <output aria-label="Beat">{beat}</output>
+              : <output aria-label="Elapsed time">{formatTime(time)}</output>}
+          </div>
+          <div className="audio-details">
+            {!grid.length && count === null && sheet !== 'beat' && <>
+              {setBeat}
+              {a === null && !parts.length && <p className="songs-hint">Saved on this device. Keep your original or make a backup.</p>}
+            </>}
+            {now && <p aria-label="Now"><small>Now</small>{now.name}</p>}
+            {next && <p aria-label="Next"><small>Next</small>{next.name}</p>}
+            {a !== null && <p className="audio-pass">A {formatTime(a)} · B {b === null ? '–' : formatTime(b)}
+              {active && ` · Pass ${trainer.pass + 1}`}</p>}
+          </div>
+        </>}
       </div>
-      {player && <div className="dock">
-        <button className="dock-play" type="button" aria-pressed={playing} onClick={toggle}>
-          {playing ? 'Pause' : 'Play'}
-        </button>
-      </div>}
+      {player && <>
+        <section className="deck" aria-label="Loop">
+          <SectionStrip found={null} own={current.sections} time={time} duration={duration}
+            loop={active && { start: active.startSec, end: active.endSec }} sheetOpen={sheet !== null}
+            onLoop={(start, end, on) => on ? enable(false) : loop(start, end, true)}>
+            <LoopTrack length={duration} position={time} a={a} b={b} loopOn={loopOn}
+              ends={{ now: formatTime(time), total: formatTime(duration) }}
+              step={0.01} minGap={1} marks={[]} describe={(_, t) => t.toFixed(2) + ' s'}
+              onChange={loop} onMark={mark} onSeek={(t) => {
+                if (active && (t < active.startSec || t >= active.endSec)) enable(false);
+                seek(t);
+              }} />
+          </SectionStrip>
+          <SectionClean sections={current.sections} range={active} percent={percent} onChange={(sections) => persist({ sections })} />
+        </section>
+        <SongBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
+          percent={percent} onSpeed={() => setSheet('speed')} onOptions={() => setSheet('options')}
+          click={click} onClickTrack={grid.length ? (on) => persist({ mix: { ...mix, click: on } }) : undefined} />
+
+        {sheet === 'beat' && <AudioBeatSheet bpm={bpm} oneSec={oneSec} player={player} rate={rate}
+          playing={playing} onToggle={toggle} onClose={close} onChange={setPreview} onSave={() => {
+            persist({ bpm, audio: { ...current.audio, oneSec } });
+            close();
+          }} />}
+        <Sheet open={sheet === 'speed'} title="Speed" onClose={close}>
+          <section className="field">
+            <Nudges label={percentNudgeLabel} onNudge={nudge} disabled={!!activeTrainer}>
+              <span className="percent-value">{percent} %</span>
+            </Nudges>
+          </section>
+          <section className="field">
+            <TrainerControls trainer={current.trainer} onChange={(trainer) => persist({ trainer })} />
+            {current.trainer && !active && <p className="deck-hint">Turn on Loop to start the trainer.</p>}
+          </section>
+        </Sheet>
+        <Sheet open={sheet === 'options'} title="Song options" onClose={close}>
+          <section className="field song-options-links song-options-links--stack">
+            {setBeat}
+            <label className="check">
+              <input type="checkbox" disabled={!bpm} checked={countIn} onChange={(e) =>
+                persist({ audio: { ...current.audio, countIn: e.target.checked } })} />
+              <span>Count in</span>
+            </label>
+            <SectionsButton found={null} own={current.sections.length} onOpen={() => setSheet('sections')} />
+            {a !== null && <button type="button" className="text-button" onClick={() => {
+              enable(false);
+              setFirst(null);
+              persist({ loop: null });
+              close();
+            }}>Clear loop</button>}
+          </section>
+        </Sheet>
+        <div className="yt-sections-slot">
+          <SectionsSheet open={sheet === 'sections'} docked song={current} currentRange={range}
+            looping={loopOn} exercises={exercises} onChange={(sections) => persist({ sections })}
+            onLoop={({ range }) => { if (range.kind === 'time') loop(range.startSec, range.endSec, true); }}
+            onOpenExercise={onOpenExercise} onClose={close} />
+        </div>
+      </>}
     </main>
   );
 }

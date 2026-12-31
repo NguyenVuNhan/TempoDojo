@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { familyOf, type SheetBar, type SheetBeat, type SheetNote } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
 
@@ -23,16 +23,40 @@ function greyCount(beat: SheetBeat) {
 
 interface BeatGridProps {
   bar: SheetBar;
+  time: (() => number) | null;
   beat: number;
   onBeat: (beat: number) => void;
   say: SheetTools['say'];
 }
 
-export function BeatGrid({ bar, beat, onBeat, say }: BeatGridProps) {
+export function BeatGrid({ bar, beat, time, onBeat, say }: BeatGridProps) {
   const current = bar.beats[beat];
   const [choices, setChoices] = useState<Record<number, number>>({});
   const division = choices[beat] ?? (current.places.length < 3 ? 4 : current.places.length);
   const span = (bar.beats[beat + 1]?.t ?? bar.to) - current.t;
+  const frame = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = frame.current;
+    if (!time || !el) return;
+    let id: number;
+    let previous = -1;
+    const follow = () => {
+      const offset = time() - current.t;
+      const column = offset >= 0 && offset < span ? Math.floor(offset * division / span) : -1;
+      if (column !== previous) {
+        el.hidden = column < 0;
+        if (column >= 0) el.style.gridColumn = `${column + 2} / ${column + 3}`;
+        previous = column;
+      }
+      id = requestAnimationFrame(follow);
+    };
+    follow();
+    return () => {
+      cancelAnimationFrame(id);
+      el.hidden = true;
+    };
+  }, [time, current.t, division, span]);
+
   const columns: SheetNote[][] = Array.from({ length: division }, () => []);
   // Keep the sheet's assignment, especially hits just before the beat. On a different
   // grid use the hit time so a newly added triplet still lands under the same finger.
@@ -96,6 +120,7 @@ export function BeatGrid({ bar, beat, onBeat, say }: BeatGridProps) {
         </button>
       </div>
       <div className="beat-grid" style={{ gridTemplateColumns: `auto repeat(${division}, minmax(0, 1fr))` }}>
+        {time && <div ref={frame} hidden aria-hidden="true" className="beat-frame" />}
         <span />
         {counts[division].map((label, i) => <span key={i} aria-hidden="true">{label || beat + 1}</span>)}
         {drums.map(([kind, name], row) => (

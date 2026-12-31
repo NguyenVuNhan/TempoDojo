@@ -37,7 +37,7 @@ async function setup() {
   const { factories, video } = fakeFactories();
   const inspectAudio = vi.fn(async (_file: File, _signal: AbortSignal) => probe);
   const openLocal = vi.fn(() => Object.assign(video, {
-    setGrid: vi.fn(), setClick: vi.fn(), setLoop: vi.fn(), onCount: vi.fn(), onLoopPass: vi.fn(),
+    setGrid: vi.fn(), setClick: vi.fn(), setLoop: vi.fn(), onCount: () => vi.fn(), onLoopPass: () => vi.fn(),
   }));
   const usage = vi.fn(async () => ({ usedBytes: 0, quotaBytes: 10000 }));
   const deps = { ...repos, engine: new FakeEngine(), players: { ...factories, inspectAudio, openLocal }, usage,
@@ -96,7 +96,7 @@ it('firstSaveOffline reads slices, survives reload and plays locally until leavi
   expect(screen.getByText(/Drummer/)).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'Play' }));
   expect(video.play).toHaveBeenCalledOnce();
-  fireEvent.click(screen.getByRole('button', { name: 'Pause' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
   expect(video.pause).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByText('Back'));
   expect(video.destroy).toHaveBeenCalledOnce();

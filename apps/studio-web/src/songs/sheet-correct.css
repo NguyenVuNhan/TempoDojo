@@ -60,7 +60,8 @@
 }
 
 .shell:has(.song-screen[data-correcting]) > :is(.mode-bar, .status-slot),
-.song-screen[data-correcting] :is(.song-head, .sheet-position, .deck, .song-dock, .at-cursor-bar, .at-cursor-beat) {
+.song-screen[data-correcting] :is(.song-head, .sheet-position, .deck, .song-dock, .at-cursor-bar),
+.song-screen[data-correcting] .sheet-stage:not([data-hearing]) .at-cursor-beat {
   display: none;
 }
 
@@ -79,6 +80,9 @@
   grid-template:
     'head' auto
     'score' minmax(104px, 1fr)
+    'hearing' auto
+    'offer' auto
+    'left' auto
     'grid' auto
     'actions' auto / minmax(0, 1fr);
   overflow-y: auto;
@@ -161,6 +165,130 @@
   color: var(--lime);
 }
 
+.correct-hearing {
+  grid-area: hearing;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  padding: 0 var(--gutter) 12px;
+}
+
+.sheet-stage .correct-hearing button {
+  padding: 0 2px;
+  font-size: 0.75rem;
+}
+
+.sheet-stage .correct-hearing button:last-child {
+  padding-inline: 12%;
+}
+
+.sheet-stage:has(.correct-offer) .correct-hearing {
+  padding-bottom: 8px;
+}
+
+.correct-offer {
+  grid-area: offer;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  padding: 0 var(--gutter) 8px;
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.correct-offer > :first-child {
+  flex: 1;
+}
+
+.sheet-stage .correct-offer button {
+  font-size: 0.8125rem;
+  padding-inline: clamp(8px, 4vw, 20px);
+}
+
+.correct-left {
+  grid-area: left;
+  margin: 0;
+  padding: 0 var(--gutter) 8px;
+  color: var(--fg-soft);
+  font-size: 0.8125rem;
+}
+
+.sheet-stage[aria-modal]:has(.like-bars) {
+  grid-template:
+    'head' auto
+    'score' minmax(104px, 1fr)
+    'list' clamp(340px, 100% - 165px, 472px) / minmax(0, 1fr);
+}
+
+.like-bars {
+  grid-area: list;
+  display: grid;
+  grid-template-rows: auto minmax(58px, auto) 48px 48px auto;
+  align-content: start;
+  gap: 12px;
+  padding: 12px var(--gutter);
+  background: var(--panel);
+  border-top: 1px solid var(--lime-edge);
+  color: var(--fg-soft);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.like-bars strong {
+  color: var(--fg);
+}
+
+.like-options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+  align-content: start;
+  gap: 6px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  margin: -5px;
+  padding: 5px;
+}
+
+.sheet-stage .like-options button {
+  padding: 0;
+}
+
+.sheet-stage .like-options button[aria-current] {
+  outline: 3px solid var(--amber);
+  outline-offset: 1px;
+}
+
+.sheet-stage .like-options button[aria-pressed='true'],
+.sheet-stage .like-actions button:last-child {
+  background: var(--lime);
+  color: var(--bg);
+}
+
+.like-preview,
+.like-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: center;
+  gap: 8px;
+}
+
+.like-preview {
+  grid-template-columns: 1fr minmax(45%, max-content);
+}
+
+.sheet-stage .like-preview button:first-child {
+  justify-items: start;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--fg);
+}
+
+.like-preview span {
+  max-width: 20ch;
+  font-size: 0.8125rem;
+}
+
 .correct-actions {
   grid-area: actions;
   padding: 12px var(--gutter);
@@ -210,14 +338,26 @@
 }
 
 .correct-open:active,
-.sheet-stage[aria-modal] :is(.beat-choices, .correct-actions) button[aria-pressed='true'],
+.sheet-stage[aria-modal] :is(.beat-choices, .correct-hearing) button[aria-pressed='true'],
 .sheet-stage[aria-modal] button:active:not(:disabled) {
   color: var(--bg);
   background: var(--lime);
 }
 
+.beat-frame {
+  position: absolute;
+  grid-row: 2 / 7;
+  inset: -2px;
+  border: 2px solid var(--amber);
+  border-radius: var(--radius);
+  pointer-events: none;
+  z-index: 1;
+}
+
 .beat-grid {
+  position: relative;
   display: grid;
+  grid-template-rows: auto repeat(5, 48px);
   align-items: center;
   gap: var(--correct-gap) 6px;
   margin-top: var(--correct-gap);
@@ -258,23 +398,38 @@
 
 @media (max-height: 599px) and (orientation: portrait), (max-height: 369px) {
   .sheet-stage[aria-modal] {
-    --correct-gap: 2px;
+    --correct-gap: 1px;
   }
 
   .correct-head {
-    padding-block: 2px;
+    padding-block: 0;
+  }
+
+  .correct-hearing {
+    padding-bottom: 2px;
   }
 
   .correct-actions {
-    padding-block: 8px 6px;
+    padding-block: 3px 1px;
+  }
+
+  .like-bars {
+    gap: 6px;
+    padding-block: 8px;
+    font-size: 0.8125rem;
+  }
+
+  .sheet-stage :is(.like-preview, .like-actions, .correct-offer) button {
+    padding-inline: 4px;
+    font-size: 0.75rem;
   }
 
   .beat-editor {
-    padding-top: 4px;
+    padding-top: 2px;
   }
 
   .beat-grid > span {
-    line-height: 20px;
+    line-height: 16px;
   }
 }
 
@@ -283,7 +438,24 @@
     grid-template:
       'head grid' auto
       'score grid' minmax(104px, 1fr)
+      'hearing grid' auto
+      'offer grid' auto
+      'left grid' auto
       'actions grid' auto / minmax(0, 1fr) min(50%, 400px);
+  }
+
+  .sheet-stage[aria-modal]:has(.like-bars) {
+    grid-template:
+      'head list' auto
+      'score list' minmax(104px, 1fr) / minmax(0, 1fr) min(50%, 400px);
+  }
+
+  .like-bars {
+    padding: 8px 18px;
+    gap: 8px;
+    border-top: 0;
+    border-left: 1px solid var(--lime-edge);
+    font-size: 0.8125rem;
   }
 
   .correct-head {

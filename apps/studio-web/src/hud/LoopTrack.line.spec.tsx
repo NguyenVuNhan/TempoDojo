@@ -340,9 +340,51 @@ describe('LoopTrack thin line', () => {
     expect(loopCss).toMatch(/\.deck:has\(\.loop-track\[data-line='true'\]\)\s*\{[^}]*--loop-side:\s*44px;/s);
     expect(loopCss).toMatch(/\.loop-track\[data-line='true'\]\s+\.loop-rail\s*\{[^}]*height:\s*32px;/s);
     expect(loopCss).toMatch(/top:\s*calc\(100%\s*-\s*48px\);/);
-    expect(fillCss).toMatch(/\.song-screen\[data-fill='true'\]\s+\.loop-rail\s*\{[^}]*height:\s*30px;/s);
-    expect(fillCss).toMatch(/\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*position:\s*relative;[^}]*z-index:\s*2;/s);
+    expect(loopCss).toMatch(/\.loop-track\[data-slim='true'\]\s+\.loop-rail\s*\{[^}]*height:\s*48px;/s);
+    expect(fillCss).toMatch(/\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*position:\s*absolute;[^}]*z-index:\s*2;/s);
     expect(fillCss).not.toMatch(/\.loop-wave-in/);
     expect(fillCss).not.toMatch(/\.loop-bracket::before/);
+  });
+});
+
+describe('LoopTrack in fullscreen', () => {
+  it('has no times, keeps the played part while looping, and cuts a gap where a section starts', () => {
+    const { container, track } = setup({ slim: true, loopOn: true, marks: [60] });
+    expect(track.getAttribute('data-slim')).toBe('true');
+    expect(container.querySelector('.loop-end')).toBeNull();
+    expect((container.querySelector('.loop-line-played') as HTMLElement).style.width).toBe('35%');
+    expect(container.querySelector('.loop-line-notch')).toBeNull();
+    const cut = container.querySelector('.loop-segments') as HTMLElement;
+    expect(cut.getAttribute('style')).toContain('transparent calc(60% - 2px)');
+    expect(cut.querySelector('.loop-line')).not.toBeNull();
+    expect(cut.querySelector('.loop-line-range')).not.toBeNull();
+    expect(screen.getByRole('slider', { name: 'Loop start A' })).toBeTruthy();
+  });
+
+  it('shows the time above the finger while scrubbing, and only then', () => {
+    const { container, rail } = setup({ slim: true });
+    const label = () => container.querySelector('.loop-drag-label') as HTMLElement | null;
+    fireEvent.pointerDown(rail, { pointerId: 1, clientX: 100, clientY: 110 });
+    expect(label()).toBeNull();
+    fireEvent.pointerMove(rail, { pointerId: 1, clientX: 284, clientY: 110 });
+    expect(label()?.textContent).toBe('1:20');
+    expect(label()?.style.left).toBe('80%');
+    fireEvent.pointerUp(rail, { pointerId: 1, clientX: 284, clientY: 110 });
+    expect(label()).toBeNull();
+  });
+
+  it('keeps the normal page as it was', () => {
+    const { container, track } = setup({ loopOn: true });
+    expect(track.getAttribute('data-slim')).toBeNull();
+    expect(container.querySelector('.loop-segments')).toBeNull();
+    expect(container.querySelector('.loop-end')).not.toBeNull();
+    expect(container.querySelector('.loop-line-notch')).not.toBeNull();
+  });
+
+  it('draws a 2 px line, a 12 px lime dot and 14 px brackets only once set', () => {
+    expect(loopCss).toMatch(/\[data-slim='true'\]\s+:is\(\.loop-line, \.loop-line-played, \.loop-line-range\)\s*\{[^}]*height:\s*2px;/s);
+    expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-playhead\s*\{[^}]*background:\s*var\(--lime\);/s);
+    expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket::before\s*\{[^}]*height:\s*14px;/s);
+    expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket\[data-set='false'\][^{]*::before\s*\{[^}]*opacity:\s*0;/s);
   });
 });
