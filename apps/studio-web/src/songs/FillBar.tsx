@@ -1,4 +1,5 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { FillSections, SECTION_EPS, sectionNow, type FillSection } from './FillSections';
 import './fill-screen.css';
 
 export interface FillBarProps {
@@ -13,23 +14,25 @@ export interface FillBarProps {
   onExit: () => void;
   onSettings: () => void;
   viewButton?: ReactNode;
-  /** Count-in digit shown in the right strip. */
+  /** Count-in digit, on the right above Play. */
   count?: number | null;
-  /** Notices shown at the bottom of the left strip's side, beside the video. */
+  /** Notices and errors, in a panel at the left above the bar. */
   notice?: ReactNode;
-  /** Name of the section currently playing. */
-  now?: string;
-  /** Name of the following section, if any. */
-  next?: string;
-  /** True when a drum fill comes before the following section. */
-  fill?: boolean;
+  /** All sections; without any there is no name and no list. */
+  sections?: FillSection[];
+  /** Current video time in seconds. */
+  time?: number;
+  /** The loop that is on, in video seconds. */
+  loop?: { start: number; end: number } | null;
+  /** A section was chosen: the same as pressing its mark. */
+  onSection?: (start: number, end: number, looping: boolean) => void;
   /** True while a modal sheet is open over fullscreen. */
   sheetOpen?: boolean;
 }
 
 const DIM_DELAY_MS = 3000;
 
-/** Quiet fullscreen strips placed beside the video: exit and settings on the left; Loop, Play and Drums on the right. */
+/** Fullscreen controls over the video: settings, the section and Loop on the left; the view, Play, Drums and Exit on the right. */
 export function FillBar({
   playing,
   onToggle,
@@ -44,15 +47,22 @@ export function FillBar({
   viewButton,
   count,
   notice,
-  now,
-  next,
-  fill = false,
+  sections = [],
+  time = 0,
+  loop = null,
+  onSection,
   sheetOpen = false,
 }: FillBarProps) {
   const [dimmed, setDimmed] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const nameRef = useRef<HTMLButtonElement>(null);
+  const hasSections = sections.length > 0;
+  const current = sectionNow(sections, time);
+  const showList = listOpen && hasSections && !sheetOpen;
+  if (listOpen && !showList) setListOpen(false);
 
   useEffect(() => {
-    if (!playing || sheetOpen) {
+    if (!playing || sheetOpen || showList) {
       setDimmed(false);
       return;
     }
@@ -84,46 +94,15 @@ export function FillBar({
       window.removeEventListener('focusin', wake, true);
       window.removeEventListener('click', wake, true);
     };
-  }, [playing, sheetOpen]);
+  }, [playing, sheetOpen, showList]);
 
   const dimAttr = dimmed ? 'true' : undefined;
 
   return (
     <>
-      <div
-        className={notice ? 'fill-strip fill-left fill-left--notice' : 'fill-strip fill-left'}
-        data-dimmed={dimAttr}
-      >
-        <button
-          type="button"
-          className="fill-btn fill-btn--exit"
-          aria-label="Exit fill screen"
-          onClick={onExit}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" />
-          </svg>
-        </button>
+      <div className="fill-scrim" data-dimmed={dimAttr} aria-hidden="true" />
 
-        {viewButton}
-
-        {notice ? (
-          <div className="fill-notice">{notice}</div>
-        ) : (
-          now && (
-            <div className="fill-words" aria-live="off">
-              <p className="fill-word fill-word--now">{now}</p>
-              {next && (
-                <>
-                  <p className="fill-word fill-word--then">then</p>
-                  <p className="fill-word fill-word--next">{next}</p>
-                </>
-              )}
-              {fill && <p className="fill-word fill-word--fill">fill</p>}
-            </div>
-          )
-        )}
-
+      <div className="fill-strip fill-left" data-dimmed={dimAttr}>
         <button
           type="button"
           className="fill-btn fill-btn--settings"
@@ -135,72 +114,117 @@ export function FillBar({
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
         </button>
+
+        {hasSections && (
+          <button
+            ref={nameRef}
+            type="button"
+            className="fill-now"
+            aria-label="All sections"
+            aria-expanded={showList}
+            onClick={() => setListOpen(true)}
+          >
+            <span>{current?.title ?? 'Sections'}</span>
+          </button>
+        )}
+
+        <button
+          type="button"
+          className="fill-btn fill-btn--toggle"
+          aria-label="Loop"
+          aria-pressed={loopOn}
+          disabled={loopDisabled}
+          onClick={() => onLoop(!loopOn)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M17 2l4 4-4 4" />
+            <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+            <path d="M7 22l-4-4 4-4" />
+            <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          </svg>
+          <span className="fill-dot" aria-hidden="true" />
+        </button>
+
+        {notice && <div className="fill-notice">{notice}</div>}
       </div>
 
       <div className="fill-strip fill-right" data-dimmed={dimAttr}>
+        {viewButton}
+
         {count !== null && count !== undefined && (
           <p className="fill-count" aria-hidden="true">
             {count}
           </p>
         )}
 
-        <div className="fill-transport">
-          <button
-            type="button"
-            className="fill-btn fill-btn--toggle"
-            aria-label="Loop"
-            aria-pressed={loopOn}
-            disabled={loopDisabled}
-            onClick={() => onLoop(!loopOn)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <path d="M17 2l4 4-4 4" />
-              <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-              <path d="M7 22l-4-4 4-4" />
-              <path d="M21 13v2a4 4 0 0 1-4 4H3" />
-            </svg>
-            <span className="fill-dot" aria-hidden="true" />
-          </button>
+        <button
+          type="button"
+          className="fill-btn fill-btn--play"
+          aria-label={playing ? 'Stop' : 'Play'}
+          aria-pressed={playing}
+          aria-keyshortcuts="Space"
+          disabled={playDisabled}
+          onClick={onToggle}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            {playing ? (
+              <>
+                <rect x="6" y="5" width="4" height="14" rx="1" />
+                <rect x="14" y="5" width="4" height="14" rx="1" />
+              </>
+            ) : (
+              <path d="M7 5l12 7-12 7Z" />
+            )}
+          </svg>
+        </button>
 
-          <button
-            type="button"
-            className="fill-btn fill-btn--play"
-            aria-label={playing ? 'Stop' : 'Play'}
-            aria-pressed={playing}
-            aria-keyshortcuts="Space"
-            disabled={playDisabled}
-            onClick={onToggle}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              {playing ? (
-                <>
-                  <rect x="6" y="5" width="4" height="14" rx="1" />
-                  <rect x="14" y="5" width="4" height="14" rx="1" />
-                </>
-              ) : (
-                <path d="M7 5l12 7-12 7Z" />
-              )}
-            </svg>
-          </button>
+        <button
+          type="button"
+          className="fill-btn fill-btn--toggle"
+          aria-label="Drums"
+          aria-pressed={drums}
+          onClick={() => onDrums(!drums)}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <ellipse cx="12" cy="11" rx="8" ry="3" />
+            <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+            <path d="M5 4l7 5M19 4l-7 5" />
+          </svg>
+          <span className="fill-dot" aria-hidden="true" />
+        </button>
 
-          <button
-            type="button"
-            className="fill-btn fill-btn--toggle"
-            aria-label="Drums"
-            aria-pressed={drums}
-            onClick={() => onDrums(!drums)}
-          >
-            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-              <ellipse cx="12" cy="11" rx="8" ry="3" />
-              <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
-              <path d="M5 4l7 5M19 4l-7 5" />
-            </svg>
-            <span className="fill-dot" aria-hidden="true" />
-          </button>
-        </div>
+        <button
+          type="button"
+          className="fill-btn fill-btn--exit"
+          aria-label="Exit fill screen"
+          onClick={onExit}
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" />
+          </svg>
+        </button>
       </div>
 
-      {/* The first touch wakes the bar without pausing the video or jumping on the sheet. */}
+      {showList && (
+        <FillSections
+          rows={sections}
+          now={current}
+          onChoose={(row) => {
+            setListOpen(false);
+            const looping =
+              loop !== null &&
+              Math.abs(loop.start - row.start) < SECTION_EPS &&
+              Math.abs(loop.end - row.end) < SECTION_EPS;
+            onSection?.(row.start, row.end, looping);
+          }}
+          onClose={(byKey) => {
+            setListOpen(false);
+            if (byKey) nameRef.current?.focus({ preventScroll: true });
+          }}
+        />
+      )}
+
+      {/* The first touch wakes the controls without pausing the video or jumping on the sheet. */}
       <div className="fill-wake" data-dimmed={dimAttr} aria-hidden="true" />
     </>
   );

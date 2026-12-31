@@ -144,14 +144,13 @@ describe('YoutubePlayerScreen fill screen', () => {
       const deck = b.closest('.deck');
       expect(deck?.previousElementSibling).toBe(main.querySelector('.yt-stage'));
       vi.spyOn(b.parentElement!, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 100, 30, 240));
-      expect(screen.getByText('0:00')).toBeTruthy();
-      expect(screen.getByText('4:00')).toBeTruthy();
+      // No times at the ends in fullscreen.
+      expect(screen.queryByText('0:00')).toBeNull();
+      expect(screen.queryByText('4:00')).toBeNull();
 
       fireEvent.pointerDown(b, { pointerId: 1, clientX: 20, clientY: 140 });
       fireEvent.pointerMove(b, { pointerId: 1, clientX: 20, clientY: 148 });
       expect(screen.getByText('B 0:48').closest('.deck')).toBe(deck);
-      expect(screen.getByText('0:00')).toBeTruthy();
-      expect(screen.getByText('4:00')).toBeTruthy();
       fireEvent.pointerUp(b, { pointerId: 1, clientX: 20, clientY: 148 });
 
       expect(screen.queryByText('B 0:48')).toBeNull();

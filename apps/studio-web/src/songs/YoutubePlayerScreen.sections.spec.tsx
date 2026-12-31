@@ -238,8 +238,11 @@ describe('YoutubePlayerScreen Sections button in Song options and All settings',
     await setup({ withSplit: true, finding: makeTools(makeFound()) });
     expect(screen.queryByRole('button', { name: /Sections/i })).toBeNull();
 
+    // In fullscreen the section name opens a list over the video, not the Sections sheet.
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
-    expect(screen.queryByRole('button', { name: /Sections/i })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Sections/i }));
+    expect(screen.getByRole('group', { name: 'Sections' })).toBeTruthy();
+    expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
 
@@ -574,7 +577,7 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     expect(songPlayerCss).toMatch(/min-height:\s*200px/);
     expect(songPlayerCss).toMatch(/300px/);
     expect(fillScreenCss).toMatch(/\[data-fill='true'\]\[data-docked='true'\]/);
-    expect(fillScreenCss).toMatch(/'fill-left stage fill-right sheet'/);
+    expect(fillScreenCss).toMatch(/'stage sheet'/);
     expect(fillScreenCss).toMatch(/300px/);
     expect(fillScreenCss).toMatch(/min-width:\s*200px/);
     expect(fillScreenCss).toMatch(/min-height:\s*200px/);
@@ -606,9 +609,10 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     expect(screen.queryByRole('dialog', { name: 'Intro' })).toBeNull();
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Song options' })).getByRole('button', { name: 'Done' }));
 
-    // Enter fullscreen: chapter marks stay hidden via CSS, notches remain in the line.
+    // Enter fullscreen: chapter marks stay hidden via CSS, the line has a gap at each start instead of notches.
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
-    expect(document.querySelectorAll('.loop-line-notch')).toHaveLength(2);
+    expect(document.querySelectorAll('.loop-line-notch')).toHaveLength(0);
+    expect(document.querySelector('.loop-segments')?.getAttribute('style')).toMatch(/transparent calc\(16\./);
     expect(video).toBeTruthy();
   });
 });
