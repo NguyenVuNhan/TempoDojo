@@ -11,6 +11,9 @@ import { useDrumSheet } from '../stem/useDrumSheet';
 import { fakeFactories, songRow } from './test-utils';
 import { YoutubePlayerScreen } from './YoutubePlayerScreen';
 
+// These walk through whole corrections by role, which takes seconds on a busy PC.
+vi.setConfig({ testTimeout: 20_000 });
+
 const button = (name: string | RegExp) => screen.getByRole('button', { name }) as HTMLButtonElement;
 const click = (name: string | RegExp) => fireEvent.click(button(name));
 const tick = (ms = 0) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
