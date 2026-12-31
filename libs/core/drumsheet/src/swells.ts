@@ -9,7 +9,7 @@ export type SwellMark = {
   way: Swell['way'] | 'none';
 };
 
-const ROUNDING_SEC = 1e-9;
+export const ROUNDING_SEC = 1e-9;
 
 /** What counts now, by time, never overlapping by more than the merge window. */
 export function swellsOf(marks: SheetMark[]): Swell[] {

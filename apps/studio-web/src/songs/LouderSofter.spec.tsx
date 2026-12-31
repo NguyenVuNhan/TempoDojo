@@ -293,3 +293,16 @@ it('leaves undo untouched when tapping the endpoint already in place', async () 
   tap('bar 1, 1 e, starts here');
   expect(queued()).toEqual([]);
 });
+
+it('recognizes a shared count despite rounding between subdivisions', async () => {
+  const { queued } = await setup([{ ...existing, t: 0.25 + Number.EPSILON }]);
+  open();
+  tap('bar 1, 1 &');
+  expect(button('Remove')).toBeTruthy();
+  expect(button('bar 1, 1 &, starts here')).toBeTruthy();
+  tap('bar 1, 1 &, starts here');
+  expect(status()).toBe(same);
+  tap(/^Start/);
+  tap('bar 1, 1 &, starts here');
+  expect(queued()).toEqual([]);
+});

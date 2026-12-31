@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { familyOf, setSwell, type DrumSheet, type Swell } from '@tempodojo/core-drumsheet';
+import { familyOf, ROUNDING_SEC, setSwell, type DrumSheet, type Swell } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { BeatChoices, beatColumns } from './BeatGrid';
 import { ROWS } from './drum-choices';
@@ -36,6 +36,10 @@ export function Wedge({ way }: { way: Swell['way'] }) {
   );
 }
 
+function sameTime(t: number, other?: number) {
+  return other !== undefined && Math.abs(t - other) <= ROUNDING_SEC;
+}
+
 function locate(sheet: DrumSheet, t: number) {
   const index = sheet.bars.findIndex(item => item.to > t);
   const bar = index < 0 ? sheet.bars.length - 1 : index;
@@ -58,7 +62,7 @@ export function LouderSofter({
   useEffect(() => { firstColumn.current?.focus({ preventScroll: true }); }, []);
   const swells = sheet.swells ?? [];
   const { focus, moving = 'to' } = edit;
-  const selected = swells.find(item => item.from === focus?.from && item.to === focus.to);
+  const selected = swells.find(item => sameTime(item.from, focus?.from) && sameTime(item.to, focus?.to));
   const way = selected?.way ?? edit.way;
   const marked = swells.some(item => item.from < measure.to && item.to > measure.from);
 
@@ -90,15 +94,15 @@ export function LouderSofter({
   const pick = (t: number) => {
     if (!focus) {
       // The end itself can start a touching wedge.
-      const current = swells.find(item => item.from <= t && t < item.to);
+      const current = swells.find(item => item.from <= t + ROUNDING_SEC && t < item.to - ROUNDING_SEC);
       setEdit(current
         ? { way: current.way, focus: { from: current.from, to: current.to } }
         : { way, focus: { from: t } });
       return;
     }
-    if (selected?.[moving] === t) return;
+    if (sameTime(t, selected?.[moving])) return;
     const fixed = selected && moving === 'from' ? selected.to : focus.from;
-    if (fixed === t) {
+    if (sameTime(t, fixed)) {
       setEdit({ ...edit, message: 'Start and end need two notes.' });
       return;
     }
@@ -137,8 +141,8 @@ export function LouderSofter({
       <div className="swell-columns" style={style}>
         {columns.map((notes, i) => {
           const t = columnTime(i);
-          const edge = t === focus?.from ? 'Start' : t === focus?.to ? 'End' : '';
-          const inside = !focus ? swells.some(item => item.from <= t && t <= item.to)
+          const edge = sameTime(t, focus?.from) ? 'Start' : sameTime(t, focus?.to) ? 'End' : '';
+          const inside = !focus ? swells.some(item => item.from <= t + ROUNDING_SEC && t <= item.to + ROUNDING_SEC)
             : selected && selected.from < t && t < selected.to;
           const suffix = edge === 'Start' ? ', starts here' : edge ? ', ends here' : '';
           return (
