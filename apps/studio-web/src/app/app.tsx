@@ -206,13 +206,16 @@ export function App({ deps }: { deps?: AppDeps }) {
         onBack: () => setOpenSong(null),
         onTransport: record,
       };
+      // Where the player screens remember the speeds that were used.
+      const { kv } = resolved;
       if (openSong.kind === 'gp') {
-        screen = <GpPlayerScreen key={openSong.id} {...common} exercises={ladder.catalogue} onOpenExercise={openExerciseFromSong} />;
+        screen = <GpPlayerScreen key={openSong.id} {...common} kv={kv} exercises={ladder.catalogue} onOpenExercise={openExerciseFromSong} />;
       } else if (openSong.kind === 'youtube') {
         screen = stem ? (
           <StemSongScreen
             key={openSong.id}
             {...common}
+            kv={kv}
             stem={stem}
             sheets={resolved.sheets}
             engine={resolved.engine}
@@ -223,13 +226,14 @@ export function App({ deps }: { deps?: AppDeps }) {
           <YoutubePlayerScreen
             key={openSong.id}
             {...common}
+            kv={kv}
             engine={resolved.engine}
             exercises={ladder.catalogue}
             onOpenExercise={openExerciseFromSong}
           />
         );
       } else if (openSong.kind === 'audio' && resolved.audio) {
-        screen = <AudioPlayerScreen key={openSong.id} {...common} audio={resolved.audio}
+        screen = <AudioPlayerScreen key={openSong.id} {...common} kv={kv} audio={resolved.audio}
           exercises={ladder.catalogue} onOpenExercise={openExerciseFromSong} />;
       } else if (openSong.kind === 'pdf') {
         screen = <PdfViewerScreen key={openSong.id} {...common} kv={resolved.kv} />;

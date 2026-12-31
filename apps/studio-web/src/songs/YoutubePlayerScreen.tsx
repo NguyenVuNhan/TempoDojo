@@ -4,6 +4,7 @@ import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
 import { DEFAULT_MIX, YOUTUBE_RATES, normalizeRange, snapYoutubeRate, youtubeTrainer, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix } from '@tempodojo/core-songlab';
 import { feltBeats, feltBpm, tempoFinder, type LostReason, type SplitPlayer, type SplitState, type StemSong } from '@tempodojo/stem-player';
+import type { KvRepository } from '@tempodojo/storage';
 import type { VideoPlayer } from '@tempodojo/youtube';
 import type { MetronomeEngineLike } from '../metronome/useMetronome';
 import { Sheet } from '@tempodojo/ui-kit';
@@ -47,6 +48,8 @@ export interface YoutubePlayerScreenProps {
   onOpenExercise: (ex: Exercise) => void;
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
   pollMs?: number;
+  /** Where the use of speeds is remembered. */
+  kv?: KvRepository;
   split?: {
     open(el: HTMLElement): SplitPlayer;
     drums: boolean;

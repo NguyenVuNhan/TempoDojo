@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { audioBeats, DEFAULT_MIX, type AudioSong, type Song } from '@tempodojo/core-songlab';
+import { audioBeats, DEFAULT_MIX, nextSpeed, trainerFor, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
 import { LoopTrack } from '../hud/LoopTrack';
-import { Nudges, percentNudgeLabel } from '../hud/Nudges';
 import { StatusLine } from '../hud/StatusLine';
 import { useKeyboardTransport } from '../platform/useKeyboardTransport';
 import { useWakeLock } from '../platform/useWakeLock';
@@ -21,10 +20,11 @@ import { SectionsSheet } from './SectionsSheet';
 import { SectionStrip } from './SectionStrip';
 import { SongBar } from './SongBar';
 import { SongName } from './SongName';
-import { TrainerControls } from './TrainerControls';
+import { SpeedPanel } from './SpeedPanel';
 import { IMPORT_MESSAGES } from './types';
 import { useFillScreen } from './useFillScreen';
 import { useLoopTrainer } from './useLoopTrainer';
+import { useSpeedUse } from './useSpeedUse';
 import type { YoutubePlayerScreenProps } from './YoutubePlayerScreen';
 import './song-player.css';
 import './audio-player.css';
@@ -36,7 +36,7 @@ export function AudioPlayerScreen(props: Props) {
   return isAudioSong(props.song) ? <Practice key={props.song.id} {...props} song={props.song} /> : null;
 }
 
-function Practice({ song, audio, library, players, onBack, onTransport, exercises, onOpenExercise, pollMs = 40 }:
+function Practice({ song, audio, library, players, onBack, onTransport, exercises, onOpenExercise, kv, pollMs = 40 }:
   Props & { song: AudioSong }) {
   // The decoder belongs to the opened recording. Edits update the running transport in place.
   const [opened] = useState(song);
@@ -58,9 +58,18 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const a = range?.startSec ?? first;
   const b = range?.endSec ?? null;
   const active = loopOn ? range : null;
-  const activeTrainer = active ? current.trainer : null;
+  const panelTrainer = current.trainer && trainerFor(current.trainer, 'fine');
+  const activeTrainer = active ? panelTrainer : null;
   const trainer = useLoopTrainer(activeTrainer, current.lastPercent);
-  const { percent, onPass } = trainer;
+  const { onPass } = trainer;
+  /** Under the finger on the track: heard, not saved yet. */
+  const [live, setLive] = useState<number | null>(null);
+  const percent = live ?? trainer.percent;
+  const speedUse = useSpeedUse(kv, {
+    playing: playing && count === null && live === null,
+    percent,
+    counts: !activeTrainer,
+  });
   const rate = percent / 100;
   const mix = current.mix ?? DEFAULT_MIX;
   const { touch, rename } = library;
@@ -159,8 +168,14 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     if (playing) player?.pause();
     else player?.play();
   }
+  function choose(next: number) {
+    setLive(null);
+    persist({ lastPercent: next });
+  }
   function nudge(delta: number) {
-    if (!activeTrainer && player) persist({ lastPercent: Math.max(25, Math.min(200, percent + delta)) });
+    if (activeTrainer || !player) return;
+    const next = nextSpeed(percent, delta > 0 ? 1 : -1, 'fine');
+    if (next !== percent) choose(next);
   }
   useWakeLock(playing);
   useKeyboardTransport({ toggle, nudge });
@@ -303,15 +318,10 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             close();
           }} />}
         <Sheet open={sheet === 'speed'} title="Speed" onClose={close}>
-          <section className="field">
-            <Nudges label={percentNudgeLabel} onNudge={nudge} disabled={!!activeTrainer}>
-              <span className="percent-value">{percent} %</span>
-            </Nudges>
-          </section>
-          <section className="field">
-            <TrainerControls trainer={current.trainer} onChange={(trainer) => persist({ trainer })} />
-            {current.trainer && !active && <p className="deck-hint">Turn on Loop to start the trainer.</p>}
-          </section>
+          <SpeedPanel steps="fine" now={percent} bpm={bpm} ready={!!player} quick={() => speedUse.quick('fine')}
+            trainer={panelTrainer} running={!!activeTrainer} pass={trainer.pass}
+            onSlide={setLive} onSpeed={choose} onCancel={() => setLive(null)}
+            onTrainer={(trainer) => persist({ trainer })} />
         </Sheet>
         <Sheet open={sheet === 'options'} title="Song options" onClose={close}>
           <section className="field song-options-links song-options-links--stack">

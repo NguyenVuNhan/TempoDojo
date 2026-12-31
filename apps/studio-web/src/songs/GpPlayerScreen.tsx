@@ -11,6 +11,7 @@ import {
   type Song,
 } from '@tempodojo/core-songlab';
 import { type NotationPlayer, type TrackInfo } from '@tempodojo/notation';
+import type { KvRepository } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
 import { TapButton } from '../hud/Dock';
 import { LoopTrack } from '../hud/LoopTrack';
@@ -39,6 +40,8 @@ export interface GpPlayerScreenProps {
   onBack: () => void;
   onOpenExercise: (ex: Exercise) => void;
   onTransport?: (type: 'play' | 'stop', source: PracticeSource) => void;
+  /** Where the use of speeds is remembered. */
+  kv?: KvRepository;
 }
 
 /** The first loop, before one was chosen. */
