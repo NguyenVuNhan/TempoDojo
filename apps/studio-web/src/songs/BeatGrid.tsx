@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { familyOf, type SheetBar, type SheetBeat, type SheetNote } from '@tempodojo/core-drumsheet';
+import { familyOf, MERGE_WINDOW_SEC, type SheetBar, type SheetBeat, type SheetNote } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { lettersOf, ROWS, type Choice, type DrumRow, type Family } from './drum-choices';
 import { DrumChoices } from './DrumChoices';
@@ -25,6 +25,8 @@ interface BeatGridProps {
   say: SheetTools['say'];
   taps?: Partial<Record<Family, Choice>>;
   corrections?: SheetNote[];
+  hits?: SheetTools['hits'];
+  onBlocked: (blocked: boolean) => void;
   setTap: (family: Family, choice: Choice) => void;
 }
 
@@ -34,7 +36,8 @@ interface Panel {
   field?: { t: number; place: string };
 }
 
-function Field({ label, note, unsure, open, tap, move }: {
+function Field({ label, note, unsure, blocked, open, tap, move }: {
+  blocked: boolean;
   label: string;
   note?: SheetNote;
   unsure: boolean;
@@ -49,6 +52,7 @@ function Field({ label, note, unsure, open, tap, move }: {
       type="button"
       aria-label={label}
       aria-pressed={!!note}
+      aria-disabled={blocked || undefined}
       className={unsure ? 'beat-field unsure' : 'beat-field'}
       {...hold}
       onKeyDown={event => { hold.onKeyDown(event); move(event); }}
@@ -60,12 +64,14 @@ function Field({ label, note, unsure, open, tap, move }: {
   );
 }
 
-export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, corrections }: BeatGridProps) {
+export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, corrections, hits, onBlocked }: BeatGridProps) {
   const current = bar.beats[beat];
   const [panel, setPanel] = useState<Panel>();
   const [choices, setChoices] = useState<Record<number, number>>({});
   const division = choices[beat] ?? (current.places.length < 3 ? 4 : current.places.length);
   const span = (bar.beats[beat + 1]?.t ?? bar.to) - current.t;
+  const nearby = hits?.filter(hit => hit.t >= current.t - MERGE_WINDOW_SEC &&
+    hit.t <= current.t + span + MERGE_WINDOW_SEC);
   const frame = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = frame.current;
@@ -186,6 +192,8 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, correctio
               const t = columnTime(i);
               notes.sort((a, b) => Math.abs(a.t - t) - Math.abs(b.t - t));
               const note = notes[0];
+              const blocked = !!taps && !note && !!nearby?.some(hit =>
+                familyOf(hit.kind) === row.family && Math.abs(hit.t - t) <= MERGE_WINDOW_SEC);
               const unsure = notes.some(note => !note.sure);
               const label = counts[division][i].replace('&', 'and');
               const place = division > 4 ? `place ${i + 1} of ${division}` : label;
@@ -194,10 +202,17 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, correctio
                   key={i}
                   label={`${row.name}, ${beat + 1}${place ? ' ' + place : ''}${unsure ? ', unsure' : ''}`}
                   note={note}
+                  blocked={blocked}
                   unsure={unsure}
                   move={event => move(event, index, i)}
-                  tap={() => panel ? setPanel(undefined) : press(i, row, notes)}
+                  tap={() => {
+                    onBlocked(blocked);
+                    if (panel) setPanel(undefined);
+                    else if (!blocked) press(i, row, notes);
+                  }}
                   open={taps && (anchor => {
+                    onBlocked(blocked);
+                    if (blocked) return;
                     if (!note) press(i, row, []);
                     const count = counts[division][i];
                     setPanel({ row, anchor, field: { t: note?.t ?? t, place: `${beat + 1}${count ? ' ' + count : ''}` } });

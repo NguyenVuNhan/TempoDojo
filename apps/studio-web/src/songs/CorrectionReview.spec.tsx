@@ -87,3 +87,25 @@ it('keeps the last eighth printed across the bar line when applying a shared cha
   tap('Notes 6');
   expect(button('Tom, 4 place 8 of 8').textContent).toBe('H+Lfl');
 });
+
+it('explains a blocked empty field without changing its neighbour or consuming another tap', async () => {
+  const queued = await setup([], true, [
+    { say: 'is', kind: 'snare.rim', signs: ['flam'], t: 0.02, bar: [0, 2], base: 'a', at: 1, id: 'rim' },
+  ]);
+  tap('Notes 4');
+  tap('Notes 6');
+  const blocked = button('Snare, 1 place 2 of 8');
+  blocked.focus();
+  expect(document.activeElement).toBe(blocked);
+  fireEvent.click(blocked);
+  expect(queued()).toEqual([]);
+  expect(blocked.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByRole('status').textContent).toBe('Too close to the note next to it.');
+  hold(blocked);
+  fireEvent.click(blocked);
+  expect(queued()).toEqual([]);
+  expect(button('Snare, 1 place 1 of 8').textContent).toBe('RSfl');
+  tap('Snare, 1 place 3 of 8');
+  expect(queued()).toEqual([{ say: 'is', kind: 'snare', signs: [], t: 0.125, bar }]);
+  expect(screen.queryByText('Too close to the note next to it.')).toBeNull();
+});

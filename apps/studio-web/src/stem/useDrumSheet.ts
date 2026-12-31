@@ -26,6 +26,8 @@ export interface SheetTools {
   sheet: DrumSheet | null;
   /** Confirmed hits before the score rounds them to its inferred subdivisions. */
   corrections?: SheetNote[];
+  /** All hits before engraving, including drafts grouped into another field. */
+  hits?: readonly Pick<SheetNote, 't' | 'kind'>[];
   marks: SheetMark[];
   /** Reconstruct a past correction from the same hits and timing. */
   sheetWith: (marks: SheetMark[]) => DrumSheet | null;
@@ -106,7 +108,7 @@ function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, '
       }
     }
   }
-  return { writes, state: doubt ? 'doubtful' : 'ready', doubt, sheet, corrections, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
+  return { writes, state: doubt ? 'doubtful' : 'ready', doubt, sheet, corrections, hits: notes, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
 }
 
 // Marks are append-only. A GET already in flight can be missing the latest PUT.

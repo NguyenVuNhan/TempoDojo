@@ -93,7 +93,7 @@ function offerFor(sheet: DrumSheet, tools: SheetTools, source: OpenBar) {
 export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectProps) {
   const done = useRef<HTMLButtonElement>(null);
   const [taps, setTaps] = useState<Partial<Record<Family, Choice>>>({});
-  const [finished, setFinished] = useState(false);
+  const [hint, setHint] = useState<string>();
   const opened = useRef(new Map<number, OpenBar>());
   const [source, setSource] = useState<OpenBar>();
   const [list, setList] = useState<{ origin: Correction; step?: number }>();
@@ -132,7 +132,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
   }, [close]);
 
   const open = (index: number, beat = 0) => {
-    setFinished(false);
+    setHint(undefined);
     setList(undefined);
     if (index !== origin.bar) setResult(undefined);
     onChange({ ...origin, bar: index, beat, hearing: list ? null : origin.hearing });
@@ -168,7 +168,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
   };
 
   const undo = () => {
-    setFinished(false);
+    setHint(undefined);
     setResult(undefined);
     if (list) close();
     tools.undo();
@@ -178,7 +178,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     if (!immediate) return;
     tools.say(putBack(sheet, marks, immediate.at, immediate.bars.map(item => item.bar)));
     setResult(undefined);
-    setFinished(false);
+    setHint(undefined);
   };
 
   const rates = [...new Set([1, 0.75, 0.5, at.songRate])];
@@ -211,7 +211,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
         return;
       }
     }
-    setFinished(true);
+    setHint('No grey notes left.');
   };
 
   const header = (
@@ -248,7 +248,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
   return (
     <>
       {header}
-      {finished && <p className="correct-finished" role="status">No grey notes left.</p>}
+      {hint && <p className="correct-finished" role="status">{hint}</p>}
       <div className="correct-hearing">
         {listen('bar', 'Bar')}
         {listen('beat', `Beat ${at.beat + 1}`)}
@@ -288,6 +288,8 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
       <BeatGrid
         taps={tools.writes ? taps : undefined}
         corrections={tools.corrections}
+        hits={tools.hits}
+        onBlocked={blocked => setHint(blocked ? 'Too close to the note next to it.' : undefined)}
         setTap={(family, choice) => setTaps({ ...taps, [family]: choice })}
         time={at.hearing ? time : null}
         key={bar.from}
@@ -302,7 +304,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
           opened.current.set(at.bar, next);
           setSource(next);
           setResult(undefined);
-          setFinished(false);
+          setHint(undefined);
         }}
       />
       <div className="correct-actions">
