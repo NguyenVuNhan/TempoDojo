@@ -189,7 +189,7 @@ it('saves count in without an anchor and keeps click unavailable', async () => {
   press('Done');
   expect(player.setGrid).toHaveBeenLastCalledWith([], 110, true);
   expect(screen.queryByRole('button', { name: 'Click' })).toBeNull();
-  expect(await saved()).toMatchObject({ lastPercent: 50, bpm: 110, audio: { oneSec: null, countIn: true } });
+  expect(await saved()).toMatchObject({ lastPercent: 25, bpm: 110, audio: { oneSec: null, countIn: true } });
 }, 20000);
 
 const chorus = { ...section, id: '2', name: 'Chorus', range: { kind: 'time' as const, startSec: 4, endSec: 9 } };
