@@ -113,7 +113,8 @@ it('wrongOriginal leaves restored practice intact, then reconnects renamed bytes
   expect(await repos.songs.get(saved.id)).toEqual(saved);
   expect(await repos.db.audioBlocks.count()).toBe(0);
   pick(recording('new.wav'), 'Choose original');
-  await waitFor(() => expect(screen.queryByText('Choose original')).toBeNull());
+  await waitFor(() => expect(screen.queryByText('Reading file…')).toBeNull());
+  expect(screen.queryByText('Choose original')).toBeNull();
   expect(await repos.songs.get(saved.id)).toEqual({ ...saved, fileName: 'new.wav' });
   expect(await repos.audio.open(saved.fileId)).toBeTruthy();
 });
@@ -126,6 +127,26 @@ it('duplicateDigest opens the existing song even when its file is missing', asyn
   await screen.findByLabelText('Rename Renamed');
   expect(await screen.findByText('Choose original')).toBeTruthy();
   expect(await repos.songs.list()).toHaveLength(1);
+});
+
+it('opens a duplicate added in another tab after this library loaded', async () => {
+  await setup();
+  await repos.songs.put(saved);
+  pick(recording('added-elsewhere.wav'));
+  fireEvent.click(await screen.findByText('Open existing song'));
+  expect(await screen.findByLabelText('Rename Renamed')).toBeTruthy();
+});
+
+it.each([
+  ['Damaged', 'We couldn’t read this recording. Try an MP3 or a PCM WAV.'],
+  ['Choose a recording of three hours or less. This recording is 10801 seconds long.',
+    'Choose a recording of three hours or less. This recording is 10801 seconds long.'],
+])('reports decoder failure without publishing a row (%s)', async (message, expected) => {
+  const { inspectAudio } = await setup();
+  inspectAudio.mockRejectedValueOnce(new Error(message));
+  pick(recording());
+  expect((await screen.findByRole('alert')).textContent).toBe(expected);
+  expect(await repos.songs.list()).toEqual([]);
 });
 
 it('partialQuota handles a full disk after the estimate', async () => {
