@@ -123,3 +123,14 @@ it('ignores a cancelled swipe and accepts the next touch', async () => {
   fireEvent.click(field);
   expect(queued()).toHaveLength(1);
 });
+
+it('does not offer a snare changed to rimshot and back to normal', async () => {
+  await setup([[1, 'snare', 1, 1], [3, 'snare.cross', 1, 1]]);
+  tap('Beat 3');
+  menu('Snare, 3');
+  choose('Rimshot');
+  expect(button('Choose bars')).toBeTruthy();
+  fireEvent.click(panel().getAllByRole('button', { name: 'Normal' })[0]);
+  choose('Done');
+  expect(screen.queryByText('Choose bars')).toBeNull();
+});

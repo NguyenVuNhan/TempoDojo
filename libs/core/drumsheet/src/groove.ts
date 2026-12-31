@@ -36,9 +36,14 @@ function positions(bar: SheetBar) {
   return notes;
 }
 
+// Explicit normal clears a detailed snare mark, but sounds like plain snare.
+function drumKind(kind: string): string {
+  return kind === 'snare.normal' ? 'snare' : kind;
+}
+
 function sameDrums(a: SheetNote, b: SheetNote): boolean {
-  const drums = [a.kind, ...(a.also ?? [])];
-  const others = [b.kind, ...(b.also ?? [])];
+  const drums = [a.kind, ...(a.also ?? [])].map(drumKind);
+  const others = [b.kind, ...(b.also ?? [])].map(drumKind);
   return drums.length === others.length && drums.every((kind) => others.includes(kind));
 }
 
