@@ -333,6 +333,9 @@ export function YoutubePlayerScreen({
   useWakeLock(playing);
   const sound = useSoundState(engine, playing);
 
+  /** The speed last chosen by hand on this visit. */
+  const chosenSpeed = useRef<number | null>(null);
+
   const persist = (patch: Partial<Song>) => {
     const next = { ...currentRef.current, ...patch };
     currentRef.current = next;
@@ -552,7 +555,12 @@ export function YoutubePlayerScreen({
     // Its own speeds are never refused. A video that has not started yet may only be answering late.
     if (!sounding || listed || !video.rate || sent % 5 !== 0 || YOUTUBE_RATES.includes(sent / 100)) return;
     const timer = window.setTimeout(() => {
-      if (!hearing.current && Math.round((video.rate?.() ?? sent / 100) * 100) !== sent) setListed(true);
+      if (hearing.current || Math.round((video.rate?.() ?? sent / 100) * 100) === sent) return;
+      setListed(true);
+      // A speed just chosen is kept as it really plays; a stored one nobody touched stays as it is.
+      if (chosenSpeed.current === sent && currentRef.current.lastPercent === sent) {
+        persist({ lastPercent: snapSpeed(sent, 'listed') });
+      }
     }, REFUSE_SPEED_MS);
     return () => window.clearTimeout(timer);
   }, [ready, sent, listed, sounding]);
@@ -765,6 +773,7 @@ export function YoutubePlayerScreen({
     setLive(null);
     // With only the marks, a quick speed chosen before the refusal plays the nearest one: that is what is kept.
     const kept = listed ? snapSpeed(percent, steps) : percent;
+    chosenSpeed.current = kept;
     persist({ lastPercent: kept });
     // Nothing changes for the effect, but YouTube may be playing another speed than the one asked for.
     if (kept === sentRef.current && !hearing.current) videoRef.current?.setRate(kept / 100);

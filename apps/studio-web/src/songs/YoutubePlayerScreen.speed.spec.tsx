@@ -286,3 +286,22 @@ it('a refused step counts only once the video is playing', async () => {
   await wait(600);
   expect(screen.getByText(HINT)).toBeTruthy();
 });
+
+it('a speed just chosen and then refused is saved as the one that plays', async () => {
+  const { video, update } = await setup({}, { answer: listedOnly });
+  press(/^Speed/);
+  press('60 %');
+  starts(video);
+  await wait(600);
+  expect(big()).toBe('50 %');
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 50 }));
+});
+
+it('a stored speed nobody touched is never rewritten by a refusal', async () => {
+  const { video, update } = await setup({ lastPercent: 60 }, { answer: listedOnly });
+  starts(video);
+  await wait(600);
+  press(/^Speed/);
+  expect(screen.getByText(HINT)).toBeTruthy();
+  expect(update).not.toHaveBeenCalled();
+});
