@@ -272,4 +272,31 @@ describe('SpeedTrack', () => {
     point(t.track, 'up', 700);
     expect(t.onDone).toHaveBeenLastCalledWith('start', 120);
   });
+
+  it.each([
+    ['the mark of 100', false],
+    ['the number 100', true],
+  ])('takes a tap on %s although the handle is near', (_name, number) => {
+    const t = setup({ now: 120 });
+    const on = number ? screen.getByText('100') : t.track;
+    // Within 28 px of the handle, so the finger has hold of it too.
+    point(on, 'down', x(100));
+    point(on, 'up', x(100));
+    expect(t.onDone.mock.calls).toEqual([['speed', 100]]);
+    expect(t.onSlide).not.toHaveBeenCalled();
+  });
+
+  it('takes a tap on a number close to the handle’s centre', () => {
+    const t = setup({ now: 105 });
+    point(screen.getByText('100'), 'down', x(100));
+    point(screen.getByText('100'), 'up', x(100));
+    expect(t.onDone.mock.calls).toEqual([['speed', 100]]);
+  });
+
+  it('changes nothing on a tap on the handle, beside its centre', () => {
+    const t = setup({ now: 106 });
+    point(t.track, 'down', x(103));
+    point(t.track, 'up', x(103));
+    expect(t.onDone).not.toHaveBeenCalled();
+  });
 });

@@ -31,6 +31,8 @@ export interface SpeedTrackProps {
 /** A finger this close to the handle or a bracket takes hold of it. */
 const GRAB = 28;
 const GRAB_BRACKET = 50;
+/** A finger that only taps this near the middle of the handle has taken hold of it, and means no other speed. */
+const CENTRE = 12;
 
 interface Held {
   id: number;
@@ -41,6 +43,8 @@ interface Held {
   off: number;
   grabbed: boolean;
   moving: boolean;
+  /** The finger came down on a number under the line. */
+  onNumber: boolean;
   /** The last speed given to onSlide. */
   value?: number;
 }
@@ -107,6 +111,7 @@ export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, 
       off: grab ? handle - x : 0,
       grabbed: grab,
       moving: grab,
+      onNumber: (e.target as Element).closest('.speed-number') !== null,
     };
     held.current = h;
     setHolding(which);
@@ -130,8 +135,11 @@ export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, 
   const up = (e: PointerEvent) => {
     if (e.pointerId !== held.current?.id) return;
     const h = release() as Held;
-    const tap = !h.moving && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10;
-    if (tap) onDone(h.which, speedAt(e.clientX));
+    // Holding the handle without sliding it is a tap too, if it was aimed at another speed.
+    const still = h.value === undefined && Math.hypot(e.clientX - h.x, e.clientY - h.y) < 10;
+    const to = speedAt(e.clientX);
+    const aimed = h.onNumber || Math.abs(e.clientX - xOf(valueOf(h.which))) > CENTRE;
+    if (still && (!h.grabbed || (aimed && to !== valueOf(h.which)))) onDone(h.which, to);
     else if (h.value !== undefined) onDone(h.which, h.value);
   };
 
