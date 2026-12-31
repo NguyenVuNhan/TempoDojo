@@ -17,7 +17,7 @@ interface AudioBlock {
   bytes: Blob;
 }
 
-interface RestoreRow {
+export interface RestoreRow {
   session: string;
   kind: string;
   id: string;

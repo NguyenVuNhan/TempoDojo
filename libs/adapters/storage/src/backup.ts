@@ -39,8 +39,8 @@ export interface BackupData {
 export type BackupErrorCode = 'not-a-backup' | 'newer-version' | 'corrupt';
 
 export class BackupError extends Error {
-  constructor(public readonly code: BackupErrorCode) {
-    super(code);
+  constructor(public readonly code: BackupErrorCode, message: string = code) {
+    super(message);
     this.name = 'BackupError';
   }
 }
