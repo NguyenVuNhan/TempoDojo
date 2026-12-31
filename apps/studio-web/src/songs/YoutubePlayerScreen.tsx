@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import type { Exercise } from '@tempodojo/core-ladder';
 import { DEFAULT_SETTINGS, MAX_BPM, MIN_BPM, type MetronomeSettings } from '@tempodojo/core-metronome';
 import type { PracticeSource } from '@tempodojo/core-practice';
-import { DEFAULT_MIX, YOUTUBE_RATES, nextSpeed, normalizeRange, snapSpeed, trainerFor, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix, type SpeedSteps } from '@tempodojo/core-songlab';
+import { DEFAULT_MIX, YOUTUBE_RATES, nextSpeed, normalizeRange, snapSpeed, SPEED_MAX, SPEED_MIN, trainerFor, type LoopRange, type LoopTrainer, type Section, type Song, type SongMix, type SpeedSteps } from '@tempodojo/core-songlab';
 import { feltBeats, feltBpm, tempoFinder, type LostReason, type SplitPlayer, type SplitState, type StemSong } from '@tempodojo/stem-player';
 import type { KvRepository } from '@tempodojo/storage';
 import type { VideoPlayer } from '@tempodojo/youtube';
@@ -772,7 +772,8 @@ export function YoutubePlayerScreen({
 
   const nudgeRate = (delta: number) => {
     // The loop trainer sets the speed itself while it is on.
-    if (!ready || activeTrainer) return;
+    // At an end of the track or beyond it, the pad that way is off, and so is the arrow.
+    if (!ready || activeTrainer || (delta > 0 ? shown >= SPEED_MAX : shown <= SPEED_MIN)) return;
     const next = nextSpeed(shown, delta > 0 ? 1 : -1, steps);
     if (next !== shown) chooseSpeed(next);
   };

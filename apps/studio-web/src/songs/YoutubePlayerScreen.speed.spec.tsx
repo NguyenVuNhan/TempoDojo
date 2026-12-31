@@ -250,3 +250,13 @@ it('choosing the stored speed asks for it again when YouTube plays another', asy
   expect(big()).toBe('80 %');
   expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 80 }));
 });
+
+it.each([
+  [175, 'ArrowUp'],
+  [200, 'ArrowUp'],
+  [25, 'ArrowDown'],
+])('at %i %% %s does nothing, like the pads', async (lastPercent, arrow) => {
+  const { update } = await setup({ lastPercent });
+  key(arrow);
+  expect(update).not.toHaveBeenCalled();
+});

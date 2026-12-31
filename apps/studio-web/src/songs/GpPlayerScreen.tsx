@@ -341,7 +341,8 @@ export function GpPlayerScreen({
     if (activeTrainer) return;
     setBasePercent((prev) => {
       let next = prev;
-      for (let i = 0; i < times; i++) next = nextSpeed(next, dir, 'fine');
+      // At an end of the track or beyond it, the pad that way is off, and so is the arrow.
+      for (let i = 0; i < times && (dir > 0 ? next < SPEED_MAX : next > SPEED_MIN); i++) next = nextSpeed(next, dir, 'fine');
       return next;
     });
   };

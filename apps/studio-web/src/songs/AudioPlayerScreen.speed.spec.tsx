@@ -134,3 +134,14 @@ it('counts the speed played for the quick speeds, but not a count-in', async () 
   await act(() => vi.advanceTimersByTimeAsync(11_000));
   expect(kv.rows.get('speed-use')).toHaveProperty('80');
 });
+
+it.each([
+  [175, 'ArrowUp'],
+  [200, 'ArrowUp'],
+  [25, 'ArrowDown'],
+])('at %i %% %s does nothing, like the pads', async (lastPercent, key) => {
+  const { songs, saved } = await setup({ lastPercent });
+  act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key })));
+  expect(songs.put.mock.calls.filter(([s]) => s.lastPercent !== lastPercent)).toEqual([]);
+  expect(await saved()).toMatchObject({ lastPercent });
+});

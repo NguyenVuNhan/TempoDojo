@@ -125,3 +125,13 @@ it('counts the speed played, but not a count-in', async () => {
   await act(() => vi.advanceTimersByTimeAsync(11_000));
   expect(kv.rows.get('speed-use')).toHaveProperty('80');
 });
+
+it.each([
+  [175, 'ArrowUp', false],
+  [200, 'ArrowUp', true],
+  [25, 'ArrowDown', false],
+])('at %i %% %s does nothing, like the pads', async (lastPercent, arrow, shift) => {
+  await setup({ lastPercent });
+  key(arrow, shift);
+  expect(percent()).toBe(`${lastPercent} %`);
+});

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { audioBeats, DEFAULT_MIX, nextSpeed, trainerFor, type AudioSong, type Song } from '@tempodojo/core-songlab';
+import { audioBeats, DEFAULT_MIX, nextSpeed, SPEED_MAX, SPEED_MIN, trainerFor, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
@@ -173,7 +173,8 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     persist({ lastPercent: next });
   }
   function nudge(delta: number) {
-    if (activeTrainer || !player) return;
+    // At an end of the track or beyond it, the pad that way is off, and so is the arrow.
+    if (activeTrainer || !player || (delta > 0 ? percent >= SPEED_MAX : percent <= SPEED_MIN)) return;
     const next = nextSpeed(percent, delta > 0 ? 1 : -1, 'fine');
     if (next !== percent) choose(next);
   }
