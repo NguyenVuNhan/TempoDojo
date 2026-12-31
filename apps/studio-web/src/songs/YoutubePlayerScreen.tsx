@@ -548,8 +548,9 @@ export function YoutubePlayerScreen({
     const video = videoRef.current;
     if (!ready || !video || hearing.current) return;
     video.setRate(sent / 100);
-    // YouTube's own speeds are never refused; anything else is looked at again.
-    if (listed || !video.rate || YOUTUBE_RATES.includes(sent / 100)) return;
+    // Only a step of 5 can be refused: a stored 72 playing as 70 is YouTube rounding down.
+    // Its own speeds are never refused.
+    if (listed || !video.rate || sent % 5 !== 0 || YOUTUBE_RATES.includes(sent / 100)) return;
     const timer = window.setTimeout(() => {
       if (!hearing.current && Math.round((video.rate?.() ?? sent / 100) * 100) !== sent) setListed(true);
     }, REFUSE_SPEED_MS);
@@ -762,7 +763,8 @@ export function YoutubePlayerScreen({
 
   const chooseSpeed = (percent: number) => {
     setLive(null);
-    persist({ lastPercent: percent });
+    // With only the marks, a quick speed chosen before the refusal plays the nearest one: that is what is kept.
+    persist({ lastPercent: listed ? snapSpeed(percent, steps) : percent });
   };
 
   const nudgeRate = (delta: number) => {

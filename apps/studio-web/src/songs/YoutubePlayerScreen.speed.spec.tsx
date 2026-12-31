@@ -138,6 +138,45 @@ it('a player that takes the step keeps the steps of 5', async () => {
   expect(big()).toBe('105 %');
 });
 
+/** YouTube rounds anything between the steps of 5 down, and says so. */
+const roundsDown = (asked: number) => (Math.floor((asked * 100) / 5) * 5) / 100;
+
+it('a stored 72 that plays as 70 is no refusal', async () => {
+  const { video, update } = await setup({ lastPercent: 72 }, { answer: roundsDown });
+  expect(video.setRate).toHaveBeenLastCalledWith(0.72);
+  press(/^Speed/);
+  await wait(600);
+  expect(screen.queryByText(HINT)).toBeNull();
+  expect(big()).toBe('70 %');
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('with only the marks, a quick speed plays the nearest one, and that is saved, lit and counted', async () => {
+  const eight = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2];
+  const at = Date.now();
+  const kv = memoryKv({ 60: { sec: 90, at }, 70: { sec: 80, at }, 75: { sec: 70, at }, 80: { sec: 60, at } });
+  const { video, update } = await setup({}, { kv, answer: (asked, now) => (eight.includes(asked) ? asked : now) });
+  press(/^Speed/);
+  press('Faster by 5 %');
+  await wait(600);
+  expect(screen.getByText(HINT)).toBeTruthy();
+  // The four chosen when the sheet opened stay.
+  expect(quickLabels()).toEqual(['60 %', '70 %', '75 %', '80 %']);
+  press('80 %');
+  expect(video.setRate).toHaveBeenLastCalledWith(0.75);
+  expect(big()).toBe('75 %');
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 75 }));
+  expect(screen.getByRole('button', { name: '75 %' }).getAttribute('aria-pressed')).toBe('true');
+  expect(screen.getByRole('button', { name: '80 %' }).getAttribute('aria-pressed')).toBe('false');
+  press('Done');
+  vi.useFakeTimers();
+  press('Play');
+  await act(() => vi.advanceTimersByTimeAsync(11_000));
+  const rows = kv.rows.get('speed-use') as Record<string, { sec: number }>;
+  expect(rows['75'].sec).toBeGreaterThan(75);
+  expect(rows['80'].sec).toBeLessThanOrEqual(60);
+});
+
 it.each([25, 60, 175, 200])('a song left at %i %% opens as it is and is not saved', async (lastPercent) => {
   const { video, update } = await setup({ lastPercent });
   expect(video.setRate).toHaveBeenLastCalledWith(lastPercent / 100);
