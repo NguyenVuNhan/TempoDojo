@@ -1,10 +1,4 @@
-import {
-  useEffect,
-  useRef,
-  useState,
-  type KeyboardEvent,
-  type PointerEvent,
-} from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   nextSpeed,
   snapSpeed,
@@ -51,22 +45,11 @@ interface Held {
   value?: number;
 }
 
-const clamp = (p: number): number =>
-  Math.min(SPEED_MAX, Math.max(SPEED_MIN, p));
-const at = (p: number): number =>
-  ((clamp(p) - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100;
+const clamp = (p: number): number => Math.min(SPEED_MAX, Math.max(SPEED_MIN, p));
+const at = (p: number): number => ((clamp(p) - SPEED_MIN) / (SPEED_MAX - SPEED_MIN)) * 100;
 
 /** The line from 50 to 150 %, with one handle or the two brackets of the loop trainer. */
-export function SpeedTrack({
-  steps,
-  now,
-  range,
-  disabled,
-  bpm,
-  onSlide,
-  onDone,
-  onCancel,
-}: SpeedTrackProps) {
+export function SpeedTrack({ steps, now, range, disabled, bpm, onSlide, onDone, onCancel }: SpeedTrackProps) {
   const rail = useRef<HTMLDivElement>(null);
   const held = useRef<Held | null>(null);
   const [holding, setHolding] = useState<SpeedHandle | null>(null);
@@ -82,15 +65,11 @@ export function SpeedTrack({
     [],
   );
 
-  const valueOf = (which: SpeedHandle) =>
-    which === 'speed' || !range ? now : range[which];
+  const valueOf = (which: SpeedHandle) => (which === 'speed' || !range ? now : range[which]);
   const box = () => (rail.current as HTMLDivElement).getBoundingClientRect();
   const speedAt = (x: number) => {
     const { left, width } = box();
-    return snapSpeed(
-      SPEED_MIN + ((x - left) / width) * (SPEED_MAX - SPEED_MIN),
-      steps,
-    );
+    return snapSpeed(SPEED_MIN + ((x - left) / width) * (SPEED_MAX - SPEED_MIN), steps);
   };
   const xOf = (p: number) => {
     const { left, width } = box();
@@ -144,11 +123,7 @@ export function SpeedTrack({
     if (!h || e.pointerId !== h.id) return;
     if (!h.moving && Math.abs(e.clientX - h.x) > 6) h.moving = true;
     // A small shake of the finger on the handle changes nothing.
-    if (
-      !h.moving ||
-      (h.grabbed && h.value === undefined && Math.abs(e.clientX - h.x) < 3)
-    )
-      return;
+    if (!h.moving || (h.grabbed && h.value === undefined && Math.abs(e.clientX - h.x) < 3)) return;
     slide(h, speedAt(e.clientX + h.off));
   };
 
@@ -178,8 +153,7 @@ export function SpeedTrack({
       return nextSpeed(value, d, steps);
     }
     if (key === 'PageUp') return SPEED_MARKS.find((m) => m > value);
-    if (key === 'PageDown')
-      return [...SPEED_MARKS].reverse().find((m) => m < value);
+    if (key === 'PageDown') return [...SPEED_MARKS].reverse().find((m) => m < value);
     if (key === 'Home') return SPEED_MIN;
     if (key === 'End') return SPEED_MAX;
     return undefined;
@@ -218,22 +192,13 @@ export function SpeedTrack({
   /** The opening or closing bracket, whichever side this end of the range is on. */
   const bracket = (which: 'start' | 'target', label: string) => {
     if (!range) return null;
-    const low =
-      which === 'start'
-        ? range.start <= range.target
-        : range.target < range.start;
+    const low = which === 'start' ? range.start <= range.target : range.target < range.start;
     return slider(which, label, `speed-bracket ${low ? 'lo' : 'hi'}`);
   };
 
   const [from, to] = range ? [range.start, range.target] : [100, now];
   return (
-    <div
-      className="speed-track"
-      onPointerDown={down}
-      onPointerMove={move}
-      onPointerUp={up}
-      onPointerCancel={cancel}
-    >
+    <div className="speed-track" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={cancel}>
       <div className="speed-rail" ref={rail}>
         <i className="speed-line" />
         <i
@@ -246,13 +211,7 @@ export function SpeedTrack({
         {speedStops(steps).map((p) => (
           <i
             key={p}
-            className={
-              p === 100
-                ? 'speed-tick centre'
-                : p % 25 === 0
-                  ? 'speed-tick mark'
-                  : 'speed-tick'
-            }
+            className={p === 100 ? 'speed-tick centre' : p % 25 === 0 ? 'speed-tick mark' : 'speed-tick'}
             style={{ left: `${at(p)}%` }}
           />
         ))}

@@ -250,6 +250,14 @@ describe('SpeedTrack', () => {
     expect(t.onDone).toHaveBeenLastCalledWith('target', 101);
   });
 
+  it('shows a stored start or target outside the line as it is, at its end', () => {
+    setup({ now: 100, range: { start: 25, target: 175 } });
+    expect(slider('Trainer start').getAttribute('aria-valuetext')).toBe('25 %, 30 BPM');
+    expect(slider('Trainer start').style.left).toBe('0%');
+    expect(slider('Trainer target').getAttribute('aria-valuetext')).toBe('175 %, 210 BPM');
+    expect(slider('Trainer target').style.left).toBe('100%');
+  });
+
   it('moves the bracket on the finger’s side of the middle', () => {
     // A line long enough to tap clear of both brackets: the finger at x stands on 50 + x / 10 percent.
     vi.mocked(Element.prototype.getBoundingClientRect).mockReturnValue({

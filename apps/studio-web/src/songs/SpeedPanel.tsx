@@ -57,15 +57,10 @@ export function SpeedPanel({
   // The four are chosen when the sheet opens and stay in place until it closes.
   const [four] = useState(quick);
   /** A bracket under the finger; the trainer hears of it on letting go. */
-  const [draft, setDraft] = useState<
-    Partial<{ startPercent: number; targetPercent: number }>
-  >({});
+  const [draft, setDraft] = useState<Partial<{ startPercent: number; targetPercent: number }>>({});
 
   const moved = trainer && { ...trainer, ...draft };
-  const range =
-    running && moved
-      ? { start: moved.startPercent, target: moved.targetPercent }
-      : null;
+  const range = running && moved ? { start: moved.startPercent, target: moved.targetPercent } : null;
   const size = padStep(steps);
   const patch = (which: Exclude<SpeedHandle, 'speed'>, percent: number) => ({
     [`${which}Percent`]: percent,
@@ -99,12 +94,7 @@ export function SpeedPanel({
   const summary = () => {
     if (!trainer) return null;
     if (!running) return 'Turn on Loop to start the trainer.';
-    const {
-      startPercent: from,
-      targetPercent: to,
-      stepPercent,
-      everyPasses,
-    } = trainer;
+    const { startPercent: from, targetPercent: to, stepPercent, everyPasses } = trainer;
     const every = everyPasses === 1 ? 'pass' : `${everyPasses} passes`;
     return `${from <= to ? 'Up' : 'Down'} from ${from} % to ${to} %, ${stepPercent} % every ${every}. Pass ${pass + 1} now.`;
   };
@@ -113,9 +103,7 @@ export function SpeedPanel({
     if (steps === 'fine' || !trainer) return null;
     const list = STEP_LISTS[steps];
     // A step stored elsewhere is shown as it is.
-    return list.includes(trainer.stepPercent)
-      ? list
-      : [...list, trainer.stepPercent].sort((a, b) => a - b);
+    return list.includes(trainer.stepPercent) ? list : [...list, trainer.stepPercent].sort((a, b) => a - b);
   };
   const list = stepList();
 
@@ -172,11 +160,7 @@ export function SpeedPanel({
           <input
             type="checkbox"
             checked={trainer !== null}
-            onChange={(e) =>
-              onTrainer(
-                e.target.checked ? trainerFor(DEFAULT_TRAINER, steps) : null,
-              )
-            }
+            onChange={(e) => onTrainer(e.target.checked ? trainerFor(DEFAULT_TRAINER, steps) : null)}
           />
           <span>Loop trainer</span>
         </label>
@@ -186,12 +170,7 @@ export function SpeedPanel({
               <label className="num">
                 <span>Step %</span>
                 {list ? (
-                  <select
-                    value={trainer.stepPercent}
-                    onChange={(e) =>
-                      set({ stepPercent: Number(e.target.value) })
-                    }
-                  >
+                  <select value={trainer.stepPercent} onChange={(e) => set({ stepPercent: Number(e.target.value) })}>
                     {list.map((step) => (
                       <option key={step} value={step}>
                         {step} %

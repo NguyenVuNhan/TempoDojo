@@ -36,8 +36,7 @@ function setup(over: Partial<SpeedPanelProps> = {}) {
     ...over,
   };
   const view = render(<SpeedPanel {...props} />);
-  const again = (more: Partial<SpeedPanelProps>) =>
-    view.rerender(<SpeedPanel {...props} {...more} />);
+  const again = (more: Partial<SpeedPanelProps>) => view.rerender(<SpeedPanel {...props} {...more} />);
   return { ...view, props, again };
 }
 
@@ -56,11 +55,7 @@ function point(el: Element, type: 'down' | 'move' | 'up', clientX: number) {
 }
 
 const button = (name: string) => screen.getByRole('button', { name });
-const quickButtons = () => [
-  ...screen
-    .getByRole('group', { name: 'Quick speeds' })
-    .querySelectorAll('button'),
-];
+const quickButtons = () => [...screen.getByRole('group', { name: 'Quick speeds' }).querySelectorAll('button')];
 
 describe('SpeedPanel', () => {
   it('shows the speed and the BPM, or the speed alone', () => {
@@ -105,32 +100,12 @@ describe('SpeedPanel', () => {
   it('chooses the four once and keeps them in place, lighting the one playing', () => {
     const quick = vi.fn(() => [60, 70, 85, 90]);
     const t = setup({ quick });
-    expect(quickButtons().map((b) => b.textContent)).toEqual([
-      '60 %',
-      '70 %',
-      '85 %',
-      '90 %',
-    ]);
-    expect(quickButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'false',
-      'true',
-      'false',
-    ]);
+    expect(quickButtons().map((b) => b.textContent)).toEqual(['60 %', '70 %', '85 %', '90 %']);
+    expect(quickButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'false', 'true', 'false']);
     const other = vi.fn(() => [50, 55, 65, 75]);
     t.again({ quick: other, now: 70 });
-    expect(quickButtons().map((b) => b.textContent)).toEqual([
-      '60 %',
-      '70 %',
-      '85 %',
-      '90 %',
-    ]);
-    expect(quickButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual([
-      'false',
-      'true',
-      'false',
-      'false',
-    ]);
+    expect(quickButtons().map((b) => b.textContent)).toEqual(['60 %', '70 %', '85 %', '90 %']);
+    expect(quickButtons().map((b) => b.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false', 'false']);
     expect(quick.mock.calls.length).toBe(1);
     expect(other).not.toHaveBeenCalled();
     fireEvent.click(button('60 %'));
@@ -143,9 +118,7 @@ describe('SpeedPanel', () => {
     fireEvent.click(button('Faster by 1 %'));
     expect(t.props.onSpeed).not.toHaveBeenCalled();
     expect(button('60 %').getAttribute('aria-disabled')).toBe('true');
-    expect(screen.getByRole('slider').getAttribute('aria-disabled')).toBe(
-      'true',
-    );
+    expect(screen.getByRole('slider').getAttribute('aria-disabled')).toBe('true');
   });
 
   it('passes sliding on, and the speed on letting go', () => {
@@ -165,9 +138,7 @@ describe('SpeedPanel', () => {
       hint: 'YouTube only plays this video at the marked speeds here.',
       children: <button>Tap tempo</button>,
     });
-    const hint = screen.getByText(
-      'YouTube only plays this video at the marked speeds here.',
-    );
+    const hint = screen.getByText('YouTube only plays this video at the marked speeds here.');
     const tap = button('Tap tempo');
     const check = screen.getByRole('checkbox', { name: 'Loop trainer' });
     const follows = Node.DOCUMENT_POSITION_FOLLOWING;
@@ -178,45 +149,29 @@ describe('SpeedPanel', () => {
   it.each([
     ['fine', trainer],
     ['five', trainer],
-    [
-      'listed',
-      { startPercent: 50, targetPercent: 100, stepPercent: 25, everyPasses: 2 },
-    ],
-  ] as const)(
-    '%s: ticking the trainer starts one the player can play',
-    (steps, first) => {
-      const t = setup({ steps });
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
-      expect(t.props.onTrainer).toHaveBeenLastCalledWith(first);
-      t.again({ trainer: first });
-      fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
-      expect(t.props.onTrainer).toHaveBeenLastCalledWith(null);
-    },
-  );
+    ['listed', { startPercent: 50, targetPercent: 100, stepPercent: 25, everyPasses: 2 }],
+  ] as const)('%s: ticking the trainer starts one the player can play', (steps, first) => {
+    const t = setup({ steps });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
+    expect(t.props.onTrainer).toHaveBeenLastCalledWith(first);
+    t.again({ trainer: first });
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
+    expect(t.props.onTrainer).toHaveBeenLastCalledWith(null);
+  });
 
   it('keeps one handle while the trainer waits for Loop', () => {
     setup({ trainer });
     expect(screen.getByRole('slider', { name: 'Speed' })).not.toBeNull();
-    expect(
-      screen.queryByText('Turn on Loop to start the trainer.'),
-    ).not.toBeNull();
+    expect(screen.queryByText('Turn on Loop to start the trainer.')).not.toBeNull();
     expect(button('60 %').getAttribute('aria-disabled')).toBe('false');
   });
 
   it('shows start and target while it runs, with pads and quick speeds off', () => {
     const t = setup({ trainer, running: true, pass: 2, now: 70 });
     expect(screen.queryByRole('button', { name: /Faster/ })).toBeNull();
-    expect(screen.getByText('Start').parentElement?.textContent).toBe(
-      '60 %Start',
-    );
-    expect(screen.getByText('Target').parentElement?.textContent).toBe(
-      '100 %Target',
-    );
-    expect(
-      screen.queryByText(
-        'Up from 60 % to 100 %, 5 % every 2 passes. Pass 3 now.',
-      ),
-    ).not.toBeNull();
+    expect(screen.getByText('Start').parentElement?.textContent).toBe('60 %Start');
+    expect(screen.getByText('Target').parentElement?.textContent).toBe('100 %Target');
+    expect(screen.queryByText('Up from 60 % to 100 %, 5 % every 2 passes. Pass 3 now.')).not.toBeNull();
     expect(button('70 %').getAttribute('aria-pressed')).toBe('false');
     fireEvent.click(button('60 %'));
     expect(t.props.onSpeed).not.toHaveBeenCalled();
@@ -228,11 +183,7 @@ describe('SpeedPanel', () => {
         everyPasses: 1,
       },
     });
-    expect(
-      screen.queryByText(
-        'Down from 100 % to 80 %, 5 % every pass. Pass 3 now.',
-      ),
-    ).not.toBeNull();
+    expect(screen.queryByText('Down from 100 % to 80 %, 5 % every pass. Pass 3 now.')).not.toBeNull();
   });
 
   it('gives the trainer only the last value of a bracket, on letting go', () => {
@@ -241,15 +192,11 @@ describe('SpeedPanel', () => {
     point(track, 'down', x(100));
     point(track, 'move', x(120));
     point(track, 'move', x(130));
-    expect(screen.getByText('Target').parentElement?.textContent).toBe(
-      '130 %Target',
-    );
+    expect(screen.getByText('Target').parentElement?.textContent).toBe('130 %Target');
     expect(t.props.onTrainer).not.toHaveBeenCalled();
     expect(t.props.onSlide).not.toHaveBeenCalled();
     point(track, 'up', x(130));
-    expect(vi.mocked(t.props.onTrainer).mock.calls).toEqual([
-      [{ ...trainer, targetPercent: 130 }],
-    ]);
+    expect(vi.mocked(t.props.onTrainer).mock.calls).toEqual([[{ ...trainer, targetPercent: 130 }]]);
     expect(t.props.onSpeed).not.toHaveBeenCalled();
   });
 
@@ -262,10 +209,7 @@ describe('SpeedPanel', () => {
       ...trainer,
       stepPercent: 12,
     });
-    fireEvent.change(
-      screen.getByRole('spinbutton', { name: 'Every N passes' }),
-      { target: { value: '4' } },
-    );
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Every N passes' }), { target: { value: '4' } });
     expect(t.props.onTrainer).toHaveBeenLastCalledWith({
       ...trainer,
       everyPasses: 4,
@@ -278,9 +222,7 @@ describe('SpeedPanel', () => {
   ] as const)('%s: the step is a list', (steps, options) => {
     const t = setup({ steps, trainer: { ...trainer, stepPercent: 25 } });
     const list = screen.getByRole('combobox', { name: 'Step %' });
-    expect(
-      [...list.querySelectorAll('option')].map((o) => o.textContent),
-    ).toEqual(options);
+    expect([...list.querySelectorAll('option')].map((o) => o.textContent)).toEqual(options);
     fireEvent.change(list, { target: { value: options[0].split(' ')[0] } });
     expect(t.props.onTrainer).toHaveBeenLastCalledWith({
       ...trainer,

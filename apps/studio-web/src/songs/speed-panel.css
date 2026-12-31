@@ -164,6 +164,12 @@
   cursor: grab;
 }
 
+/* The sizes of the page leave the border outside. */
+.speed-handle::before,
+.speed-bracket::before {
+  box-sizing: content-box;
+}
+
 .speed-handle::before {
   content: '';
   width: 28px;
