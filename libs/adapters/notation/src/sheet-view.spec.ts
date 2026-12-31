@@ -341,6 +341,24 @@ describe('createSheetView', () => {
     view.destroy();
   });
 
+  it('moves the line while hearing one bar without scrolling or moving the selected beat', () => {
+    const view = createSheetView(el, {
+      barsPerRow: 2, scrollElement: scrollEl, fontDirectory: '/font/', colors: TEST_COLORS,
+    });
+    const api = apiInstances[0];
+    view.show(makeSheet(4, [[4, 'kick', 1, 1]]));
+    view.setBar({ bar: 2, beat: 1 });
+    const frame = el.querySelector('.at-sheet-frame');
+    view.follow(4, true);
+    const start = api.cursors.beatCursor.lastBounds?.x ?? NaN;
+    view.follow(4.25, true);
+    expect(api.cursors.beatCursor.lastBounds?.x).toBeGreaterThan(start);
+    expect(el.hasAttribute('data-at-playing')).toBe(true);
+    expect(api.uiFacade.scrollToY).not.toHaveBeenCalled();
+    expect(el.querySelector('.at-sheet-frame')).toBe(frame);
+    view.destroy();
+  });
+
   it('follows time at any speed, updates external output, moves cursor smoothly and scrolls row', () => {
     const view = createSheetView(el, {
       barsPerRow: 2,

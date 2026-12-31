@@ -414,7 +414,7 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
 
   const applyFollow = (t: number, playing: boolean): void => {
     lastFollow = { t, playing };
-    el.toggleAttribute('data-at-playing', playing && activeBar === null);
+    el.toggleAttribute('data-at-playing', playing);
 
     if (playing !== isPlaying) {
       isPlaying = playing;
@@ -433,8 +433,8 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
       output.updatePosition(clampedSec * 1000);
     }
 
+    positionCursors(clampedSec);
     if (activeBar === null) {
-      positionCursors(clampedSec);
       const barIndex = findBarIndexAtTime(currentSheet, clampedSec);
       if (barIndex >= 0) {
         scroller.scrollToBarIndex(barIndex, false);
@@ -454,7 +454,7 @@ export function createSheetView(el: HTMLElement, opts: SheetViewOptions): SheetV
     }
     applyLoopHighlight();
     applyBeatFrame();
-    if (lastFollow && activeBar === null) {
+    if (lastFollow) {
       positionCursors(lastFollow.t);
     }
   });

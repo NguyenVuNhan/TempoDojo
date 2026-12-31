@@ -104,6 +104,10 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
     let offTap: (() => void) | undefined;
     const layout = () => {
       const { clientWidth: width, clientHeight: height } = scroll;
+      // Fit the single bar (including its frame) in the 104px minimum on short phones.
+      if (scroll.closest('[aria-modal]') && height > 0 && height < 140) {
+        return { barsPerRow: 1, scale: (height - 10) / 92 };
+      }
       const size = scoreLayout(width, height);
       // Dense sixteenths otherwise push a second bar out even on a sideways phone.
       return size.scale === 1.4 ? { ...size, barsPerRow: width < 600 ? 1 : 2 } : size;
@@ -164,7 +168,7 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
   }, [view, a, b]);
 
   useEffect(() => {
-    if (!view || editing) return;
+    if (!view || (editing && !editing.hearing)) return;
     let frame: number;
     let last = -Infinity;
     let index = -1;
@@ -174,13 +178,15 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
       if (now - last >= 30) {
         last = now;
         const t = latest.current.time();
-        view.follow(t, playing);
-        setSection(latest.current.sectionAt(t));
-        const current = sheet.bars[index];
-        if (!current || t < current.from || t >= current.to) {
-          const next = sheet.bars.findIndex((item) => item.to > t);
-          index = next < 0 ? sheet.bars.length - 1 : next;
-          setBar(index);
+        view.follow(t, playing || Boolean(editing));
+        if (!editing) {
+          setSection(latest.current.sectionAt(t));
+          const current = sheet.bars[index];
+          if (!current || t < current.from || t >= current.to) {
+            const next = sheet.bars.findIndex((item) => item.to > t);
+            index = next < 0 ? sheet.bars.length - 1 : next;
+            setBar(index);
+          }
         }
       }
       frame = requestAnimationFrame(follow);
@@ -238,6 +244,7 @@ export function SheetStage({ tools, anyway, onVideo, onShow, count, onEdit, ...s
   return (
     <div
       className="sheet-stage"
+      data-hearing={editing?.hearing ?? undefined}
       role={editing ? 'dialog' : undefined}
       aria-modal={editing ? true : undefined}
       aria-label={editing ? 'Correct drum sheet' : undefined}
@@ -245,7 +252,7 @@ export function SheetStage({ tools, anyway, onVideo, onShow, count, onEdit, ...s
       {ready ? (
         <>
           <Score key={attempt} {...score} sheet={sheet} onFailure={() => setFailed(true)} />
-          {editing && <SheetCorrect sheet={sheet} tools={tools} at={editing} onChange={onEdit} />}
+          {editing && <SheetCorrect time={score.time} sheet={sheet} tools={tools} at={editing} onChange={onEdit} />}
         </>
       ) : (
         <div className="sheet-message">

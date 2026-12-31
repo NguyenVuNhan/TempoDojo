@@ -21,8 +21,11 @@ export interface SheetTools {
   state: 'absent' | 'waiting' | 'none' | 'doubtful' | 'ready';
   doubt: 'soft' | 'few' | 'bars' | null;
   sheet: DrumSheet | null;
+  marks: SheetMark[];
+  /** Reconstruct a past correction from the same hits and timing. */
+  sheetWith: (marks: SheetMark[]) => DrumSheet | null;
   grey: number;
-  say(marks: NewMark[]): void;
+  say(marks: NewMark[]): number | undefined;
   undo(): void;
   canUndo: boolean;
   look(): void;
@@ -68,14 +71,15 @@ function lastStep(marks: SheetMark[]): SheetMark[] {
 }
 
 function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, 'say' | 'undo' | 'look'> {
-  const empty = { sheet: null, grey: 0, doubt: null, canUndo: false };
+  const empty = { sheet: null, marks: [], sheetWith: () => null, grey: 0, doubt: null, canUndo: false };
   if (!row) return { ...empty, state: 'absent' };
   const { answer, beats, duration } = row;
   if (answer.state !== 'ready') return { ...empty, state: answer.state };
   const bars = steadyBars(feltBeats(beats, double), duration);
   if (!bars) return { ...empty, state: 'none' };
   const marks = allMarks(row);
-  const sheet = buildSheet(withMarks(answer.hits, marks), bars);
+  const sheetWith = (history: SheetMark[]) => buildSheet(withMarks(answer.hits, history), bars);
+  const sheet = sheetWith(marks);
   const doubt = answer.doubt ?? (unsteadyShare(bars) > 0.2 ? 'bars' : null);
   let grey = 0;
   for (const bar of sheet.bars) {
@@ -85,7 +89,7 @@ function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, '
       }
     }
   }
-  return { state: doubt ? 'doubtful' : 'ready', doubt, sheet, grey, canUndo: !!lastStep(marks).length };
+  return { state: doubt ? 'doubtful' : 'ready', doubt, sheet, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
 }
 
 // Marks are append-only. A GET already in flight can be missing the latest PUT.
@@ -163,10 +167,14 @@ function openSheet(
     const base = row?.answer.run;
     if (closed || !row || !base || !marks.length) return;
     const at = allMarks(row).reduce((max, m) => Math.max(max, m.at + 1), Date.now());
-    const added = marks.map(mark => ({ ...mark, id: crypto.randomUUID(), at, base }));
+    // withMarks breaks ties at the same time by id. Keep removals before
+    // replacements, including after another phone fetches the step.
+    const ids = marks.map(() => crypto.randomUUID()).sort();
+    const added = marks.map((mark, i) => ({ ...mark, id: ids[i], at, base }));
     change(now => now && ({ ...now, unsent: [...now.unsent, ...added] }));
     clearTimeout(timer);
     timer = setTimeout(sendNow, 2_000);
+    return at;
   }
 
   function undo() {
