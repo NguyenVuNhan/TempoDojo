@@ -1,4 +1,5 @@
 export * from './types';
+export * from './audio';
 export * from './found';
 export * from './ranges';
 export * from './trainer';
