@@ -249,7 +249,7 @@ def test_all_states_read_only_and_heard_never_leaves_nas(env, monkeypatch):
     # Waiting song before split finishes.
     added = person.http.post("/app/v1/songs", json={"link": LINK}).json()
     assert added["status"] == "waiting"
-    assert added["sheet"] == {"state": "waiting", "run": None, "marksAt": 0}
+    assert added["sheet"] == {"state": "waiting", "run": None, "marksAt": 0, "writes": 2}
     song_url = f"/app/v1/songs/{added['id']}"
     sheet_url = f"{song_url}/sheet"
 
@@ -262,7 +262,9 @@ def test_all_states_read_only_and_heard_never_leaves_nas(env, monkeypatch):
         "hits": [],
         "doubt": None,
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
     # Ready song with no hits runs or tries -> waiting, even after section models finish.
@@ -270,36 +272,40 @@ def test_all_states_read_only_and_heard_never_leaves_nas(env, monkeypatch):
     env.run_model("drums", "1", RAW_DRUMS, device="cpu")
     env.run_model("songformer", "sf-1", RAW_SEGMENTS, device="cuda")
     env.run_model("allinone", "ai-1", RAW_SEGMENTS, device="cuda")
-    assert person.http.get(song_url).json()["sheet"] == {"state": "waiting", "run": None, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "waiting", "run": None, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json() == {
         "state": "waiting",
         "run": None,
         "hits": [],
         "doubt": None,
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
     # Failing twice stays waiting; third failure reaches none.
     env.fail_model("hits.one", "v1", 2)
-    assert person.http.get(song_url).json()["sheet"] == {"state": "waiting", "run": None, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "waiting", "run": None, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json()["state"] == "waiting"
 
     env.clock.wait(3600)
     env.fail_model("hits.one", "v1", 1)
-    assert person.http.get(song_url).json()["sheet"] == {"state": "none", "run": None, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "none", "run": None, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json() == {
         "state": "none",
         "run": None,
         "hits": [],
         "doubt": None,
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
     # A new version or new model with a try left returns to waiting.
     env.fail_model("hits.one", "v2", 1)
-    assert person.http.get(song_url).json()["sheet"] == {"state": "waiting", "run": None, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "waiting", "run": None, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json()["state"] == "waiting"
 
     # Once v2 finishes, both endpoints return ready, without ever writing or exposing `heard`.
@@ -314,28 +320,32 @@ def test_all_states_read_only_and_heard_never_leaves_nas(env, monkeypatch):
     monkeypatch.setattr(env.nas.database, "use", use_spy)
 
     song = env.nas.library.get(song_id)
-    assert env.sheets.news(person.id, song) == {"state": "ready", "run": run_id, "marksAt": 0}
+    assert env.sheets.news(person.id, song) == {"state": "ready", "run": run_id, "marksAt": 0, "writes": 2}
     assert env.sheets.answer(person.id, song) == {
         "state": "ready",
         "run": run_id,
         "hits": HITS_V1,
         "doubt": "soft",
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
     assert use_spy.call_count == 0
 
     song_body = person.http.get(song_url).json()
     sheet_body = person.http.get(sheet_url).json()
 
-    assert song_body["sheet"] == {"state": "ready", "run": run_id, "marksAt": 0}
+    assert song_body["sheet"] == {"state": "ready", "run": run_id, "marksAt": 0, "writes": 2}
     assert sheet_body == {
         "state": "ready",
         "run": run_id,
         "hits": HITS_V1,
         "doubt": "soft",
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
     for payload in (json.dumps(song_body), json.dumps(sheet_body)):
         assert "heard" not in payload
@@ -344,14 +354,16 @@ def test_all_states_read_only_and_heard_never_leaves_nas(env, monkeypatch):
     # A completed run with empty hits and doubt="few" is still ready so the app can show the doubtful message.
     env.clock.wait(60)
     empty_run = env.run_model("hits.one", "v3", make_hits_raw(hits=[], doubt="few", heard={"empty": True}))
-    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": empty_run, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": empty_run, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json() == {
         "state": "ready",
         "run": empty_run,
         "hits": [],
         "doubt": "few",
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
 
@@ -364,32 +376,34 @@ def test_new_version_and_new_model_while_old_draft_still_shows(env):
 
     # Initial draft from hits.one v1.
     run_v1 = env.run_model("hits.one", "v1", make_hits_raw(hits=HITS_V1, doubt=None))
-    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v1, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v1, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json()["hits"] == HITS_V1
 
     # Newer version hits.one v2 is claimed and later fails 3 times: old draft stays visible throughout.
     claimed_v2 = env.sections.claim(SECTIONS_PROTOCOL, {"hits.one": "v2"})
     assert claimed_v2 is not None and (claimed_v2["model"], claimed_v2["version"]) == ("hits.one", "v2")
-    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v1, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v1, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json()["run"] == run_v1
 
     env.sections.failed(claimed_v2["task"], "broken")
     env.clock.wait(3600)
     env.fail_model("hits.one", "v2", 2)
-    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v1, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v1, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json()["hits"] == HITS_V1
 
     # Newer version hits.one v3 succeeds: becomes the shown draft.
     env.clock.wait(60)
     run_v3 = env.run_model("hits.one", "v3", make_hits_raw(hits=HITS_V2, doubt=None))
-    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v3, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_v3, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json() == {
         "state": "ready",
         "run": run_v3,
         "hits": HITS_V2,
         "doubt": None,
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
     # Brand new model hits.two v1 is claimed: hits.one v3 stays visible while hits.two runs.
@@ -403,14 +417,16 @@ def test_new_version_and_new_model_while_old_draft_still_shows(env):
     env.sections.done(claimed_two["task"], make_hits_raw(hits=HITS_OTHER_MODEL, doubt=None), 2.1, "cpu", 410)
     with env.nas.database.read() as db:
         run_two = db.execute("SELECT id FROM section_runs WHERE model = 'hits.two'").fetchone()["id"]
-    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_two, "marksAt": 0}
+    assert person.http.get(song_url).json()["sheet"] == {"state": "ready", "run": run_two, "marksAt": 0, "writes": 2}
     assert person.http.get(sheet_url).json() == {
         "state": "ready",
         "run": run_two,
         "hits": HITS_OTHER_MODEL,
         "doubt": None,
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
 
@@ -607,14 +623,16 @@ def test_older_worker_never_offering_hits_leaves_sheet_waiting(env):
     assert seen == ["drums", "songformer", "allinone"]
     song_body = person.http.get(f"/app/v1/songs/{entry_id}").json()
     assert song_body["sections"]["state"] == "ready"
-    assert song_body["sheet"] == {"state": "waiting", "run": None, "marksAt": 0}
+    assert song_body["sheet"] == {"state": "waiting", "run": None, "marksAt": 0, "writes": 2}
     assert person.http.get(f"/app/v1/songs/{entry_id}/sheet").json() == {
         "state": "waiting",
         "run": None,
         "hits": [],
         "doubt": None,
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
 
@@ -636,14 +654,16 @@ def test_song_not_on_persons_list_and_access_control(env):
     # Once Ana adds the same video to her own list, she gets the same draft under her own entry id.
     ana_entry = ana_p.http.post("/app/v1/songs", json={"link": LINK}).json()["id"]
     assert ana_entry != max_entry
-    assert ana_p.http.get(f"/app/v1/songs/{ana_entry}").json()["sheet"] == {"state": "ready", "run": run_id, "marksAt": 0}
+    assert ana_p.http.get(f"/app/v1/songs/{ana_entry}").json()["sheet"] == {"state": "ready", "run": run_id, "marksAt": 0, "writes": 2}
     assert ana_p.http.get(f"/app/v1/songs/{ana_entry}/sheet").json() == {
         "state": "ready",
         "run": run_id,
         "hits": HITS_V1,
         "doubt": None,
         "marks": [],
+        "swells": [],
         "marksAt": 0,
+        "writes": 2,
     }
 
 
