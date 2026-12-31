@@ -55,6 +55,8 @@ async function complete(db: TempoDojoDb, fileId: string) {
   return undefined;
 }
 
+export class MissingAudioBlockError extends Error {}
+
 export function source(db: TempoDojoDb, row: Pick<Ready, 'fileId' | 'size' | 'blockId'>): AudioSource {
   return {
     size: row.size,
@@ -71,7 +73,7 @@ export function source(db: TempoDojoDb, row: Pick<Ready, 'fileId' | 'size' | 'bl
         signal.throwIfAborted();
         const from = pos % BLOCK;
         const count = Math.min(BLOCK - from, end - pos);
-        if (!part || part.bytes.size < from + count) throw new Error('Missing audio block');
+        if (!part || part.bytes.size < from + count) throw new MissingAudioBlockError('Missing audio block');
         const data = await part.bytes.slice(from, from + count).arrayBuffer();
         signal.throwIfAborted();
         result.set(new Uint8Array(data), pos - offset);

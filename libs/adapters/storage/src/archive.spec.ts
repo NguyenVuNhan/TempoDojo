@@ -528,6 +528,22 @@ const second: AudioSong = {
 };
 const anyIndex = (r: typeof a) => createArchive(r, async () => index);
 
+it.each(['xyz', ''])(
+  'does not reuse omitted local audio with a damaged block %j',
+  async (data) => {
+    await save(a);
+    await a.db.audioBlocks.put({
+      fileId: 'track',
+      index: 1,
+      bytes: new Blob([data]),
+    });
+    const restore = await archive(a).stage([await write()], job);
+    expect(restore.missing).toBe(1);
+    await restore.apply();
+    expect(await a.songs.get(song.id)).toEqual(song);
+    expect(await a.audio.open('track')).toBeUndefined();
+  },
+);
 it.each(['damaged', 'unreadable', 'gone'])(
   'backs up the rest when one original is %s',
   async (how) => {

@@ -7,7 +7,12 @@ import {
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import type { AudioSong, Song } from '@tempodojo/core-songlab';
-import { BLOCK, discardStaged, source } from './audio-repository';
+import {
+  BLOCK,
+  discardStaged,
+  MissingAudioBlockError,
+  source,
+} from './audio-repository';
 import { BACKUP_FILE, BackupError, type Repositories } from './backup';
 import type { Job, Reindex, Restore } from './archive';
 import type { RestoreRow, StoredAudio, TempoDojoDb } from './db';
@@ -539,25 +544,47 @@ async function prepare(
       return;
     }
     if (!entries.has(name)) {
-      const local = await db.audioFiles
+      // The writer may have omitted a damaged original on this very device.
+      // A complete set of block keys alone cannot prove it is safe to reuse.
+      const candidates = await db.audioFiles
         .where('sha256')
         .equals(digest)
         .and((v) => v.ready && v.size === size)
-        .first();
-      if (local?.ready && (await r.audio.open(local.fileId))) {
+        .primaryKeys();
+      for (const key of candidates) {
+        const local = await db.audioFiles.get(key);
+        if (!local?.ready || local.sha256 !== digest || local.size !== size)
+          continue;
+        const opened = await r.audio.open(key);
+        if (!opened) continue;
+        const blockId = local.blockId ?? local.fileId;
+        if (!(await get('keep', blockId))) {
+          const hash = sha256.create();
+          try {
+            for (let offset = 0; offset < size; offset += BLOCK) {
+              hash.update(await opened.source.read(offset, BLOCK, job.signal));
+            }
+          } catch (error) {
+            if (error instanceof MissingAudioBlockError) continue;
+            throw error;
+          }
+          if (bytesToHex(hash.digest()) !== digest) continue;
+        }
         // Songs with the same recording can keep the same blocks.
         await db.restoreRows.put({
           session,
           kind: 'keep',
-          id: local.blockId ?? local.fileId,
+          id: blockId,
           value: local.fileId,
         });
         await put('audio', song.fileId, {
           ...local,
-          blockId: local.blockId ?? local.fileId,
+          blockId,
           fileId: song.fileId,
         });
-      } else missing++;
+        return;
+      }
+      missing++;
       return;
     }
     check(version === 3 && header.mode === 'with-songs');
