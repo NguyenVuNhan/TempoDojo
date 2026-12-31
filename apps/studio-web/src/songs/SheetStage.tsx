@@ -3,6 +3,7 @@ import type { DrumSheet } from '@tempodojo/core-drumsheet';
 import type { SheetColors, SheetView } from '@tempodojo/notation';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { scoreLayout } from './score-layout';
+import type { SwellFocus } from './LouderSofter';
 import { SheetCorrect, type Correction } from './SheetCorrect';
 import type { PlayerFactories } from './types';
 import './sheet-stage.css';
@@ -47,7 +48,8 @@ function sheetColors(): SheetColors {
   };
 }
 
-function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, onFailure, editing, onReady }: ScoreProps & {
+function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, onFailure, editing, onReady, swell }: ScoreProps & {
+  swell: SwellFocus | null;
   sheet: DrumSheet;
   onFailure: () => void;
 }) {
@@ -106,7 +108,8 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
       const { clientWidth: width, clientHeight: height } = scroll;
       // Fit the single bar (including its frame) in the 104px minimum on short phones.
       if (scroll.closest('[aria-modal]') && height > 0 && height < 140) {
-        return { barsPerRow: 1, scale: (height - 10) / 92 };
+        const margin = scroll.parentElement?.querySelector('.swell-open, .louder-softer') ? 24 : 10;
+        return { barsPerRow: 1, scale: (height - margin) / 92 };
       }
       const size = scoreLayout(width, height);
       // Dense sixteenths otherwise push a second bar out even on a sideways phone.
@@ -161,6 +164,10 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
     view?.setBar(selectedBar === undefined || selectedBeat === undefined ? null : { bar: selectedBar, beat: selectedBeat });
   }, [view, selectedBar, selectedBeat]);
 
+  useEffect(() => {
+    view?.setSwell?.(swell);
+  }, [view, swell]);
+
   const a = loop?.a;
   const b = loop?.b;
   useEffect(() => {
@@ -210,6 +217,7 @@ function Score({ create, sheet, turned, sectionAt, playing, time, loop, onTap, o
 }
 
 export function SheetStage({ tools, anyway, onVideo, onShow, count, onEdit, ...score }: SheetStageProps) {
+  const [swell, setSwell] = useState<SwellFocus | null>(null);
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const { state, doubt, sheet, look } = tools;
@@ -251,8 +259,8 @@ export function SheetStage({ tools, anyway, onVideo, onShow, count, onEdit, ...s
     >
       {ready ? (
         <>
-          <Score key={attempt} {...score} sheet={sheet} onFailure={() => setFailed(true)} />
-          {editing && <SheetCorrect time={score.time} sheet={sheet} tools={tools} at={editing} onChange={onEdit} />}
+          <Score key={attempt} swell={swell} {...score} sheet={sheet} onFailure={() => setFailed(true)} />
+          {editing && <SheetCorrect onSwell={setSwell} time={score.time} sheet={sheet} tools={tools} at={editing} onChange={onEdit} />}
         </>
       ) : (
         <div className="sheet-message">

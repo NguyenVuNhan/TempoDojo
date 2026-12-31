@@ -95,6 +95,13 @@ export async function exportBackup(
 }
 
 export async function readBackup(zip: Uint8Array): Promise<BackupData> {
+  // A streamed backup cannot be unpacked here, but starts with its version, uncompressed.
+  const head = strFromU8(zip.subarray(0, 512), true);
+  const streamed = /tempodojo\.json[\s\S]{0,200}?\{"version":(\d+)/.exec(head)?.[1];
+  if (Number(streamed) > BACKUP_VERSION) {
+    throw new BackupError('newer-version');
+  }
+
   let zipFiles: Unzipped;
   try {
     zipFiles = unzipSync(zip);

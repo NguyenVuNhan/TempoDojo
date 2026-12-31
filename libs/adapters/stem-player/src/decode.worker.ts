@@ -1,7 +1,7 @@
 import type { AudioIndex, AudioInfo } from '@tempodojo/core-songlab';
 import wasmUrl from './codec/decoder.wasm?url';
 import { PIECE_FRAMES } from './types';
-import { openCodec, UNREADABLE } from './wasm-codec';
+import { NOT_LOADED, openCodec, UNREADABLE } from './wasm-codec';
 
 export type Probe = { format: AudioInfo['format']; frames: number; index: AudioIndex };
 export type Command = { type: 'open'; size: number; index?: AudioIndex } | { type: 'read'; piece: number };
@@ -38,8 +38,8 @@ export function installDecoderWorker(send: (reply: Reply, transfer?: Transferabl
     active = id;
     try {
       if (msg.type === 'open') {
-        const response = await fetch(wasmUrl);
-        if (!response.ok) throw new Error(UNREADABLE);
+        const response = await fetch(wasmUrl).catch(() => undefined);
+        if (!response?.ok) throw new Error(NOT_LOADED);
         codec = await openCodec(new Uint8Array(await response.arrayBuffer()), { size: msg.size, read }, signal, msg.index);
         const { format, frames, index } = codec;
         send({ id, type: 'ready', probe: { format, frames, index } });

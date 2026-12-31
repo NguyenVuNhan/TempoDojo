@@ -49,6 +49,7 @@ export async function saveRecording(
 
   const result = await inspect(file, signal).catch((error) => {
     signal.throwIfAborted();
+    if (error instanceof Error && error.name === 'PartNotLoaded') throw new SongImportError('not-loaded');
     if (original) throw new SongImportError('wrong-original');
     const limit = IMPORT_MESSAGES['too-long'];
     if (error instanceof Error && error.message.startsWith(limit)) {

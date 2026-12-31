@@ -2,7 +2,7 @@ import type { AudioIndex, AudioInfo } from '@tempodojo/core-songlab';
 import type { Command, Probe, Reply } from './decode.worker';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
-import { UNREADABLE } from './wasm-codec';
+import { NOT_LOADED, UNREADABLE } from './wasm-codec';
 
 export type AudioSource = {
   size: number;
@@ -10,6 +10,11 @@ export type AudioSource = {
 };
 export type ProbedAudio = { info: AudioInfo; index: AudioIndex; title: string; cover?: Blob };
 export type Reindex = (source: AudioSource, format: AudioInfo['format'], signal: AbortSignal) => Promise<AudioIndex>;
+
+/** A file of the audio reader or player could not be fetched; the recording itself may be fine. */
+export class PartNotLoaded extends Error {
+  override name = 'PartNotLoaded';
+}
 
 type Job = {
   id: number;
@@ -37,7 +42,7 @@ function client(source: AudioSource) {
     if (active) worker.postMessage({ ...active.command, id: active.id });
   }
 
-  function close(reason = new DOMException('Closed', 'AbortError')) {
+  function close(reason: Error = new DOMException('Closed', 'AbortError')) {
     if (closed) return;
     closed = true;
     worker.terminate();
@@ -64,8 +69,11 @@ function client(source: AudioSource) {
     }
   }
 
-  worker.onerror = () => close(new DOMException(UNREADABLE));
+  // A worker whose script cannot be fetched fails before it has answered anything.
+  let answered = false;
+  worker.onerror = () => close(answered ? new DOMException(UNREADABLE) : new PartNotLoaded());
   worker.onmessage = ({ data }: MessageEvent<Reply>) => {
+    answered = true;
     const job = active;
     if (!job || job.id !== data.id) return;
     if (data.type === 'window') {
@@ -73,7 +81,7 @@ function client(source: AudioSource) {
       else void supply(job, data.offset, data.length);
       return;
     }
-    if (data.type === 'failed') job.reject(new Error(data.message));
+    if (data.type === 'failed') job.reject(data.message === NOT_LOADED ? new PartNotLoaded() : new Error(data.message));
     else job.resolve(data.type === 'ready' ? data.probe : data.pcm);
     jobs.delete(job.id);
     active = undefined;

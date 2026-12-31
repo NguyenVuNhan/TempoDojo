@@ -187,7 +187,9 @@ const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 async function directory(zip: ZipReader<unknown>) {
   const entries = new Map<string, FileEntry>();
   let metadata = 0,
-    total = 0;
+    total = 0,
+    // Judged after the header: a later format may bring other folders.
+    foreign = false;
   for await (const entry of zip.getEntriesGenerator()) {
     limit(entries.size < limits.entries);
     const name = entry.filename;
@@ -205,9 +207,10 @@ async function directory(zip: ZipReader<unknown>) {
       limit(metadata <= limits.metadata);
     } else {
       const [folder, key, ...rest] = name.split('/');
-      check((folder === 'files' || folder === 'audio') && !rest.length);
-      id(key);
-      limit(size <= limits.file);
+      if ((folder === 'files' || folder === 'audio') && !rest.length) {
+        id(key);
+        limit(size <= limits.file);
+      } else foreign = true;
     }
     entries.set(name, entry);
     total += size;
@@ -219,7 +222,7 @@ async function directory(zip: ZipReader<unknown>) {
   if (space?.quota !== undefined && space.usage !== undefined)
     if (total > space.quota - space.usage)
       throw noRoom(total - (space.quota - space.usage));
-  return { entries, total };
+  return { entries, total, foreign };
 }
 function object(value: unknown): asserts value is Record<string, unknown> {
   check(value && typeof value === 'object' && !Array.isArray(value));
@@ -364,7 +367,7 @@ async function prepare(
   job: Job,
 ) {
   const { db } = r;
-  const { entries, total } = await directory(zip);
+  const { entries, total, foreign } = await directory(zip);
   let done = 0;
   async function extract(
     name: string,
@@ -445,6 +448,7 @@ async function prepare(
   const header = manifest.finish();
   const { version, exportedAt } = header;
   if (typeof version !== 'number') throw new BackupError('not-a-backup');
+  check(!foreign);
   check(typeof exportedAt === 'number' && Number.isFinite(exportedAt));
   if (version === 3) {
     check(

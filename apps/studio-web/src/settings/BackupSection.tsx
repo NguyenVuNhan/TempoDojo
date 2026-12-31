@@ -1,10 +1,18 @@
 import { readBytes } from '../platform/readBytes';
 import { lazy, Suspense, useState, type ChangeEvent } from 'react';
 import { BackupError, type ArchivePort, type BackupData } from '@tempodojo/storage';
+import { IMPORT_MESSAGES } from '../songs/types';
 import './backup.css';
 
 // Pure, so that a build without the flag drops the screen altogether.
-const BackupFiles = /* @__PURE__ */ lazy(() => import('./BackupFiles').then((m) => ({ default: m.BackupFiles })));
+const BackupFiles = /* @__PURE__ */ lazy(() => import('./BackupFiles').then(
+  (m) => ({ default: m.BackupFiles }),
+  () => ({ default: NotLoaded }),
+));
+
+function NotLoaded(_: unknown) {
+  return <p role="alert" className="backup-message backup-alert">{IMPORT_MESSAGES['not-loaded']}</p>;
+}
 
 export interface BackupSectionProps {
   hasAudio?: boolean;

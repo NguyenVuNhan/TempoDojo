@@ -224,3 +224,11 @@ it('asks before local deletion and never forgets via STEM', async () => {
   expect(confirm).toHaveBeenCalledTimes(2);
   expect(splits.forget).not.toHaveBeenCalled();
 });
+
+it('says plainly that the audio reader did not load', async () => {
+  const { inspectAudio } = await setup();
+  inspectAudio.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'PartNotLoaded' }));
+  pick(recording());
+  expect((await screen.findByRole('alert')).textContent)
+    .toBe('This part of TempoDojo didn’t load. Check your connection and try again.');
+});
