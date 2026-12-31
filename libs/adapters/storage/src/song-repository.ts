@@ -63,9 +63,10 @@ export function createSongRepositoriesFromDb(db: TempoDojoDb): {
         const existing = await db.songs.get(id);
         await db.songs.delete(id);
         await db.sheets.delete(id);
-        if (existing?.fileId) {
-          if (existing.kind === 'audio') await removeAudio(db, existing.fileId);
-          else await db.files.delete(existing.fileId);
+        const fileId = existing?.fileId;
+        if (fileId && !(await db.songs.filter((song) => song.fileId === fileId).first())) {
+          if (existing.kind === 'audio') await removeAudio(db, fileId);
+          else await db.files.delete(fileId);
         }
       });
     },

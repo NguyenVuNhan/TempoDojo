@@ -37,9 +37,12 @@ function blocks(db: TempoDojoDb, id: string) {
 export async function removeAudio(db: TempoDojoDb, fileId: string) {
   const row = await db.audioFiles.get(fileId);
   if (row && !row.ready) return;
-  if (!row && (await db.audioFiles.filter((other) => other.ready && other.blockId === fileId).first()))
-    return;
-  await blocks(db, row?.blockId ?? fileId).delete();
+  // Songs with the same recording can share its blocks.
+  const key = row?.blockId ?? fileId;
+  const shared = await db.audioFiles
+    .filter((other) => other.ready && other.fileId !== fileId && (other.blockId ?? other.fileId) === key)
+    .first();
+  if (!shared) await blocks(db, key).delete();
   await db.audioFiles.delete(fileId);
 }
 
