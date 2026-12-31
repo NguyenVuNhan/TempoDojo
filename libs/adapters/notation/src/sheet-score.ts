@@ -1,5 +1,13 @@
 import * as alphaTab from '@coderline/alphatab';
-import { familyOf, type DrumSheet, type SheetBar, type SheetBeat, type SheetNote } from '@tempodojo/core-drumsheet';
+import {
+  EARLY_SEC,
+  familyOf,
+  type Swell,
+  type DrumSheet,
+  type SheetBar,
+  type SheetBeat,
+  type SheetNote,
+} from '@tempodojo/core-drumsheet';
 import { parseCssColor } from './alphatab-common';
 
 export interface DrumArticulationSpec {
@@ -13,6 +21,8 @@ export interface DrumArticulationSpec {
 const HEAD_NORMAL = alphaTab.model.MusicFontSymbol.NoteheadBlack;
 const HEAD_CROSS = alphaTab.model.MusicFontSymbol.NoteheadXBlack;
 const HEAD_CIRCLE_X = alphaTab.model.MusicFontSymbol.NoteheadCircleX;
+const HEAD_SLASH = alphaTab.model.MusicFontSymbol.NoteheadSlashedBlack1;
+const HEAD_BELL = alphaTab.model.MusicFontSymbol.NoteheadDiamondBlack;
 const HEAD_DIAMOND = alphaTab.model.MusicFontSymbol.NoteheadDiamondWhite;
 
 /**
@@ -22,16 +32,21 @@ const HEAD_DIAMOND = alphaTab.model.MusicFontSymbol.NoteheadDiamondWhite;
 export const DRUM_ARTICULATIONS: readonly DrumArticulationSpec[] = [
   { kind: 'kick', name: 'Kick', staffLine: 7, midi: 36, noteHead: HEAD_NORMAL },
   { kind: 'snare', name: 'Snare', staffLine: 3, midi: 38, noteHead: HEAD_NORMAL },
+  { kind: 'snare.normal', name: 'Snare normal', staffLine: 3, midi: 38, noteHead: HEAD_NORMAL },
+  { kind: 'snare.rim', name: 'Snare rimshot', staffLine: 3, midi: 38, noteHead: HEAD_SLASH },
+  { kind: 'snare.cross', name: 'Snare cross-stick', staffLine: 3, midi: 37, noteHead: HEAD_CIRCLE_X },
   { kind: 'tom', name: 'Tom', staffLine: 2, midi: 47, noteHead: HEAD_NORMAL },
   { kind: 'tom.high', name: 'Tom high', staffLine: 1, midi: 50, noteHead: HEAD_NORMAL },
   { kind: 'tom.mid', name: 'Tom mid', staffLine: 2, midi: 47, noteHead: HEAD_NORMAL },
   { kind: 'tom.low', name: 'Tom low', staffLine: 5, midi: 41, noteHead: HEAD_NORMAL },
   { kind: 'hihat', name: 'Hihat', staffLine: -1, midi: 42, noteHead: HEAD_CROSS },
   { kind: 'hihat.closed', name: 'Hihat closed', staffLine: -1, midi: 42, noteHead: HEAD_CROSS },
-  { kind: 'hihat.open', name: 'Hihat open', staffLine: -1, midi: 46, noteHead: HEAD_CIRCLE_X },
+  { kind: 'hihat.open', name: 'Hihat open', staffLine: -1, midi: 46, noteHead: HEAD_CROSS },
   { kind: 'hihat.pedal', name: 'Hihat pedal', staffLine: 9, midi: 44, noteHead: HEAD_CROSS },
   { kind: 'cymbal', name: 'Cymbal', staffLine: -2, midi: 49, noteHead: HEAD_DIAMOND },
   { kind: 'cymbal.crash', name: 'Cymbal crash', staffLine: -2, midi: 49, noteHead: HEAD_CROSS },
+  { kind: 'cymbal.crashtwo', name: 'Cymbal crash 2', staffLine: -4, midi: 57, noteHead: HEAD_CROSS },
+  { kind: 'cymbal.bell', name: 'Cymbal ride bell', staffLine: 0, midi: 53, noteHead: HEAD_BELL },
   { kind: 'cymbal.ride', name: 'Cymbal ride', staffLine: 0, midi: 51, noteHead: HEAD_CROSS },
 ];
 
@@ -73,17 +88,46 @@ export interface BuiltSheetScore {
 interface DrawableNote {
   articulation: number;
   sure: boolean;
+  signs?: SheetNote['signs'];
 }
 
 function drawableNotesOf(notes: readonly SheetNote[]): DrawableNote[] {
   const out: DrawableNote[] = [];
   for (const note of notes) {
-    const articulation = articulationIndexFor(note.kind);
-    if (articulation !== null) {
-      out.push({ articulation, sure: note.sure });
+    for (const kind of [note.kind, ...(note.also ?? [])]) {
+      const articulation = articulationIndexFor(kind);
+      if (articulation !== null) {
+        // The shared stem carries the field's strokes once, even on two toms.
+        out.push({
+          articulation,
+          sure: note.sure,
+          signs: kind === note.kind ? note.signs : undefined,
+        });
+      }
     }
   }
   return out;
+}
+
+const ACCENT = '>';
+
+function graceBeats(main: alphaTab.model.Note, drag: boolean): alphaTab.model.Beat[] {
+  const graces = Array.from({ length: drag ? 2 : 1 }, () => {
+    const grace = new alphaTab.model.Beat();
+    grace.preferredBeamDirection = alphaTab.rendering.BeamDirection.Up;
+    grace.graceType = drag ? alphaTab.model.GraceType.OnBeat : alphaTab.model.GraceType.BeforeBeat;
+    grace.duration = drag ? alphaTab.model.Duration.Sixteenth : alphaTab.model.Duration.Eighth;
+    const note = new alphaTab.model.Note();
+    note.percussionArticulation = main.percussionArticulation;
+    note.style = main.style;
+    grace.addNote(note);
+    return grace;
+  });
+  const first = graces[0].notes[0];
+  first.slurDestination = main;
+  main.slurOrigin = first;
+  main.isSlurDestination = true;
+  return graces;
 }
 
 function makeBeat(
@@ -93,7 +137,8 @@ function makeBeat(
   tupletDen: number,
   notes: readonly DrawableNote[],
   grey: alphaTab.model.Color | null,
-): alphaTab.model.Beat {
+): Pick<EmittedSlice, 'beat' | 'graces'> {
+  const graces: alphaTab.model.Beat[] = [];
   const beat = new alphaTab.model.Beat();
   beat.preferredBeamDirection = alphaTab.rendering.BeamDirection.Up;
   beat.duration = duration as alphaTab.model.Duration;
@@ -110,14 +155,27 @@ function makeBeat(
       note.style.colors.set(alphaTab.model.NoteSubElement.StandardNotationNoteHead, grey);
     }
     beat.addNote(note);
+    const signs = item.signs;
+    if (!signs) continue;
+    note.isGhost = signs.includes('ghost');
+    if (signs.includes('accent')) beat.chordId = ACCENT;
+    if (signs.includes('buzz')) {
+      beat.tremoloPicking = new alphaTab.model.TremoloPickingEffect();
+      beat.tremoloPicking.style = alphaTab.model.TremoloPickingStyle.BuzzRoll;
+      beat.tremoloPicking.marks = 1;
+    }
+    if (signs.includes('flam') || signs.includes('drag')) {
+      graces.push(...graceBeats(note, signs.includes('drag')));
+    }
   }
   if (beat.notes.length === 0) {
     beat.isEmpty = false;
   }
-  return beat;
+  return { beat, graces };
 }
 
 interface EmittedSlice {
+  graces: alphaTab.model.Beat[];
   beat: alphaTab.model.Beat;
   /** Fractional start within the SheetBeat, [0, 1). */
   fracStart: number;
@@ -136,7 +194,7 @@ function emitBinarySlices(
     if (places[i].length > 0) occ.push(i);
   }
   if (occ.length === 0) {
-    return [{ beat: makeBeat(unit, 0, 0, 0, [], grey), fracStart: 0, fracEnd: 1 }];
+    return [{ ...makeBeat(unit, 0, 0, 0, [], grey), fracStart: 0, fracEnd: 1 }];
   }
   if (occ[0] !== 0) occ.unshift(0);
 
@@ -167,7 +225,7 @@ function emitBinarySlices(
       const duration = Math.round(unit * (n / bestDur));
       const notes = first ? places[start] : [];
       out.push({
-        beat: makeBeat(duration, bestDots, 0, 0, notes, grey),
+        ...makeBeat(duration, bestDots, 0, 0, notes, grey),
         fracStart: pos / n,
         fracEnd: (pos + bestTake) / n,
       });
@@ -193,10 +251,22 @@ function emitTripletGroup(
   }
   // Empty group or only slot 0 occupied: fills the whole group without a tuplet bracket.
   if (occ.length === 0) {
-    return [{ beat: makeBeat(groupDur, 0, 0, 0, [], grey), fracStart: baseFrac, fracEnd: baseFrac + spanFrac }];
+    return [
+      {
+        ...makeBeat(groupDur, 0, 0, 0, [], grey),
+        fracStart: baseFrac,
+        fracEnd: baseFrac + spanFrac,
+      },
+    ];
   }
   if (occ.length === 1 && occ[0] === 0) {
-    return [{ beat: makeBeat(groupDur, 0, 0, 0, slots[0], grey), fracStart: baseFrac, fracEnd: baseFrac + spanFrac }];
+    return [
+      {
+        ...makeBeat(groupDur, 0, 0, 0, slots[0], grey),
+        fracStart: baseFrac,
+        fracEnd: baseFrac + spanFrac,
+      },
+    ];
   }
   if (occ[0] !== 0) occ.unshift(0);
 
@@ -208,7 +278,7 @@ function emitTripletGroup(
     // 2 triplet slots = 1x groupDur under 3:2; 1 triplet slot = 2x groupDur under 3:2.
     const dur = len === 2 ? groupDur : groupDur * 2;
     out.push({
-      beat: makeBeat(dur, 0, 3, 2, slots[start], grey),
+      ...makeBeat(dur, 0, 3, 2, slots[start], grey),
       fracStart: baseFrac + (start / 3) * spanFrac,
       fracEnd: baseFrac + (end / 3) * spanFrac,
     });
@@ -224,7 +294,7 @@ function emitBeatSlices(
   const places = beat.places.map((place) => drawableNotesOf(place.notes));
   const n = places.length;
   if (n === 0) {
-    return [{ beat: makeBeat(unit, 0, 0, 0, [], grey), fracStart: 0, fracEnd: 1 }];
+    return [{ ...makeBeat(unit, 0, 0, 0, [], grey), fracStart: 0, fracEnd: 1 }];
   }
   if (n === 3) {
     return emitTripletGroup(places, unit, 0, 1, grey);
@@ -236,6 +306,46 @@ function emitBeatSlices(
     ];
   }
   return emitBinarySlices(places, unit, grey);
+}
+
+function applySwells(
+  swells: Swell[],
+  beats: alphaTab.model.Beat[],
+  map: BuiltSheetScore['beatMap'],
+): void {
+  function timing(index: number): SheetBeatMeta {
+    const meta = map.get(beats[index]);
+    if (!meta) throw new Error('Missing timing for a main voice beat');
+    return meta;
+  }
+
+  // swellsOf returns ranges in time order. Only timed beats decide the endpoints.
+  let index = 0;
+  for (const { from, to, way } of swells) {
+    const direction =
+      way === 'louder'
+        ? alphaTab.model.CrescendoType.Crescendo
+        : alphaTab.model.CrescendoType.Decrescendo;
+    while (index < beats.length && timing(index).startTime < from - EARLY_SEC) index++;
+    let start = index;
+    let end = start;
+    while (end < beats.length && timing(end).startTime < to - EARLY_SEC) end++;
+
+    if (end === start) {
+      // No start in the range. Use the actual containing slice without the tolerance.
+      while (end < beats.length && timing(end).startTime <= from) end++;
+      if (end === 0 || timing(end - 1).endTime <= from) continue;
+      start = end - 1;
+    }
+    for (let i = start; i < end; i++) {
+      const beat = beats[i];
+      beat.crescendo = direction;
+      // alphaTab breaks the wedge at an unmarked grace between two marked beats.
+      if (beat.graceGroup && beats[i - 1]?.crescendo === direction) {
+        for (const grace of beat.graceGroup.beats) grace.crescendo = direction;
+      }
+    }
+  }
 }
 
 /** Builds an alphaTab Score directly from a DrumSheet. */
@@ -272,6 +382,7 @@ export function buildSheetScore(
   staff.standardNotationLineCount = 5;
   score.addTrack(track);
 
+  let openHat = false;
   const beatMap = new WeakMap<alphaTab.model.Beat, SheetBeatMeta>();
   const barBeats: alphaTab.model.Beat[][][] = [];
   const syncPoints: alphaTab.model.FlatSyncPoint[] = [];
@@ -315,7 +426,7 @@ export function buildSheetScore(
 
     const emittedForBar: alphaTab.model.Beat[][] = [];
     if (bar.beats.length === 0) {
-      const rest = makeBeat(sheet.unit, 0, 0, 0, [], grey);
+      const { beat: rest } = makeBeat(sheet.unit, 0, 0, 0, [], grey);
       voice.addBeat(rest);
       beatMap.set(rest, {
         barIndex,
@@ -334,15 +445,33 @@ export function buildSheetScore(
         const slices = emitBeatSlices(sheetBeat, sheet.unit, grey);
         const emittedForBeat: alphaTab.model.Beat[] = [];
         for (const slice of slices) {
-          voice.addBeat(slice.beat);
-          beatMap.set(slice.beat, {
+          const { beat, graces } = slice;
+          if (beat.chordId && !staff.hasChord(ACCENT)) {
+            const chord = new alphaTab.model.Chord();
+            chord.name = ACCENT;
+            chord.showDiagram = false;
+            staff.addChord(ACCENT, chord);
+          }
+          for (const note of beat.notes) {
+            const kind = DRUM_ARTICULATIONS[note.percussionArticulation].kind;
+            if (kind === 'hihat.open') {
+              beat.text = 'o';
+              openHat = true;
+            } else if (kind === 'hihat.closed' && openHat) {
+              beat.text = '+';
+              openHat = false;
+            }
+          }
+          for (const grace of graces) voice.addBeat(grace);
+          voice.addBeat(beat);
+          beatMap.set(beat, {
             barIndex,
             beatIndex,
             beatTime: beatStart,
             startTime: beatStart + beatSpan * slice.fracStart,
             endTime: beatStart + beatSpan * slice.fracEnd,
           });
-          emittedForBeat.push(slice.beat);
+          emittedForBeat.push(beat);
         }
         emittedForBar.push(emittedForBeat);
       }
@@ -363,8 +492,13 @@ export function buildSheetScore(
 
   score.applyFlatSyncPoints(syncPoints);
   score.finish(settings ?? new alphaTab.Settings());
+  if (sheet.swells?.length) applySwells(sheet.swells, barBeats.flat(2), beatMap);
 
   return { score, beatMap, barBeats, durationMs };
+}
+
+function sameList(a: readonly string[] = [], b: readonly string[] = []): boolean {
+  return a.length === b.length && a.every((item, i) => item === b[i]);
 }
 
 function barsEqual(a: SheetBar, b: SheetBar): boolean {
@@ -386,7 +520,13 @@ function barsEqual(a: SheetBar, b: SheetBar): boolean {
       const nb = bb.places[j].notes;
       if (na.length !== nb.length) return false;
       for (let k = 0; k < na.length; k++) {
-        if (na[k].kind !== nb[k].kind || na[k].sure !== nb[k].sure || na[k].t !== nb[k].t) {
+        if (
+          na[k].kind !== nb[k].kind ||
+          na[k].sure !== nb[k].sure ||
+          na[k].t !== nb[k].t ||
+          !sameList(na[k].also, nb[k].also) ||
+          !sameList(na[k].signs, nb[k].signs)
+        ) {
           return false;
         }
       }
@@ -403,8 +543,19 @@ export function firstChangedBarIndex(prev: DrumSheet | null, next: DrumSheet): n
   if (!prev || prev.unit !== next.unit || prev.bars.length !== next.bars.length) {
     return 0;
   }
+  const oldSwells = prev.swells ?? [];
+  const newSwells = next.swells ?? [];
+  let changedFrom = Infinity;
+  for (let i = 0; i < Math.max(oldSwells.length, newSwells.length); i++) {
+    const a = oldSwells[i];
+    const b = newSwells[i];
+    if (!a || !b || a.from !== b.from || a.to !== b.to || a.way !== b.way) {
+      changedFrom = Math.min(a?.from ?? Infinity, b?.from ?? Infinity);
+      break;
+    }
+  }
   for (let i = 0; i < next.bars.length; i++) {
-    if (!barsEqual(prev.bars[i], next.bars[i])) return i;
+    if (changedFrom < next.bars[i].to || !barsEqual(prev.bars[i], next.bars[i])) return i;
   }
   return null;
 }
