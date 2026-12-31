@@ -1,4 +1,4 @@
-import type { Hit, SheetMark } from './types';
+import type { Hit, SheetMark, Sign } from './types';
 
 /** Two events of one drum family within 50 ms count as the same note (from rules.md). */
 export const MERGE_WINDOW_SEC = 0.05;
@@ -15,6 +15,8 @@ export interface MarkedNote {
   kind: string;
   sure: number;
   said: boolean;
+  also?: string[];
+  signs?: Sign[];
 }
 
 export function familyOf(kind: string): string {
@@ -66,85 +68,136 @@ export function lastMark(marks: SheetMark[]): SheetMark | null {
   return active.length > 0 ? active[active.length - 1] : null;
 }
 
+type EffectiveMark = Exclude<NonUndoMark, { say: 'draft' }>;
+
+/** Apply draft resets before replaying either notes or wedges. */
+export function effectiveMarks(marks: SheetMark[]): EffectiveMark[] {
+  const effective: EffectiveMark[] = [];
+  for (const mark of activeMarks(marks)) {
+    if (mark.say !== 'draft') {
+      effective.push(mark);
+      continue;
+    }
+    for (let i = effective.length - 1; i >= 0; i--) {
+      const prev = effective[i];
+      const t = prev.say === 'right' ? (prev.bar[0] + prev.bar[1]) / 2 : prev.t;
+      if (inBar(t, mark.bar)) effective.splice(i, 1);
+    }
+  }
+  return effective;
+}
+
+function signGroup(sign: Sign): Sign {
+  if (sign === 'ghost') return 'accent';
+  if (sign === 'drag' || sign === 'buzz') return 'flam';
+  return sign;
+}
+
+function confirmed(t: number, kind: string, also?: string[], signs?: Sign[]): MarkedNote {
+  const note: MarkedNote = { t, kind, sure: 1, said: true };
+  if (also?.length) note.also = [...also];
+  if (signs?.length) {
+    const groups = signs.map(signGroup);
+    note.signs = signs.filter((_, i) => groups.lastIndexOf(groups[i]) === i);
+  }
+  return note;
+}
+
+/** Combine drums at exactly the same time, keeping the first drum and its strokes. */
+function simultaneous(notes: MarkedNote[]): MarkedNote[] {
+  const result: MarkedNote[] = [];
+  const atTime = new Map<string, MarkedNote>();
+  for (const note of notes.sort((a, b) => a.t - b.t)) {
+    if (note.t !== result.at(-1)?.t) atTime.clear();
+    const family = familyOf(note.kind);
+    const first = atTime.get(family);
+    if (!first) {
+      atTime.set(family, note);
+      result.push(note);
+    } else if (note.kind === first.kind) {
+      first.sure = Math.max(first.sure, note.sure);
+    } else if (!first.also?.includes(note.kind)) {
+      (first.also ??= []).push(note.kind);
+    }
+  }
+  return result;
+}
+
+// Keep notes in time order so a correction only scans its own merge window.
+function lowerBound(notes: MarkedNote[], t: number): number {
+  let lo = 0,
+    hi = notes.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (notes[mid].t < t) lo = mid + 1;
+    else hi = mid;
+  }
+  return lo;
+}
+
+function nearestIndex(notes: MarkedNote[], t: number, kind: string): number {
+  const family = familyOf(kind);
+  let best = -1;
+  let distance = Infinity;
+  for (let i = lowerBound(notes, t - MERGE_WINDOW_SEC); i < notes.length; i++) {
+    const note = notes[i];
+    if (note.t > t + MERGE_WINDOW_SEC) break;
+    if (familyOf(note.kind) !== family) continue;
+    const d = Math.abs(note.t - t);
+    if (
+      best < 0 ||
+      d < distance - 1e-9 ||
+      (Math.abs(d - distance) <= 1e-9 && note.sure > notes[best].sure)
+    ) {
+      best = i;
+      distance = d;
+    }
+  }
+  return best;
+}
+
 /** Lays what the person said over the hits. Doesn't change its arguments. */
 export function withMarks(hits: Hit[], marks: SheetMark[]): MarkedNote[] {
-  const active = activeMarks(marks);
+  const notes = simultaneous(hits.map(([t, kind, , sure]) => ({ t, kind, sure, said: false })));
 
-  const effective: Exclude<SheetMark, { say: 'undo' | 'draft' }>[] = [];
-  for (const mark of active) {
-    if (mark.say === 'draft') {
-      for (let i = effective.length - 1; i >= 0; i--) {
-        const prev = effective[i];
-        const refTime = prev.say === 'right' ? (prev.bar[0] + prev.bar[1]) / 2 : prev.t;
-        if (inBar(refTime, mark.bar)) {
-          effective.splice(i, 1);
-        }
-      }
-    } else {
-      effective.push(mark);
-    }
-  }
-
-  let notes: MarkedNote[] = hits.map(([t, kind, , sure]) => ({
-    t,
-    kind,
-    sure,
-    said: false,
-  }));
-
-  for (const mark of effective) {
+  for (const mark of effectiveMarks(marks)) {
     if (mark.say === 'is') {
-      const fam = familyOf(mark.kind);
-      let bestIdx = -1;
-      let bestDist = Number.POSITIVE_INFINITY;
-      let bestSure = -1;
-      for (let i = 0; i < notes.length; i++) {
-        const note = notes[i];
-        if (familyOf(note.kind) !== fam) continue;
-        const dist = Math.abs(note.t - mark.t);
-        if (dist > MERGE_WINDOW_SEC) continue;
-        if (
-          bestIdx === -1 ||
-          dist < bestDist - 1e-9 ||
-          (Math.abs(dist - bestDist) <= 1e-9 && note.sure > bestSure)
-        ) {
-          bestIdx = i;
-          bestDist = dist;
-          bestSure = note.sure;
-        }
-      }
-      if (bestIdx >= 0) {
-        const prev = notes[bestIdx];
-        notes[bestIdx] = {
-          t: prev.t,
-          kind: hasDetail(mark.kind) ? mark.kind : prev.kind,
-          sure: 1,
-          said: true,
-        };
+      const index = nearestIndex(notes, mark.t, mark.kind);
+      const prev = notes[index];
+      const drums = prev && !hasDetail(mark.kind) ? prev : mark;
+      const next = confirmed(prev?.t ?? mark.t, drums.kind, drums.also, mark.signs ?? prev?.signs);
+      if (index >= 0) {
+        notes[index] = next;
       } else {
-        notes.push({
-          t: mark.t,
-          kind: mark.kind,
-          sure: 1,
-          said: true,
-        });
+        notes.splice(lowerBound(notes, next.t), 0, next);
       }
     } else if (mark.say === 'not') {
-      const fam = familyOf(mark.kind);
-      notes = notes.filter(
-        (note) => familyOf(note.kind) !== fam || Math.abs(note.t - mark.t) > MERGE_WINDOW_SEC,
-      );
-    } else if (mark.say === 'right') {
-      notes = notes.filter((note) => !inBar(note.t, mark.bar));
-      for (const [t, kind] of mark.notes) {
-        notes.push({ t, kind, sure: 1, said: true });
+      const family = familyOf(mark.kind);
+      const start = lowerBound(notes, mark.t - MERGE_WINDOW_SEC);
+      for (let i = start; i < notes.length && notes[i].t <= mark.t + MERGE_WINDOW_SEC;) {
+        if (familyOf(notes[i].kind) === family) notes.splice(i, 1);
+        else i++;
       }
+    } else if (mark.say === 'right') {
+      const start = lowerBound(notes, mark.bar[0] - EARLY_SEC);
+      const end = lowerBound(notes, mark.bar[1] - EARLY_SEC);
+      const previous = notes.splice(start, end - start);
+      const signs = new Map(mark.signs);
+      const approved = simultaneous(
+        mark.notes.map(([t, kind], i) => confirmed(t, kind, undefined, signs.get(i))),
+      );
+      if (!mark.signs) {
+        for (const note of approved) {
+          const prev = previous[nearestIndex(previous, note.t, note.kind)];
+          if (prev?.signs) note.signs = prev.signs;
+          if (prev?.also && !note.also) note.also = prev.also;
+        }
+      }
+      notes.splice(start, 0, ...approved);
     }
   }
 
-  notes.sort((a, b) =>
-    a.t !== b.t ? a.t - b.t : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0,
-  );
+  notes.sort((a, b) => (a.t !== b.t ? a.t - b.t : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
   return notes;
 }
 export { activeMarks, compareMarks, EARLY_SEC, inBar };

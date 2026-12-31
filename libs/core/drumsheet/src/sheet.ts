@@ -201,7 +201,13 @@ export function buildSheet(notes: ReturnType<typeof withMarks>, bars: Bars): Dru
       const slots = placed[offset + j];
       const places: SheetPlace[] = slots.map((bucket) => {
         const placeNotes: SheetNote[] = [...bucket.values()]
-          .map(({ note, sure }) => ({ t: note.t, kind: note.kind, sure }))
+          .map(({ note, sure }) => ({
+            t: note.t,
+            kind: note.kind,
+            sure,
+            ...(note.also?.length && { also: note.also }),
+            ...(note.signs?.length && { signs: note.signs }),
+          }))
           .sort((a, b) => (a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
         return { notes: placeNotes };
       });
