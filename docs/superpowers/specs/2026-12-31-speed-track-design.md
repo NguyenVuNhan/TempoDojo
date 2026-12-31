@@ -1,6 +1,6 @@
 # Speed track and quick speeds
 
-Status: waiting for the owner. No app code yet.
+Status: approved by the owner on 31 December; build it as on the page. Being built.
 Try it: `assets/2026-12-31-speed-track.html` ("the page"). Picture: `assets/2026-12-31-speed-track.png`. Plan: `../plans/2026-12-31-speed-track.md`.
 
 > "Speed training shouldn't fixed to 8 values. I want to have a track to select the speed range from 0.5-1.5 the real speed + a quick select speed with 4 options based on the history we used with the app."
@@ -73,7 +73,9 @@ Under the track: four equal buttons, slowest left.
 
 While it runs with Loop on, the track shows start and target as the brackets known from the loop line, and a white dot for the speed now. The two values stand where the pads were. Brackets may cross; then it trains downwards. Step and passes stay below; on YouTube the step is a multiple of 5. With Loop off the song is yours: one handle, as today, and the hint to turn on Loop.
 
-## Questions for the owner
+## The owner's answers
+
+On 31 December the owner said yes to all recommendations: the four remember all songs together, 100 % is not one of them, and start and target are two brackets on the same track. Build it as on the page. The questions as asked:
 
 1. **What do the four buttons remember?** (a) *All songs together*: the same buttons everywhere. (b) *This song first*, then the others: fits hard and easy songs, but the buttons differ per song. **I recommend (a).** Both can be tried on the page, under Trial.
 2. **Is 100 % one of the four?** (a) *No*, it has its place in the middle of the track. (b) *Yes, always*, leaving three for history. **I recommend (a).**

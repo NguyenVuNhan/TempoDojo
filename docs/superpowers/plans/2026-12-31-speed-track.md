@@ -1,6 +1,6 @@
 # Speed track and quick speeds: building plan
 
-Design: `../specs/2026-12-31-speed-track-design.md` ("the design"). Page that behaves as wanted: `../specs/assets/2026-12-31-speed-track.html` ("the page"). **Do not start before the owner has answered the three questions.** Written for the recommended answers.
+Design: `../specs/2026-12-31-speed-track-design.md` ("the design"). Page that behaves as wanted: `../specs/assets/2026-12-31-speed-track.html` ("the page"). On 31 December the owner said yes to all recommendations (all songs together; 100 % is not one of the four; two brackets on the same track): build it as on the page.
 
 **Goal:** any speed from 50 to 150 % by finger, and the four speeds used most in one tap.
 
