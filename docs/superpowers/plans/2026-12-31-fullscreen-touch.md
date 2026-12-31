@@ -1,12 +1,12 @@
 # Fullscreen by touch: building plan
 
-Design: `../specs/2026-12-31-fullscreen-touch-design.md`, called "the design". Page that behaves as wanted: `../specs/assets/2026-12-31-fullscreen-touch.html`, called "the page". **Do not start before the owner has answered the three questions in the design.** This plan is written for the recommended answers.
+Design: `../specs/2026-12-31-fullscreen-touch-design.md`, called "the design". Page that behaves as wanted: `../specs/assets/2026-12-31-fullscreen-touch.html`, called "the page". The owner answered the three questions in the design on 31 December 2026: YouTube's own button for YouTube songs, ours for the rest; a double tap that would leave the loop keeps the loop on and goes to A; letting go of a section name jumps there and loops it. Build it as on the page.
 
 **Goal:** fullscreen reacts to taps like YouTube, and a section is chosen by holding its name.
 
 ## Rules for every step
 
-- One worker session, own worktree, own branch from `feat/fullscreen-touch`. That branch starts from master **after `feat/own-audio-files` is merged**.
+- One worker session, own worktree, own branch from `feat/fullscreen-touch`. That branch starts from **`feat/own-audio-files`**.
 - If something is missing or contradicts the code, stop and report. No design choices. Numbers and words are those of the design.
 - New tests first, seen failing, then the code. Do not change old tests; list those that fail on purpose. Step 5 changes them.
 - Only `transform` and `opacity` move. No new packages. Everything works with `turned`.
@@ -16,10 +16,10 @@ Design: `../specs/2026-12-31-fullscreen-touch-design.md`, called "the design". P
 
 | Step | Branch | Who | Waits for |
 |---|---|---|---|
-| 1 Taps and hiding | `feat/fill-taps` | Gemini Helium, high | own audio on master |
-| 2 The dock | `feat/section-dock` | Gemini Neon, high | own audio on master |
+| 1 Taps and hiding | `feat/fill-taps` | Gemini Helium, high | nothing |
+| 2 The dock | `feat/section-dock` | Gemini Neon, high | nothing |
 | 3 Both into the fullscreen | `feat/fill-touch-ours` | Gemini Neon, high | 1, 2 |
-| 4 YouTube's own button | `feat/fill-touch-youtube` | Gemini Neon, high | 3, and question 1 answered (a) |
+| 4 YouTube's own button | `feat/fill-touch-youtube` | Gemini Neon, high | 3 |
 | 5 Old tests, browser, texts | `test/fill-touch` | Codex Astra, medium | 3, 4 |
 
 1 and 2 touch no common file and can run side by side. Steps 1 to 3 are useful without step 4.

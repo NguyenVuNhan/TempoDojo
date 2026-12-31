@@ -1,6 +1,6 @@
 # Fullscreen by touch: design
 
-**State:** waiting for the owner. Page to try: `assets/2026-12-31-fullscreen-touch.html`, picture: `assets/2026-12-31-fullscreen-touch.png`. Plan: `../plans/2026-12-31-fullscreen-touch.md`.
+**State:** answered by the owner on 31 December 2026; build it as on the page. Page to try: `assets/2026-12-31-fullscreen-touch.html`, picture: `assets/2026-12-31-fullscreen-touch.png`. Plan: `../plans/2026-12-31-fullscreen-touch.md`.
 
 The owner's words, 31 December 2026:
 
@@ -91,8 +91,10 @@ Real Chrome with touch at 844 x 390, 667 x 375, 390 x 844 (upright, picture turn
 
 `feat/own-audio-files` makes `drums` and `onDrums` optional in `FillBar`, adds a Click switch, one CSS rule, and `AudioPlayerScreen`, which uses `FillBar`, `FillSections` and `LoopTrack`. This work changes the same places. **Own audio files goes in first; this starts from it.** Then own recordings get the middle button, double tap and dock from the shared `FillBar` for free. Its CSS rule `.fill-btn--play + .fill-btn--exit` must go, because Play no longer stands on the right.
 
-## Open for the owner
+## The owner's answers, 31 December 2026
 
-1. **Whose button?** (a) YouTube's for normal YouTube songs, ours for the rest; (b) ours everywhere. *Recommended: a, if the test page works on your phone.* If taps are not noticed there, b is the way back.
-2. **A skip while a loop is on:** (a) the loop stays, and a skip out of it lands on A; (b) the skip leaves the loop and turns it off, as a tap on the bar does. *Recommended: a.*
-3. **Letting go of a section name:** (a) jump there and loop it, as in the list; (b) only jump there. *Recommended: a.*
+1. **Whose button?** YouTube's own for YouTube songs, ours for the rest.
+2. **A double tap that would leave the loop** keeps the loop on and goes to A.
+3. **Letting go of a section name** jumps there and loops it.
+
+Build it as on the page.
