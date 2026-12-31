@@ -66,7 +66,7 @@ it('swallows the release click even when a panel choice appears under the finger
   expect(queued().at(-1)).toMatchObject({ signs: ['accent'] });
 });
 
-it('keeps the last eighth printed across the bar line when applying a shared change', async () => {
+it('keeps the last eighth in its bar on the eight-place grid when applying a shared change', async () => {
   const queued = await setup([[0, 'kick', 1, 1], [2, 'kick', 1, 1]]);
   menu('Kick, 1');
   choose('Accent');
@@ -83,8 +83,7 @@ it('keeps the last eighth printed across the bar line when applying a shared cha
   expect(queued().slice(-3)).toContainEqual({
     say: 'is', bar, t: 1.9375, kind: 'tom.high', also: ['tom.low'], signs: ['flam'],
   });
-  tap('Notes 4');
-  tap('Notes 6');
+  expect(button('Notes 8')).toBeTruthy();
   expect(button('Tom, 4 place 8 of 8').textContent).toBe('H+Lfl');
 });
 
@@ -152,4 +151,42 @@ it('suppresses the native menu event delivered to the newly focused heading', as
   const heading = screen.getByRole('heading', { name: 'Kick at 1' });
   expect(document.activeElement).toBe(heading);
   expect(fireEvent.contextMenu(heading)).toBe(false);
+});
+
+it('returns to the engraved grid after adding a 32nd to hand-made triplets', async () => {
+  await setup([], true, [0, 1, 2].map(i => ({
+    say: 'is', kind: 'snare', t: i / 6, bar: [0, 2], base: 'a', at: i, id: String(i),
+  })));
+  tap('Notes 3');
+  tap('Notes 4');
+  tap('Notes 6');
+  tap('Tom, 1 place 4 of 8');
+  expect(button('Tom, 1 trip').textContent).toBe('H');
+  expect(button('Snare, 1 trip').getAttribute('aria-pressed')).toBe('true');
+});
+
+it('keeps the original times when approving two toms printed on one stem', async () => {
+  const notes: [number, string][] = [[0.18, 'tom.low'], [0.1875, 'tom.high']];
+  const queued = await setup([], true, [
+    { say: 'right', notes, bar: [0, 2], base: 'a', at: 1, id: 'bar' },
+  ]);
+  expect(button('Tom, 1 place 4 of 8').textContent).toBe('H+L');
+  tap('Bar is right');
+  expect(queued().at(-1)).toEqual({ say: 'right', bar, notes: [...notes].reverse(), signs: [] });
+});
+
+const triplet: Hit[] = [0, 0.19, 0.3].map(t => [t, 'snare', 1, 0.4]);
+
+it('keeps STEM triplets after confirming the grey middle note', async () => {
+  await setup(triplet);
+  expect(button('Notes 3')).toBeTruthy();
+  tap('Snare, 1 trip, unsure');
+  expect(button('Notes 3')).toBeTruthy();
+});
+
+it('keeps STEM triplets after "Bar is right"', async () => {
+  await setup(triplet);
+  tap('Bar is right');
+  tap('Previous bar');
+  expect(button('Notes 3')).toBeTruthy();
 });

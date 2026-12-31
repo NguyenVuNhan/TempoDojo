@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  activeMarks, changesIn, familyOf, inBar, likeBars, putBack, repeatIn, sharedSteps,
+  activeMarks, changesIn, correctionGrid, familyOf, inBar, likeBars, putBack, repeatIn, sharedSteps,
   type DrumSheet, type RepeatMark, type SheetBar, type SheetNote, type Sign,
 } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
@@ -44,9 +44,11 @@ function notesIn(bar: SheetBar, tools: SheetTools) {
   // Rounding may hide a correction or print it across the bar line.
   if (tools.writes) {
     for (const note of tools.corrections ?? []) {
-      if (inBar(note.t, [bar.from, bar.to]) && !notes.some(item => item.t === note.t && item.kind === note.kind)) {
-        notes.push(note);
-      }
+      if (!inBar(note.t, [bar.from, bar.to])) continue;
+      const index = notes.findIndex(item => item.t === note.t && item.kind === note.kind);
+      if (index < 0) notes.push(note);
+      // Drums rounded onto one stem can have separate recorded times.
+      else if (notes[index].also?.some(kind => !note.also?.includes(kind))) notes[index] = note;
     }
   }
   return notes;
@@ -326,9 +328,21 @@ export function SheetCorrect({ sheet, tools, at, time, onChange, onSwell }: Shee
             onBeat={beat => open(at.bar, beat)}
             say={notes => {
               const stamp = tools.say(notes);
-              const current = opened.current.get(at.bar);
-              if (stamp === undefined || !current) return;
-              const next = { ...current, edits: [...current.edits, stamp] };
+              // After entering conflicting subdivisions, follow the engraved grid.
+              if (stamp !== undefined && sheet.unit === 4 && divisions[current.t]) {
+                const shares = [...(tools.corrections ?? []), ...notes.filter(note => note.say === 'is')]
+                  .filter(note => tools.byHand?.(note))
+                  .map(note => (note.t - current.t) / grid.span)
+                  .filter(x => x >= 0 && x < 1);
+                if (correctionGrid(shares) === 'mixed') {
+                  const next = { ...divisions };
+                  delete next[current.t];
+                  setDivisions(next);
+                }
+              }
+              const currentBar = opened.current.get(at.bar);
+              if (stamp === undefined || !currentBar) return;
+              const next = { ...currentBar, edits: [...currentBar.edits, stamp] };
               opened.current.set(at.bar, next);
               setSource(next);
               setResult(undefined);
