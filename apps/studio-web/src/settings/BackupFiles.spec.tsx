@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BackupError, type ArchivePort, type Job, type Restore } from '@tempodojo/storage';
-import type { SaveEnv, TempDisk } from '../platform/backup-save';
+import type { Copy, SaveEnv, TempDisk } from '../platform/backup-save';
 import { BackupFiles, type BackupFilesProps } from './BackupFiles';
 import { BackupSection } from './BackupSection';
 
@@ -8,13 +8,15 @@ const exportedAt = new Date(2026, 10, 2, 9, 30).getTime();
 const bytes = Uint8Array.from({ length: 25 }, (_, i) => i);
 const FAILED = "Backup didn't finish. Try again or save without the songs.";
 const DAMAGED = "We couldn't restore this backup. Nothing changed.";
+const QUESTION = 'Replace everything on this device, including your songs, with the backup from 2 Nov 2026?';
+const NOT_INCLUDED = 'Your music is not in this backup. Keep your originals.';
 
 async function send(sink: WritableStream<Uint8Array>, data = bytes) {
   const writer = sink.getWriter();
   await writer.write(data.slice());
   await writer.close();
 }
-const restore = (): Restore => ({ exportedAt, missing: 0, apply: vi.fn(async () => undefined), discard: vi.fn(async () => undefined) });
+const restore = (): Restore => ({ exportedAt, missing: 0, withoutMusic: 0, apply: vi.fn(async () => undefined), discard: vi.fn(async () => undefined) });
 const fakeArchive = (patch: Partial<ArchivePort> = {}): ArchivePort => ({
   estimate: vi.fn(async (mode) => (mode === 'with-songs' ? 1.5e9 : 3e6)),
   write: vi.fn(async (_mode, sink) => {
@@ -28,7 +30,16 @@ const fakeArchive = (patch: Partial<ArchivePort> = {}): ArchivePort => ({
 const untilCancelled = (job: Job) =>
   new Promise<never>((_, reject) => job.signal.addEventListener('abort', () => reject(job.signal.reason)));
 
-function fakeDisk(saved: { file: File; missing: number }[] = [], full = false) {
+const madeAt = new Date(2026, 11, 31, 14, 5).getTime();
+const copy = (file: File, patch: Partial<Copy> = {}): Copy => ({
+  key: `id_${file.name}`,
+  file,
+  missing: 0,
+  withoutSongs: false,
+  madeAt,
+  ...patch,
+});
+function fakeDisk(saved: Copy[] = [], full = false) {
   const chunks: Uint8Array<ArrayBuffer>[] = [];
   const drop = vi.fn(async () => undefined);
   const disk = {
@@ -39,7 +50,7 @@ function fakeDisk(saved: { file: File; missing: number }[] = [], full = false) {
           chunks.push(chunk.slice());
         },
       }),
-      keep: vi.fn(async () => new File(chunks, name)),
+      keep: vi.fn(async (note) => copy(new File(chunks, name), note)),
       drop,
     })),
     saved: vi.fn(async () => saved),
@@ -118,7 +129,7 @@ it('shareRefusedZip', async () => {
   expect(env.download).toHaveBeenCalledWith(expect.objectContaining({ name: 'tempodojo-backup-2026-11-19.zip' }));
   expect(disk.remove).not.toHaveBeenCalled();
   click('I saved it. Delete the copy here');
-  await waitFor(() => expect(disk.remove).toHaveBeenCalledWith('tempodojo-backup-2026-11-19.zip'));
+  await waitFor(() => expect(disk.remove).toHaveBeenCalledWith('id_tempodojo-backup-2026-11-19.zip'));
   expect(screen.queryByRole('button', { name: 'Save file' })).toBeNull();
 });
 
@@ -133,7 +144,7 @@ it('shares the finished file when the device accepts it', async () => {
 });
 
 it('offers a finished copy again after a restart', async () => {
-  const { disk } = fakeDisk([{ file: zip(), missing: 1 }]);
+  const { disk } = fakeDisk([copy(zip(), { missing: 1 })]);
   setup({ env: fakeEnv({ disk }) });
   await screen.findByRole('button', { name: 'Save file' });
   expect(screen.getByText('1 song went without its music. Keep your original.')).toBeTruthy();
@@ -277,8 +288,9 @@ it('restoredGeneration', async () => {
   const p = setup({ archive: fakeArchive({ stage: vi.fn(async () => staged) }) });
   choose([zip()]);
   expect(await screen.findByText('Backup restored.')).toBeTruthy();
-  expect(p.confirm).toHaveBeenCalledWith('Replace practice on this device with the backup from 2 Nov 2026?');
+  expect(p.confirm).toHaveBeenCalledWith(QUESTION);
   expect(staged.apply).toHaveBeenCalled();
+  click('Done');
   expect(p.onImported).toHaveBeenCalledTimes(1);
 });
 
@@ -318,4 +330,93 @@ it.each([undefined, '1'])('shows the new screen only in trial builds (%s)', asyn
     expect(archive.estimate).not.toHaveBeenCalled();
   }
   vi.unstubAllEnvs();
+});
+
+it.each([
+  [1, '1 song has no music in this backup. You will need its original file.'],
+  [3, '3 songs have no music in this backup. You will need their original files.'],
+])('says before and after a restore how many songs have no music (%i)', async (withoutMusic, line) => {
+  const staged = { ...restore(), missing: 5, withoutMusic };
+  const p = setup({ archive: fakeArchive({ stage: vi.fn(async () => staged) }) });
+  choose([zip()]);
+  const result = await screen.findByRole('dialog', { name: 'Backup restored.' });
+  expect(p.confirm).toHaveBeenCalledWith(`${QUESTION} ${line}`);
+  expect(result.textContent).toContain(line);
+  // The app reloads its screens, and closes this one, only when the person has read it.
+  expect(p.onImported).not.toHaveBeenCalled();
+  fireEvent.click(result.parentElement as HTMLElement);
+  expect(screen.getByRole('dialog', { name: 'Backup restored.' })).toBeTruthy();
+  click('Done');
+  expect(p.onImported).toHaveBeenCalledTimes(1);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
+it('refreshes the app if the screen goes away before the result is closed', async () => {
+  const p = setup();
+  choose([zip()]);
+  await screen.findByRole('dialog', { name: 'Backup restored.' });
+  p.view.unmount();
+  expect(p.onImported).toHaveBeenCalledTimes(1);
+});
+
+it.each([
+  ['picker', { picker: vi.fn(async () => ({ createWritable: async () => new WritableStream<Uint8Array>() })) }],
+  ['temporary copy', { disk: fakeDisk().disk }],
+])('says that music is not in a backup without the songs (%s)', async (_route, env) => {
+  setup({ env: fakeEnv(env) });
+  expect(screen.queryByText(NOT_INCLUDED)).toBeNull();
+  fireEvent.click(screen.getByRole('radio', { name: /Without the songs/ }));
+  click('Export backup');
+  expect(await screen.findByText(NOT_INCLUDED)).toBeTruthy();
+});
+
+it('shows when a copy found after a restart was made and what it lacks', async () => {
+  const { disk } = fakeDisk([copy(zip(), { withoutSongs: true })]);
+  setup({ env: fakeEnv({ disk }) });
+  await screen.findByRole('button', { name: 'Save file' });
+  expect(screen.getByText(/made 31 Dec 2026, 14:05/)).toBeTruthy();
+  expect(screen.getByText(NOT_INCLUDED)).toBeTruthy();
+});
+
+it('does not call a copy unsaved once all its parts are saved', async () => {
+  const { disk } = fakeDisk([copy(zip())]);
+  setup({ env: fakeEnv({ disk, partSize: 100 - 85 }) });
+  fireEvent.click(await screen.findByRole('button', { name: 'Save in parts' }));
+  for (const name of ['part 1', 'part 2']) {
+    fireEvent.click(await screen.findByRole('button', { name: `Save ${name}` }));
+    click(`I saved ${name}`);
+  }
+  fireEvent.click(await screen.findByRole('button', { name: 'Save last file' }));
+  click('I saved the last file');
+  expect(await screen.findByText('All parts saved.')).toBeTruthy();
+  expect(screen.queryByText(/not saved yet/)).toBeNull();
+  expect(screen.getByRole('button', { name: 'I saved it. Delete the copy here' })).toBeTruthy();
+});
+
+it('moves to the ready copy, which tells what it is and what is missing', async () => {
+  const archive = fakeArchive({
+    write: vi.fn(async (_m, sink) => {
+      await send(sink);
+      return { missing: 2 };
+    }),
+  });
+  setup({ archive, env: fakeEnv({ disk: fakeDisk().disk }) });
+  const start = screen.getByRole('button', { name: 'Export backup' });
+  start.focus();
+  fireEvent.click(start);
+  await waitFor(() => expect(document.activeElement?.textContent).toContain('Your backup is ready'));
+  const box = document.activeElement as HTMLElement;
+  expect(box.getAttribute('role')).toBe('status');
+  expect(box.textContent).toContain('2 songs went without their music.');
+  click('I saved it. Delete the copy here');
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Export backup' })));
+});
+
+it('announces missing music when the file was saved straight away', async () => {
+  const picker = vi.fn(async () => ({ createWritable: async () => new WritableStream<Uint8Array>() }));
+  const archive = fakeArchive({ write: vi.fn(async () => ({ missing: 1 })) });
+  setup({ archive, env: fakeEnv({ picker }) });
+  const region = screen.getByRole('status');
+  click('Export backup');
+  await waitFor(() => expect(region.textContent).toContain('1 song went without its music.'));
 });

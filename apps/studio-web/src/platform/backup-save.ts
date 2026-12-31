@@ -12,17 +12,20 @@ const FOLDER = 'backup';
 const DONE = '.done';
 const FORMAT = 'tempodojo-parts';
 
+/** What the screen has to say about a copy, also after a restart. */
+export type CopyNote = { missing: number; withoutSongs: boolean };
+export type Copy = CopyNote & { key: string; file: File; madeAt: number };
 export interface TempFile {
   sink: WritableStream<Uint8Array>;
   /** Flushes and closes the file, then remembers it as complete. */
-  keep(missing: number): Promise<File>;
+  keep(note: CopyNote): Promise<Copy>;
   drop(): Promise<void>;
 }
 export interface TempDisk {
   create(name: string): Promise<TempFile>;
-  /** Complete copies nobody has confirmed yet. Removes unfinished ones. */
-  saved(): Promise<{ file: File; missing: number }[]>;
-  remove(name: string): Promise<void>;
+  /** Complete copies nobody has confirmed yet, newest first. Removes abandoned ones. */
+  saved(): Promise<Copy[]>;
+  remove(key: string): Promise<void>;
 }
 export interface SaveEnv {
   picker?: (name: string) => Promise<{ createWritable(): Promise<WritableStream<Uint8Array>> }>;
@@ -48,17 +51,43 @@ function download(file: File) {
   return () => URL.revokeObjectURL(url);
 }
 
+// Every temporary copy has its own key, so no tab ever writes over another's.
+// The key ends in the name under which the copy is saved.
+const nameOf = (key: string) => key.slice(key.indexOf('_') + 1);
+const lockOf = (key: string) => `tempodojo:backup:${key}`;
+
+/** Held while a copy is written; a closed tab lets go by itself. */
+function hold(key: string) {
+  return new Promise<() => void>((granted) => {
+    if (!navigator.locks) return granted(() => undefined);
+    void navigator.locks.request(lockOf(key), () => new Promise<void>((release) => granted(release)));
+  });
+}
+
+/** Without locks the browser still refuses to remove a file that is open. */
+async function unlessWritten(key: string, task: () => Promise<void>) {
+  if (!navigator.locks) return task();
+  await navigator.locks.request(lockOf(key), { ifAvailable: true }, (lock) => (lock ? task() : undefined));
+}
+
 function opfsDisk(): TempDisk | undefined {
   if (!navigator.storage?.getDirectory || typeof Worker === 'undefined') return undefined;
   const folder = async () => (await navigator.storage.getDirectory()).getDirectoryHandle(FOLDER, { create: true });
-  const remove = async (name: string) => {
+  const read = async (dir: FileSystemDirectoryHandle, name: string) => (await dir.getFileHandle(name)).getFile();
+  const copyOf = (key: string, data: File, note: CopyNote & { madeAt: number }): Copy => ({
+    ...note,
+    key,
+    file: new File([data], nameOf(key)),
+  });
+  const remove = async (key: string) => {
     const dir = await folder();
-    // Another tab may still be writing it; that one stays.
-    await dir.removeEntry(name + DONE).catch(() => undefined);
-    await dir.removeEntry(name).catch(() => undefined);
+    await dir.removeEntry(key + DONE).catch(() => undefined);
+    await dir.removeEntry(key).catch(() => undefined);
   };
   return {
     async create(name) {
+      const key = `${crypto.randomUUID()}_${name}`;
+      const release = await hold(key);
       const worker = new Worker(new URL('./backup-disk.worker.ts', import.meta.url), { type: 'module' });
       let settle: (error?: { name: string; message: string }) => void = () => undefined;
       worker.onmessage = ({ data }) => settle(data.error);
@@ -69,48 +98,59 @@ function opfsDisk(): TempDisk | undefined {
           settle = (error) => (error ? reject(new DOMException(error.message, error.name)) : resolve());
           worker.postMessage(message, transfer);
         });
-      try {
-        await call({ op: 'open', folder: FOLDER, name });
-      } catch (error) {
+      const drop = async () => {
+        // Ending the worker releases the file, also after a failed write.
         worker.terminate();
-        await remove(name);
+        await remove(key);
+        release();
+      };
+      try {
+        await call({ op: 'open', folder: FOLDER, name: key });
+      } catch (error) {
+        await drop();
         throw error;
       }
+      let size = 0;
       return {
         sink: new WritableStream<Uint8Array>({
           write(chunk) {
             const bytes = chunk.slice();
+            size += bytes.length;
             return call({ op: 'write', bytes }, [bytes.buffer]);
           },
         }),
-        async keep(missing) {
-          await call({ op: 'close', marker: name + DONE, note: JSON.stringify({ missing }) });
+        async keep(note) {
+          const kept = { ...note, madeAt: Date.now() };
+          await call({ op: 'close', marker: key + DONE, note: JSON.stringify({ ...kept, size }) });
           worker.terminate();
-          return (await (await folder()).getFileHandle(name)).getFile();
+          release();
+          return copyOf(key, await read(await folder(), key), kept);
         },
-        async drop() {
-          // Ending the worker releases the file, also after a failed write.
-          worker.terminate();
-          await remove(name);
-        },
+        drop,
       };
     },
     async saved() {
       const dir = await folder();
-      const names: string[] = [];
-      for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) names.push(name);
-      const found: { file: File; missing: number }[] = [];
-      for (const name of names) {
-        if (name.endsWith(DONE)) continue;
-        try {
-          const marker = await (await dir.getFileHandle(name + DONE)).getFile();
-          const { missing } = JSON.parse(await marker.text()) as { missing: number };
-          found.push({ file: await (await dir.getFileHandle(name)).getFile(), missing });
-        } catch {
-          await remove(name);
-        }
+      const keys = new Set<string>();
+      for await (const name of (dir as unknown as { keys(): AsyncIterable<string> }).keys()) {
+        keys.add(name.endsWith(DONE) ? name.slice(0, -DONE.length) : name);
       }
-      return found;
+      const found: Copy[] = [];
+      for (const key of keys) {
+        await unlessWritten(key, async () => {
+          try {
+            const marker = await read(dir, key + DONE);
+            const { size, ...note } = JSON.parse(await marker.text()) as CopyNote & { madeAt: number; size: number };
+            const data = await read(dir, key);
+            // A copy that was cut off is never offered.
+            if (data.size !== size) throw new Error('Incomplete copy');
+            found.push(copyOf(key, data, note));
+          } catch {
+            await remove(key);
+          }
+        });
+      }
+      return found.sort((a, b) => b.madeAt - a.madeAt);
     },
     remove,
   };

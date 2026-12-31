@@ -278,6 +278,7 @@ interface UploadApi {
 
 **Files** **W** existing `app/App.spec.tsx`, `app/App.stem.spec.tsx`, `settings/BackupSection.spec.tsx`, `songs/AddSongSheet.spec.tsx`, `songs/useSongs.spec.tsx`, `songs/SongsScreen.spec.tsx`, **D** `backup.spec.ts` and `songs.spec.ts` only for intentional changes. **W** `app/app.tsx`, `songs/useSongs.ts`, `settings/BackupSection.tsx` to remove the temporary switches and warning. +`docs/superpowers/trials/audio-release-a.md`.
 
+- [ ] A backup from a newer version must get its own message, never “damaged” or “not a backup”. Today’s screen calls a version 3 file damaged, so until this step trial backups are only opened in trial builds (review of 8b).
 - [ ] Run the whole web check, all A cases and the step 1 matrix on the integrated preview. Exercise `freshOfflinePractice`, `videoTransferThenRestore` and `noStemRequests`. Capture the three layouts and fullscreen, keyboard, interruption and background return. Verify old video, sheet, GP and PDF flows. Check licence notices, offline cache and no trial assets.
 
 **Done when** A passes with an unconfigured gateway and the owner can practise, copy, back up and restore on the phone. No B code needed.

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { BackupError, type ArchivePort, type BackupMode, type Job } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
-import { assemble, browserEnv, PART, partSet, partSink, splitFile, type Offer, type SaveEnv } from '../platform/backup-save';
+import { assemble, browserEnv, PART, partSet, partSink, splitFile, type Copy, type Offer, type SaveEnv } from '../platform/backup-save';
 import { useWakeLock } from '../platform/useWakeLock';
 import { formatBytes } from './StorageLine';
 import './backup.css';
@@ -38,13 +38,25 @@ const without = (n: number) =>
     ? '1 song went without its music. Keep your original.'
     : `${n} songs went without their music. Keep your originals.`;
 
+const noMusic = (n: number) =>
+  n === 1
+    ? '1 song has no music in this backup. You will need its original file.'
+    : `${n} songs have no music in this backup. You will need their original files.`;
+
+const NOT_INCLUDED = 'Your music is not in this backup. Keep your originals.';
+
+const written = (timestamp: number) =>
+  new Date(timestamp).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+const time = (timestamp: number) =>
+  new Date(timestamp).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
 const pad = (n: number) => String(n).padStart(2, '0');
 function day(timestamp: number) {
   const d = new Date(timestamp);
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 }
 
-type Feedback = { alert?: string; status?: string; missing?: number };
+type Feedback = { alert?: string; status?: string; missing?: number; withoutSongs?: boolean };
 type Work = { title: string; /** Absent while the step reports none. */ percent?: number };
 type Waiting = { file: File; part: number | 'last'; tapped: boolean; confirmed: () => void };
 
@@ -60,7 +72,16 @@ export function BackupFiles({
   const [sizes, setSizes] = useState<Partial<Record<BackupMode, number>>>({});
   const [work, setWork] = useState<Work | null>(null);
   const [waiting, setWaiting] = useState<Waiting | null>(null);
-  const [kept, setKept] = useState<{ file: File; missing: number }[]>([]);
+  const [kept, setKept] = useState<Copy[]>([]);
+  // The copy whose parts have all been saved; it no longer counts as unsaved.
+  const [handedOver, setHandedOver] = useState('');
+  // Set after a restore, until the person has read the result.
+  const [restored, setRestored] = useState<{ withoutMusic: number } | null>(null);
+  const exportButton = useRef<HTMLButtonElement>(null);
+  const readyBox = useRef<HTMLDivElement>(null);
+  // Where the focus goes once the control that had it is gone.
+  const focusNext = useRef<'ready' | 'export' | null>(null);
+  const refresh = useRef<(() => void) | null>(null);
   const [feedback, setFeedback] = useState<Feedback>({});
   const running = useRef<AbortController | null>(null);
   // Frees the URL of the latest download, once the person says it arrived.
@@ -94,6 +115,22 @@ export function BackupFiles({
 
   // Leaving cancels: nothing may keep running without its progress and Cancel.
   useEffect(() => () => running.current?.abort(), []);
+
+  useEffect(() => () => refresh.current?.(), []);
+
+  useEffect(() => {
+    if (work || !focusNext.current) return;
+    (focusNext.current === 'ready' ? readyBox : exportButton).current?.focus();
+    focusNext.current = null;
+  }, [work, kept]);
+
+  /** The app reloads its screens, this one among them. */
+  const closeResult = () => {
+    const done = refresh.current;
+    refresh.current = null;
+    setRestored(null);
+    done?.();
+  };
 
   /** One backup or restore at a time, with progress and Cancel. */
   async function run(title: string, failure: (error: unknown) => string, task: (job: Job) => Promise<void>) {
@@ -140,6 +177,7 @@ export function BackupFiles({
 
   const exportTo = () => {
     const name = `tempodojo-backup-${day(now())}.zip`;
+    const withoutSongs = mode === 'without-songs';
     // The picker opens only from the tap itself: ask before anything is awaited.
     const picked = env.picker?.(name);
     void run('Preparing backup', () => FAILED, async (job) => {
@@ -153,7 +191,7 @@ export function BackupFiles({
       job.signal.throwIfAborted();
       if (handle) {
         const { missing } = await archive.write(mode, await handle.createWritable(), job);
-        setFeedback({ status: 'Backup saved.', missing });
+        setFeedback({ status: 'Backup saved.', missing, withoutSongs });
         return;
       }
       const temp = await env.disk?.create(name).catch(() => undefined);
@@ -161,8 +199,9 @@ export function BackupFiles({
         try {
           job.signal.throwIfAborted();
           const { missing } = await archive.write(mode, temp.sink, job);
-          const file = await temp.keep(missing);
-          setKept((all) => [{ file, missing }, ...all.filter((k) => k.file.name !== name)]);
+          const copy = await temp.keep({ missing, withoutSongs });
+          focusNext.current = 'ready';
+          setKept((all) => [copy, ...all]);
         } catch (error) {
           await temp.drop();
           throw error;
@@ -171,23 +210,26 @@ export function BackupFiles({
       }
       const set = partSet(crypto.randomUUID(), offer(job.signal));
       const { missing } = await archive.write(mode, partSink(env.partSize ?? PART.memory, set), job);
-      setFeedback({ status: 'Backup saved.', missing });
+      setFeedback({ status: 'Backup saved.', missing, withoutSongs });
     });
   };
 
   const ready = kept[0];
   const partSize = env.partSize ?? PART.disk;
 
-  const saveInParts = (file: File) =>
+  const saveInParts = ({ key, file }: Copy) =>
     run('Saving in parts', () => FAILED, async (job) => {
       await splitFile(file, partSize, partSet(crypto.randomUUID(), offer(job.signal)), job.signal);
+      setHandedOver(key);
       setFeedback({ status: 'All parts saved.' });
     });
 
-  const discardCopy = async (name: string) => {
+  const discardCopy = async (key: string) => {
     forget();
-    await env.disk?.remove(name);
-    setKept((all) => all.filter((k) => k.file.name !== name));
+    await env.disk?.remove(key);
+    focusNext.current = kept.length > 1 ? 'ready' : 'export';
+    setFeedback({});
+    setKept((all) => all.filter((k) => k.key !== key));
   };
 
   const restore = (event: ChangeEvent<HTMLInputElement>) => {
@@ -196,19 +238,16 @@ export function BackupFiles({
     if (!files.length) return;
     void run('Checking backup', restoreMessage, async (job) => {
       const staged = await archive.stage(await assemble(files, job.signal), job);
-      const date = new Date(staged.exportedAt).toLocaleDateString('en-GB', {
-        day: 'numeric',
-        month: 'short',
-        year: 'numeric',
-      });
-      if (!confirm(`Replace practice on this device with the backup from ${date}?`)) {
+      const { exportedAt, withoutMusic } = staged;
+      const question = `Replace everything on this device, including your songs, with the backup from ${written(exportedAt)}?`;
+      if (!confirm(withoutMusic ? `${question} ${noMusic(withoutMusic)}` : question)) {
         await staged.discard();
         return;
       }
       setWork({ title: 'Restoring' });
       await staged.apply();
-      onImported();
-      setFeedback({ status: 'Backup restored.' });
+      refresh.current = onImported;
+      setRestored({ withoutMusic });
     });
   };
 
@@ -216,8 +255,6 @@ export function BackupFiles({
     const bytes = sizes[each];
     return bytes === undefined ? 'Measuring…' : `About ${formatBytes(bytes)}`;
   };
-  const missing = feedback.missing || ready?.missing;
-
   return (
     <div className="backup">
       <h3 className="field-label">Backup</h3>
@@ -235,7 +272,7 @@ export function BackupFiles({
       </div>
       {mode === 'with-songs' && <p className="backup-note">This backup contains your music. Keep it private.</p>}
       <div className="backup-actions">
-        <button type="button" className="text-button" onClick={exportTo} disabled={!!ready || !!work}>
+        <button ref={exportButton} type="button" className="text-button" onClick={exportTo} disabled={!!ready || !!work}>
           Export backup
         </button>
         <label className="text-button backup-import">
@@ -252,10 +289,15 @@ export function BackupFiles({
       <p className="backup-note">Saved in parts? Select all the parts and the last file.</p>
 
       {ready && (
-        <div className="backup-ready">
+        <div ref={readyBox} role="status" tabIndex={-1} className="backup-ready">
           <p className="backup-message">
-            <strong>Your backup is ready, but not saved yet.</strong> {formatBytes(ready.file.size)}
+            <strong>
+              {handedOver === ready.key ? 'Your backup is ready.' : 'Your backup is ready, but not saved yet.'}
+            </strong>{' '}
+            {formatBytes(ready.file.size)}, made {written(ready.madeAt)}, {time(ready.madeAt)}
           </p>
+          {ready.withoutSongs && <p className="backup-message backup-alert">{NOT_INCLUDED}</p>}
+          {!!ready.missing && <p className="backup-message backup-alert">{without(ready.missing)}</p>}
           <div className="backup-actions">
             <button
               type="button"
@@ -280,13 +322,13 @@ export function BackupFiles({
               </button>
             )}
             {ready.file.size > partSize && (
-              <button type="button" className="text-button" onClick={() => void saveInParts(ready.file)}>
+              <button type="button" className="text-button" onClick={() => void saveInParts(ready)}>
                 Save in parts
               </button>
             )}
           </div>
           <p className="backup-note">Check Downloads in Files before you delete the copy here.</p>
-          <button type="button" className="text-button" onClick={() => void discardCopy(ready.file.name)}>
+          <button type="button" className="text-button" onClick={() => void discardCopy(ready.key)}>
             I saved it. Delete the copy here
           </button>
         </div>
@@ -297,12 +339,12 @@ export function BackupFiles({
           {feedback.alert}
         </p>
       )}
-      {feedback.status && (
-        <p role="status" className="backup-message">
-          {feedback.status}
-        </p>
-      )}
-      {!!missing && <p className="backup-message backup-alert">{without(missing)}</p>}
+      {/* Always there, so that a screen reader hears what is put into it. */}
+      <div role="status" className="backup-result">
+        {feedback.status && <p className="backup-message">{feedback.status}</p>}
+        {feedback.withoutSongs && <p className="backup-message backup-alert">{NOT_INCLUDED}</p>}
+        {!!feedback.missing && <p className="backup-message backup-alert">{without(feedback.missing)}</p>}
+      </div>
 
       {work &&
         createPortal(
@@ -348,6 +390,27 @@ export function BackupFiles({
                       {work.percent !== undefined && `${work.percent}% · `}Keep TempoDojo open.
                     </p>
                   </>
+                )}
+              </div>
+            </Sheet>
+          </div>,
+          document.body,
+        )}
+
+      {restored &&
+        createPortal(
+          // Stays until Done; a tap beside it does nothing.
+          <div
+            onClick={(e) => e.stopPropagation()}
+            onClickCapture={(e) => {
+              if (e.target === e.currentTarget.firstElementChild) e.stopPropagation();
+            }}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
+            <Sheet open title="Backup restored." onClose={closeResult}>
+              <div className="backup backup-work">
+                {!!restored.withoutMusic && (
+                  <p className="backup-message backup-alert">{noMusic(restored.withoutMusic)}</p>
                 )}
               </div>
             </Sheet>
