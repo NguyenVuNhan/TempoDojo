@@ -1,6 +1,7 @@
 """Drum sheet drafts and per-person corrections for TempoDojo."""
 
 import json
+import re
 import time
 from collections.abc import Callable
 from typing import Any
@@ -24,13 +25,27 @@ MAX_MARKS_BYTES = 15_000
 MAX_MARKS_BATCH = 50
 MAX_RIGHT_NOTES = 200
 MAX_MARKS_PER_SONG = 20_000
+MAX_ALSO = 3
+MAX_SIGNS = 4
+SHEET_WRITES = 2
+_SIGN = re.compile(r"[a-z]{1,20}", re.ASCII)
+_SWELL_WAYS = frozenset({"louder", "softer", "none"})
 
-_MARK_KEYS = {
+_MARK_NEEDED = {
     "is": frozenset({"id", "at", "base", "bar", "say", "t", "kind"}),
     "not": frozenset({"id", "at", "base", "bar", "say", "t", "kind"}),
     "right": frozenset({"id", "at", "base", "bar", "say", "notes"}),
     "draft": frozenset({"id", "at", "base", "bar", "say"}),
     "undo": frozenset({"id", "at", "base", "bar", "say", "of"}),
+    "swell": frozenset({"id", "at", "base", "bar", "say", "t", "to", "way"}),
+}
+_MARK_ALLOWED = {
+    "is": _MARK_NEEDED["is"] | frozenset({"also", "signs"}),
+    "not": _MARK_NEEDED["not"],
+    "right": _MARK_NEEDED["right"] | frozenset({"signs"}),
+    "draft": _MARK_NEEDED["draft"],
+    "undo": _MARK_NEEDED["undo"],
+    "swell": _MARK_NEEDED["swell"],
 }
 
 
@@ -40,13 +55,64 @@ def _validate_kind(value: Any, label: str) -> str:
     return value
 
 
+def _validate_also(value: Any, kind: str) -> list[str]:
+    if not isinstance(value, list) or not (1 <= len(value) <= MAX_ALSO):
+        raise BadFile(f"Extra drums must be 1 to {MAX_ALSO} kinds.")
+    family = kind.split(".", 1)[0]
+    seen = {kind}
+    result: list[str] = []
+    for item in value:
+        other = _validate_kind(item, "Extra drum kind")
+        if other.split(".", 1)[0] != family:
+            raise BadFile("Extra drums must belong to the same family.")
+        if other in seen:
+            raise BadFile("Extra drums must not repeat.")
+        seen.add(other)
+        result.append(other)
+    return result
+
+
+def _validate_signs(value: Any) -> list[str]:
+    if not isinstance(value, list) or len(value) > MAX_SIGNS:
+        raise BadFile(f"Signs must be a list of at most {MAX_SIGNS} words.")
+    seen: set[str] = set()
+    result: list[str] = []
+    for item in value:
+        if not isinstance(item, str) or _SIGN.fullmatch(item) is None:
+            raise BadFile("Each sign must be 1 to 20 lowercase letters.")
+        if item in seen:
+            raise BadFile("Signs must not repeat.")
+        seen.add(item)
+        result.append(item)
+    return result
+
+
+def _validate_right_signs(value: Any, note_count: int) -> list[list[Any]]:
+    if not isinstance(value, list):
+        raise BadFile("Bar signs must be a list of [index, signs] pairs.")
+    prev = -1
+    result: list[list[Any]] = []
+    for pair in value:
+        if not isinstance(pair, list) or len(pair) != 2:
+            raise BadFile("Each bar sign entry must be an [index, signs] pair.")
+        index = pair[0]
+        if type(index) is not int or not (0 <= index < note_count):
+            raise BadFile("Bar sign index must point to a note in the bar.")
+        if index <= prev:
+            raise BadFile("Bar sign indices must rise.")
+        prev = index
+        result.append([index, _validate_signs(pair[1])])
+    return result
+
+
 def _validate_mark(item: Any, limit: float, now_ms: int) -> dict[str, Any]:
     if not isinstance(item, dict):
         raise BadFile("Each mark must be an object.")
     say = item.get("say")
-    if not isinstance(say, str) or say not in _MARK_KEYS:
-        raise BadFile("Mark say must be is, not, right, draft or undo.")
-    if set(item) != _MARK_KEYS[say]:
+    if not isinstance(say, str) or say not in _MARK_NEEDED:
+        raise BadFile("Mark say must be is, not, right, draft, undo or swell.")
+    keys = set(item)
+    if not (_MARK_NEEDED[say] <= keys <= _MARK_ALLOWED[say]):
         raise BadFile("Mark fields do not match its kind.")
     mark_id = _validate_id_str(item["id"], "Mark id")
     at = _clean_ms(item["at"], now_ms, "Mark time")
@@ -60,7 +126,14 @@ def _validate_mark(item: Any, limit: float, now_ms: int) -> dict[str, Any]:
         raise BadFile("Bar end must be greater than bar start.")
 
     data: dict[str, Any]
-    if say in ("is", "not"):
+    if say == "is":
+        kind = _validate_kind(item["kind"], "Drum kind")
+        data = {"t": _finite_time(item["t"], limit, "Mark"), "kind": kind}
+        if "also" in item:
+            data["also"] = _validate_also(item["also"], kind)
+        if "signs" in item:
+            data["signs"] = _validate_signs(item["signs"])
+    elif say == "not":
         data = {"t": _finite_time(item["t"], limit, "Mark"), "kind": _validate_kind(item["kind"], "Drum kind")}
     elif say == "right":
         notes_raw = item["notes"]
@@ -72,6 +145,17 @@ def _validate_mark(item: Any, limit: float, now_ms: int) -> dict[str, Any]:
                 raise BadFile("Each note must be a [t, kind] pair.")
             notes.append([_finite_time(note[0], limit, "Note"), _validate_kind(note[1], "Note kind")])
         data = {"notes": notes}
+        if "signs" in item:
+            data["signs"] = _validate_right_signs(item["signs"], len(notes))
+    elif say == "swell":
+        t = _finite_time(item["t"], limit, "Swell")
+        to = _finite_time(item["to"], limit, "Swell")
+        if to <= t:
+            raise BadFile("Swell end must be greater than swell start.")
+        way = item["way"]
+        if not isinstance(way, str) or way not in _SWELL_WAYS:
+            raise BadFile("Swell way must be louder, softer or none.")
+        data = {"t": t, "to": to, "way": way}
     elif say == "draft":
         data = {}
     else:
@@ -118,7 +202,7 @@ class Sheets:
     def news(self, person_id: int, song: dict[str, Any]) -> dict[str, Any]:
         """The app's small sheet summary inside the answer about a song."""
         if song["status"] != "ready":
-            return {"state": "waiting", "run": None, "marksAt": 0}
+            return {"state": "waiting", "run": None, "marksAt": 0, "writes": SHEET_WRITES}
         song_id = song["id"]
         with self._database.read() as db:
             run_row = db.execute(
@@ -140,14 +224,23 @@ class Sheets:
             ).fetchone()
         marks_at = _marks_at(saved_row["last_saved"] if saved_row is not None else None)
         if run_row is not None:
-            return {"state": "ready", "run": run_row["id"], "marksAt": marks_at}
+            return {"state": "ready", "run": run_row["id"], "marksAt": marks_at, "writes": SHEET_WRITES}
         exhausted = bool(tries_rows) and all(row["tries"] >= MOST_TRIES for row in tries_rows)
-        return {"state": "none" if exhausted else "waiting", "run": None, "marksAt": marks_at}
+        return {"state": "none" if exhausted else "waiting", "run": None, "marksAt": marks_at, "writes": SHEET_WRITES}
 
     def answer(self, person_id: int, song: dict[str, Any]) -> dict[str, Any]:
         """The full answer for GET /app/v1/songs/{id}/sheet. `heard` never leaves the NAS."""
         if song["status"] != "ready":
-            return {"state": "waiting", "run": None, "hits": [], "doubt": None, "marks": [], "marksAt": 0}
+            return {
+                "state": "waiting",
+                "run": None,
+                "hits": [],
+                "doubt": None,
+                "marks": [],
+                "swells": [],
+                "marksAt": 0,
+                "writes": SHEET_WRITES,
+            }
         song_id = song["id"]
         with self._database.read() as db:
             run_row = db.execute(
@@ -168,7 +261,14 @@ class Sheets:
                 "WHERE song_id = ? AND person_id = ? ORDER BY at ASC, id ASC",
                 (song_id, person_id),
             ).fetchall()
-        marks = [_format_mark(row) for row in mark_rows]
+        marks: list[dict[str, Any]] = []
+        swells: list[dict[str, Any]] = []
+        for row in mark_rows:
+            formatted = _format_mark(row)
+            if row["say"] == "swell":
+                swells.append(formatted)
+            else:
+                marks.append(formatted)
         marks_at = _marks_at(max((float(row["saved"]) for row in mark_rows), default=None))
         if run_row is not None:
             raw = json.loads(run_row["raw"])
@@ -178,7 +278,9 @@ class Sheets:
                 "hits": raw["hits"],
                 "doubt": raw["doubt"],
                 "marks": marks,
+                "swells": swells,
                 "marksAt": marks_at,
+                "writes": SHEET_WRITES,
             }
         exhausted = bool(tries_rows) and all(row["tries"] >= MOST_TRIES for row in tries_rows)
         return {
@@ -187,7 +289,9 @@ class Sheets:
             "hits": [],
             "doubt": None,
             "marks": marks,
+            "swells": swells,
             "marksAt": marks_at,
+            "writes": SHEET_WRITES,
         }
 
     def save(self, person_id: int, song: dict[str, Any], body: Any) -> dict[str, Any]:
