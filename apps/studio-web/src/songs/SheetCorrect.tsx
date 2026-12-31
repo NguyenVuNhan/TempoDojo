@@ -4,7 +4,8 @@ import {
   type DrumSheet, type RepeatMark, type SheetBar, type SheetNote, type Sign,
 } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
-import { BeatGrid } from './BeatGrid';
+import { LouderSofter, Wedge, type SwellEdit, type SwellFocus } from './LouderSofter';
+import { beatColumns, BeatGrid } from './BeatGrid';
 import type { Choice, Family } from './drum-choices';
 import { barCount, LikeBars } from './LikeBars';
 import './sheet-correct.css';
@@ -24,6 +25,7 @@ interface SheetCorrectProps {
   at: Correction;
   time: () => number;
   onChange: (next: Correction | null) => void;
+  onSwell?: (focus: SwellFocus | null) => void;
 }
 
 function firstGrey(bar: SheetBar): number {
@@ -90,9 +92,12 @@ function offerFor(sheet: DrumSheet, tools: SheetTools, source: OpenBar) {
   return { options, changes, first, index };
 }
 
-export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectProps) {
+export function SheetCorrect({ sheet, tools, at, time, onChange, onSwell }: SheetCorrectProps) {
   const done = useRef<HTMLButtonElement>(null);
   const [taps, setTaps] = useState<Partial<Record<Family, Choice>>>({});
+  const [divisions, setDivisions] = useState<Record<number, number>>({});
+  const [swell, setSwell] = useState<SwellEdit>();
+  if (swell && !tools.writes) setSwell(undefined);
   const [hint, setHint] = useState<string>();
   const opened = useRef(new Map<number, OpenBar>());
   const [source, setSource] = useState<OpenBar>();
@@ -125,20 +130,25 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape' || event.defaultPrevented) return;
       event.preventDefault();
-      close();
+      if (swell) setSwell(undefined);
+      else close();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [close]);
+  }, [close, swell]);
 
   const open = (index: number, beat = 0) => {
     setHint(undefined);
     setList(undefined);
-    if (index !== origin.bar) setResult(undefined);
+    if (index !== origin.bar) {
+      setResult(undefined);
+      if (!swell) setDivisions({});
+    }
     onChange({ ...origin, bar: index, beat, hearing: list ? null : origin.hearing });
   };
 
   const showList = (step?: number) => {
+    setDivisions({});
     if (step !== undefined) setResult(undefined);
     setList({ origin: at, step });
     onChange({ ...at, hearing: null });
@@ -171,6 +181,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     setHint(undefined);
     setResult(undefined);
     if (list) close();
+    if (swell) setSwell({ way: swell.way });
     tools.undo();
   };
 
@@ -216,7 +227,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
 
   const header = (
     <div className="correct-head">
-      <button type="button" ref={done} aria-label={list ? 'Done correcting' : undefined} onClick={() => onChange(null)}>Done</button>
+      <button type="button" ref={done} aria-label={list || swell ? 'Done correcting' : undefined} onClick={() => onChange(null)}>Done</button>
       <div className="correct-bar">
         <button type="button" aria-label="Previous bar" disabled={origin.bar === 0} onClick={() => open(origin.bar - 1)}>‹</button>
         <strong aria-live="polite">Bar {bar.number}</strong>
@@ -245,6 +256,8 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     );
   }
 
+  const current = bar.beats[at.beat];
+  const grid = beatColumns(bar, at.beat, divisions[current.t], tools.writes ? tools.corrections : undefined);
   return (
     <>
       {header}
@@ -259,57 +272,76 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
           Only drums
         </button>
       </div>
-      {offer?.options.length ? (
-        <div className="correct-offer">
-          {offer.index === at.bar ? (
-            <div>
-              <strong>{barCount(offer.options.length)} {offer.options.length === 1 ? 'looks' : 'look'} like this one.</strong>
-              <div>Same change there?</div>
+      {swell ? (
+        <LouderSofter
+          sheet={sheet} bar={at.bar} beat={at.beat} {...grid} divisions={divisions}
+          edit={swell} setEdit={setSwell} onGo={open} onSwell={onSwell}
+          say={tools.say} close={() => setSwell(undefined)}
+        />
+      ) : (
+        <>
+          {offer?.options.length ? (
+            <div className="correct-offer">
+              {offer.index === at.bar ? (
+                <div>
+                  <strong>{barCount(offer.options.length)} {offer.options.length === 1 ? 'looks' : 'look'} like this one.</strong>
+                  <div>Same change there?</div>
+                </div>
+              ) : (
+                <strong>Bar {sheet.bars[offer.index].number}: {barCount(offer.options.length)} {offer.options.length === 1 ? 'looks' : 'look'} like it.</strong>
+              )}
+              <button type="button" onClick={() => showList()}>Choose bars</button>
             </div>
-          ) : (
-            <strong>Bar {sheet.bars[offer.index].number}: {barCount(offer.options.length)} {offer.options.length === 1 ? 'looks' : 'look'} like it.</strong>
+          ) : shared && (
+            <div className="correct-offer">
+              <strong role="status">{immediate ? `${barCount(immediate.bars.length)} changed`
+                : `Changed together with ${barCount(shared.bars.length - 1)}`}</strong>
+              <button type="button" onClick={() => showList(shared.at)}>See bars</button>
+              {immediate && <button type="button" onClick={undoAll}>Undo all</button>}
+            </div>
           )}
-          <button type="button" onClick={() => showList()}>Choose bars</button>
-        </div>
-      ) : shared && (
-        <div className="correct-offer">
-          <strong role="status">{immediate ? `${barCount(immediate.bars.length)} changed`
-            : `Changed together with ${barCount(shared.bars.length - 1)}`}</strong>
-          <button type="button" onClick={() => showList(shared.at)}>See bars</button>
-          {immediate && <button type="button" onClick={undoAll}>Undo all</button>}
-        </div>
+          {!!result?.left.length && (
+            <p className="correct-left" role="status">
+              {[`Changed ${barCount(immediate?.bars.length ?? 1)}.`,
+                ...result.left.map(number => `Bar ${number} has triplets there and was left out.`)].join(' ')}
+            </p>
+          )}
+          <BeatGrid
+            taps={tools.writes ? taps : undefined}
+            grid={grid}
+            onDivide={division => setDivisions({ ...divisions, [current.t]: division })}
+            hits={tools.hits}
+            onBlocked={blocked => setHint(blocked ? 'Too close to the note next to it.' : undefined)}
+            setTap={(family, choice) => setTaps({ ...taps, [family]: choice })}
+            time={at.hearing ? time : null}
+            key={bar.from}
+            bar={bar}
+            beat={at.beat}
+            onBeat={beat => open(at.bar, beat)}
+            say={notes => {
+              const stamp = tools.say(notes);
+              const current = opened.current.get(at.bar);
+              if (stamp === undefined || !current) return;
+              const next = { ...current, edits: [...current.edits, stamp] };
+              opened.current.set(at.bar, next);
+              setSource(next);
+              setResult(undefined);
+              setHint(undefined);
+            }}
+          />
+          <div className="correct-actions">
+            {tools.writes && (
+              <button type="button" className="swell-open" onClick={() => {
+                setHint(undefined);
+                setSwell({ way: 'louder' });
+              }}>
+                <Wedge way="louder" />Louder, softer
+              </button>
+            )}
+            <button type="button" onClick={right}>Bar is right</button>
+          </div>
+        </>
       )}
-      {!!result?.left.length && (
-        <p className="correct-left" role="status">
-          {[`Changed ${barCount(immediate?.bars.length ?? 1)}.`,
-            ...result.left.map(number => `Bar ${number} has triplets there and was left out.`)].join(' ')}
-        </p>
-      )}
-      <BeatGrid
-        taps={tools.writes ? taps : undefined}
-        corrections={tools.corrections}
-        hits={tools.hits}
-        onBlocked={blocked => setHint(blocked ? 'Too close to the note next to it.' : undefined)}
-        setTap={(family, choice) => setTaps({ ...taps, [family]: choice })}
-        time={at.hearing ? time : null}
-        key={bar.from}
-        bar={bar}
-        beat={at.beat}
-        onBeat={beat => open(at.bar, beat)}
-        say={notes => {
-          const stamp = tools.say(notes);
-          const current = opened.current.get(at.bar);
-          if (stamp === undefined || !current) return;
-          const next = { ...current, edits: [...current.edits, stamp] };
-          opened.current.set(at.bar, next);
-          setSource(next);
-          setResult(undefined);
-          setHint(undefined);
-        }}
-      />
-      <div className="correct-actions">
-        <button type="button" onClick={right}>Bar is right</button>
-      </div>
     </>
   );
 }

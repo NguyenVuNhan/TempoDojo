@@ -24,7 +24,8 @@ interface BeatGridProps {
   onBeat: (beat: number) => void;
   say: SheetTools['say'];
   taps?: Partial<Record<Family, Choice>>;
-  corrections?: SheetNote[];
+  grid: ReturnType<typeof beatColumns>;
+  onDivide: (division: number) => void;
   hits?: SheetTools['hits'];
   onBlocked: (blocked: boolean) => void;
   setTap: (family: Family, choice: Choice) => void;
@@ -64,12 +65,70 @@ function Field({ label, note, unsure, blocked, open, tap, move }: {
   );
 }
 
-export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, corrections, hits, onBlocked }: BeatGridProps) {
+export function beatColumns(bar: SheetBar, beat: number, chosen?: number, corrections?: SheetNote[]) {
+  const current = bar.beats[beat];
+  const division = chosen ?? (current.places.length < 3 ? 4 : current.places.length);
+  const span = (bar.beats[beat + 1]?.t ?? bar.to) - current.t;
+  const columns: SheetNote[][] = Array.from({ length: division }, () => []);
+  // Keep the sheet's assignment, especially hits just before the beat. On a different
+  // grid use the hit time so a newly added triplet still lands under the same finger.
+  current.places.forEach((place, i) => {
+    for (const note of place.notes) {
+      const column = chosen && division !== current.places.length
+        ? Math.round((note.t - current.t) * division / span)
+        : i * division / current.places.length;
+      columns[Math.min(division - 1, Math.max(0, column))].push(note);
+    }
+  });
+  // A sparse beat can be engraved in quarters even when the player chose eight
+  // columns. Keep exact corrections the engraving moved or grouped out of sight.
+  if (chosen && division !== current.places.length) {
+    for (const note of corrections ?? []) {
+      const position = (note.t - current.t) * division / span;
+      const column = columns[Math.round(position)];
+      if (column && Math.abs(position - Math.round(position)) < 1e-6 &&
+          !column.some(item => item.t === note.t && item.kind === note.kind)) column.push(note);
+    }
+  }
+
+  const columnTime = (column: number) => current.t + column * span / division;
+  return { division, columns, columnTime, span, labels: counts[division] };
+}
+
+export function BeatChoices({ bar, beat, onBeat, division, onDivide }: Pick<BeatGridProps, 'bar' | 'beat' | 'onBeat'> & {
+  division?: number;
+  onDivide?: (division: number) => void;
+}) {
+  return (
+    <div className="beat-choices">
+      {bar.beats.map((item, i) => {
+        const grey = greyCount(item);
+        return (
+          <button
+            type="button"
+            key={item.t}
+            aria-pressed={i === beat}
+            aria-label={`Beat ${i + 1}${grey ? `, ${grey} unsure` : ''}`}
+            onClick={() => onBeat(i)}
+          >
+            {i + 1}
+            <span className="beat-dots" aria-hidden="true">{'•'.repeat(grey)}</span>
+          </button>
+        );
+      })}
+      {division && onDivide && (
+        <button type="button" onClick={() => onDivide(divisions[(divisions.indexOf(division) + 1) % divisions.length])}>
+          <small>Notes</small> {division}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, grid, onDivide, hits, onBlocked }: BeatGridProps) {
   const current = bar.beats[beat];
   const [panel, setPanel] = useState<Panel>();
-  const [choices, setChoices] = useState<Record<number, number>>({});
-  const division = choices[beat] ?? (current.places.length < 3 ? 4 : current.places.length);
-  const span = (bar.beats[beat + 1]?.t ?? bar.to) - current.t;
+  const { division, columns, columnTime, span } = grid;
   const nearby = hits?.filter(hit => hit.t >= current.t - MERGE_WINDOW_SEC &&
     hit.t <= current.t + span + MERGE_WINDOW_SEC);
   const frame = useRef<HTMLDivElement>(null);
@@ -95,30 +154,7 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, correctio
     };
   }, [time, current.t, division, span]);
 
-  const columns: SheetNote[][] = Array.from({ length: division }, () => []);
-  // Keep the sheet's assignment, especially hits just before the beat. On a different
-  // grid use the hit time so a newly added triplet still lands under the same finger.
-  current.places.forEach((place, i) => {
-    for (const note of place.notes) {
-      const column = choices[beat] && division !== current.places.length
-        ? Math.round((note.t - current.t) * division / span)
-        : i * division / current.places.length;
-      columns[Math.min(division - 1, Math.max(0, column))].push(note);
-    }
-  });
-  // A sparse beat can be engraved in quarters even when the player chose eight
-  // columns. Keep exact corrections the engraving moved or grouped out of sight.
-  if (taps && choices[beat] && division !== current.places.length) {
-    for (const note of corrections ?? []) {
-      const position = (note.t - current.t) * division / span;
-      const column = columns[Math.round(position)];
-      if (column && Math.abs(position - Math.round(position)) < 1e-6 &&
-          !column.some(item => item.t === note.t && item.kind === note.kind)) column.push(note);
-    }
-  }
-
   const range: [number, number] = [bar.from, bar.to];
-  const columnTime = (column: number) => current.t + column * span / division;
   const tapFor = (row: DrumRow) => taps?.[row.family] ?? row.which[0];
   const press = (column: number, row: DrumRow, notes: SheetNote[]) => {
     const kind = row.family;
@@ -153,28 +189,7 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, correctio
   if (panel?.field && !selected) setPanel(undefined);
   return (
     <div className="beat-editor">
-      <div className="beat-choices">
-        {bar.beats.map((item, i) => {
-          const grey = greyCount(item);
-          return (
-            <button
-              type="button"
-              key={item.t}
-              aria-pressed={i === beat}
-              aria-label={`Beat ${i + 1}${grey ? `, ${grey} unsure` : ''}`}
-              onClick={() => onBeat(i)}
-            >
-              {i + 1}
-              <span className="beat-dots" aria-hidden="true">{'•'.repeat(grey)}</span>
-            </button>
-          );
-        })}
-        <button type="button" onClick={() => setChoices({
-          ...choices, [beat]: divisions[(divisions.indexOf(division) + 1) % divisions.length],
-        })}>
-          <small>Notes</small> {division}
-        </button>
-      </div>
+      <BeatChoices {...{ bar, beat, onBeat, division, onDivide }} />
       <div className="beat-grid" data-choices={taps ? division : undefined}
         style={{ gridTemplateColumns: `${taps ? '84px' : 'auto'} repeat(${division}, minmax(0, 1fr))` }}>
         {time && <div ref={frame} hidden aria-hidden="true" className="beat-frame" />}
