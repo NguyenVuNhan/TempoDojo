@@ -145,3 +145,54 @@ test('count close to B never waits for a piece outside the loop', () => {
   core.render(new Float32Array(128), new Float32Array(128), 0);
   expect(messages).toContainEqual(expect.objectContaining({ type: 'count', digit: 1 }));
 });
+
+test.each([1, 0.75, 0.5])('100 ordinary cross-piece turns keep pitch, click and continuity at %s', { timeout: 30000 }, async speed => {
+  const stretcher = await Stretcher.create(rate, true);
+  let wraps = 0;
+  let stalls = 0;
+  const core = new PlayerCore({
+    sampleRate: rate, totalFrames: rate * 2, pieceFrames: rate, local: true, stretcher,
+    post(message) {
+      if (message.type === 'position') wraps = message.wraps;
+      if (message.type === 'buffering') stalls++;
+    },
+  });
+  // Carrier on the left, silence on the right so the clicks can be measured separately.
+  const pcm = new Int16Array(rate * 2);
+  for (let i = 0; i < rate; i++) pcm[2 * i] = 12000 * Math.sin(2 * Math.PI * 440 * i / rate);
+  for (const index of [0, 1]) core.handle({ type: 'piece', index, parts: [pcm] });
+  core.handle({ type: 'speed', value: speed });
+  core.handle({ type: 'loop', loop: { a: rate / 2, b: 1.5 * rate } });
+  core.handle({ type: 'seek', frame: rate / 2 });
+  core.handle({ type: 'beats', frames: Int32Array.of(rate / 2), downs: Uint8Array.of(1) });
+  core.handle({ type: 'click', volume: 0.4 });
+  core.handle({ type: 'play' });
+  const latency = Math.round(stretcher.inputLatency / speed + stretcher.outputLatency);
+  const period = rate / speed;
+  const end = latency + period * 100 + rate / 10;
+  const left = new Float32Array(128), right = new Float32Array(128);
+  let quiet = 0, longest = 0, crossings = 0, previous = 0, lastClick = -rate;
+  const clicks: number[] = [];
+  for (let i = 0; i < end; i += left.length) {
+    core.render(left, right, i / rate);
+    for (let j = 0; j < left.length; j++) {
+      const frame = i + j;
+      if (Math.abs(right[j]) > 0.01 && frame - lastClick > rate / 10) {
+        clicks.push(frame);
+        lastClick = frame;
+      }
+      if (frame < latency + rate / 10) continue;
+      const carrier = left[j] - right[j];
+      quiet = Math.abs(carrier) < 0.001 ? quiet + 1 : 0;
+      longest = Math.max(longest, quiet);
+      if (previous < 0 && carrier >= 0) crossings++;
+      previous = carrier;
+    }
+  }
+  expect(stalls).toBe(0);
+  expect(wraps).toBe(100);
+  expect(longest).toBeLessThan(rate * 0.003);
+  expect(Math.abs(crossings * speed / 100 - 440)).toBeLessThan(4.4);
+  expect(clicks).toHaveLength(101);
+  for (const [i, frame] of clicks.entries()) expect(Math.abs(frame - latency - i * period)).toBeLessThan(rate * 0.01);
+});
