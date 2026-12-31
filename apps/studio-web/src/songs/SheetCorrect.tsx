@@ -97,6 +97,12 @@ export function SheetCorrect({ sheet, tools, at, time, onChange, onSwell }: Shee
   const [taps, setTaps] = useState<Partial<Record<Family, Choice>>>({});
   const [divisions, setDivisions] = useState<Record<number, number>>({});
   const [swell, setSwell] = useState<SwellEdit>();
+  const swellButton = useRef<HTMLButtonElement>(null);
+  const wasOpen = useRef(false);
+  useEffect(() => {
+    if (wasOpen.current && !swell) swellButton.current?.focus({ preventScroll: true });
+    wasOpen.current = !!swell;
+  }, [swell]);
   if (swell && !tools.writes) setSwell(undefined);
   const [hint, setHint] = useState<string>();
   const opened = useRef(new Map<number, OpenBar>());
@@ -331,7 +337,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange, onSwell }: Shee
           />
           <div className="correct-actions">
             {tools.writes && (
-              <button type="button" className="swell-open" onClick={() => {
+              <button type="button" ref={swellButton} className="swell-open" onClick={() => {
                 setHint(undefined);
                 setSwell({ way: 'louder' });
               }}>

@@ -270,3 +270,16 @@ it('undoes from the open screen and discards a pending start on leaving correcti
   expect(selection()).toBeNull();
   expect(queued()).toEqual([expect.objectContaining({ say: 'undo', of: 's' })]);
 });
+
+it('keeps keyboard focus in the editor on open, removal and return', async () => {
+  await setup([existing]);
+  button('Louder, softer').focus();
+  open();
+  expect(document.activeElement).toBe(button('bar 1, 1'));
+  tap('bar 1, 1 e');
+  button('Remove').focus();
+  tap('Remove');
+  expect(document.activeElement).toBe(button('bar 1, 1'));
+  tap('Done');
+  expect(document.activeElement).toBe(button('Louder, softer'));
+});

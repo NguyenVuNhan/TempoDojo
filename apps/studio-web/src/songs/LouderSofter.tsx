@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { familyOf, setSwell, type DrumSheet, type Swell } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { BeatChoices, beatColumns } from './BeatGrid';
@@ -54,6 +54,8 @@ export function LouderSofter({
   sheet, bar, beat, divisions, division, columns, labels, columnTime, edit, setEdit, onGo, onSwell, say, close,
 }: LouderSofterProps) {
   const measure = sheet.bars[bar];
+  const firstColumn = useRef<HTMLButtonElement>(null);
+  useEffect(() => { firstColumn.current?.focus({ preventScroll: true }); }, []);
   const swells = sheet.swells ?? [];
   const { focus, moving = 'to' } = edit;
   const selected = swells.find(item => item.from === focus?.from && item.to === focus.to);
@@ -79,6 +81,7 @@ export function LouderSofter({
       return [measure.from, measure.to];
     });
     if (say(marks) === undefined) return;
+    if (!next) firstColumn.current?.focus({ preventScroll: true });
     setEdit(next
       ? { way: next.way, focus: { from: next.from, to: next.to }, moving: endpoint }
       : { way, message: 'Removed. Undo brings it back.' });
@@ -138,7 +141,7 @@ export function LouderSofter({
             : selected && selected.from < t && t < selected.to;
           const suffix = edge === 'Start' ? ', starts here' : edge ? ', ends here' : '';
           return (
-            <button key={i} type="button" className={edge ? 'endpoint' : inside ? 'marked' : undefined}
+            <button key={i} ref={i === 0 ? firstColumn : undefined} type="button" className={edge ? 'endpoint' : inside ? 'marked' : undefined}
               aria-label={`bar ${measure.number}, ${count(beat, labels, i)}${suffix}`} onClick={() => pick(t)}>
               {ROWS.map(row => <span key={row.family}
                 className={notes.some(note => familyOf(note.kind) === row.family) ? 'hit' : undefined} />)}
