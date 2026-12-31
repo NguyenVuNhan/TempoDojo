@@ -549,13 +549,13 @@ export function YoutubePlayerScreen({
     if (!ready || !video || hearing.current) return;
     video.setRate(sent / 100);
     // Only a step of 5 can be refused: a stored 72 playing as 70 is YouTube rounding down.
-    // Its own speeds are never refused.
-    if (listed || !video.rate || sent % 5 !== 0 || YOUTUBE_RATES.includes(sent / 100)) return;
+    // Its own speeds are never refused. A video that has not started yet may only be answering late.
+    if (!sounding || listed || !video.rate || sent % 5 !== 0 || YOUTUBE_RATES.includes(sent / 100)) return;
     const timer = window.setTimeout(() => {
       if (!hearing.current && Math.round((video.rate?.() ?? sent / 100) * 100) !== sent) setListed(true);
     }, REFUSE_SPEED_MS);
     return () => window.clearTimeout(timer);
-  }, [ready, sent, listed]);
+  }, [ready, sent, listed, sounding]);
 
   const countInSettings = (bpm: number): MetronomeSettings => ({
     ...DEFAULT_SETTINGS,

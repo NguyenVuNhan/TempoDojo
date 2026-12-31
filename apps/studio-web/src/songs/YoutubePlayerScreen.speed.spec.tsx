@@ -122,6 +122,7 @@ it('a player that refuses a step of 5 keeps only the marks for this visit', asyn
   press(/^Speed/);
   press('Faster by 5 %');
   expect(screen.queryByText(HINT)).toBeNull();
+  starts(video);
   await wait(600);
   expect(screen.getByText(HINT)).toBeTruthy();
   press('Faster by 25 %');
@@ -158,6 +159,7 @@ it('with only the marks, a quick speed plays the nearest one, and that is saved,
   const { video, update } = await setup({}, { kv, answer: (asked, now) => (eight.includes(asked) ? asked : now) });
   press(/^Speed/);
   press('Faster by 5 %');
+  starts(video);
   await wait(600);
   expect(screen.getByText(HINT)).toBeTruthy();
   // The four chosen when the sheet opened stay.
@@ -169,6 +171,7 @@ it('with only the marks, a quick speed plays the nearest one, and that is saved,
   expect(screen.getByRole('button', { name: '75 %' }).getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('button', { name: '80 %' }).getAttribute('aria-pressed')).toBe('false');
   press('Done');
+  act(() => video.emitPlaying(false));
   vi.useFakeTimers();
   press('Play');
   await act(() => vi.advanceTimersByTimeAsync(11_000));
@@ -267,4 +270,19 @@ it('without A and B says only that they are needed', async () => {
   expect(screen.getAllByText('Set A and B on the timeline to start the trainer.')).toHaveLength(1);
   expect(screen.queryByText('Turn on Loop to start the trainer.')).toBeNull();
   expect(screen.getByText('Set A and B on the timeline to start the trainer.').closest('.field')?.querySelector('input[type="checkbox"]')).toBeTruthy();
+});
+
+/** A player that only has YouTube's listed speeds. */
+const listedOnly = (asked: number, now: number) => ([0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2].includes(asked) ? asked : now);
+const starts = (video: FakeVideoPlayer) => act(() => video.emitPlaying(true));
+
+it('a refused step counts only once the video is playing', async () => {
+  const { video } = await setup({}, { answer: listedOnly });
+  press(/^Speed/);
+  press('Faster by 5 %');
+  await wait(600);
+  expect(screen.queryByText(HINT)).toBeNull();
+  starts(video);
+  await wait(600);
+  expect(screen.getByText(HINT)).toBeTruthy();
 });
