@@ -291,3 +291,34 @@ it('reports an expired session without sending queued work after sign-out', asyn
   expect(stored()?.unsent).toHaveLength(1);
   expect(result.current.grey).toBe(0);
 });
+
+it('exposes a whole 40-bar step in order before and after batched delivery', async () => {
+  const { open, api, stored } = setup(saved);
+  const timing: StoredSheet['beats'] = Array.from({ length: 160 }, (_, i) => [i / 2, i % 4 ? 0 : 1]);
+  const { result } = open({ ...loaded, beats: timing, duration: 80 });
+  await tick();
+  const step = Array.from({ length: 40 }, (_, i) =>
+    ['tom', 'snare', 'kick'].map((kind, j): NewMark => ({
+      say: 'is', kind, t: 2 * i + j / 2, bar: [2 * i, 2 * i + 2],
+    })),
+  ).flat();
+  act(() => { result.current.say(step); });
+  const queued = stored()?.unsent ?? [];
+  expect(queued).toMatchObject(step);
+  expect(new Set(queued.map(mark => mark.at)).size).toBe(1);
+  expect(result.current.marks).toEqual(queued);
+  expect(result.current.sheet?.bars[39].beats[2].places[0].notes[0].kind).toBe('kick');
+  expect(result.current.sheetWith([])?.bars[39].beats[2].places[0].notes).toEqual([]);
+  await tick(2_000);
+  const batches = api.saveMarks.mock.calls.map(([, batch]) => batch);
+  expect(batches.map(batch => batch.length)).toEqual([50, 50, 20]);
+  for (const marks of batches) {
+    expect(new TextEncoder().encode(JSON.stringify({ marks })).length).toBeLessThan(15_000);
+  }
+  expect(batches.flat()).toEqual(queued);
+  expect(stored()?.unsent).toEqual([]);
+  expect(result.current.marks).toEqual(queued);
+  act(() => result.current.undo());
+  expect(stored()?.unsent).toHaveLength(120);
+  expect(result.current.canUndo).toBe(false);
+});

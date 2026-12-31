@@ -376,3 +376,206 @@ it('tracks the split clock on the score and only frames the selected beat', asyn
   click('❚❚ Bar');
   expect(document.querySelector('.beat-frame')).toBeNull();
 });
+
+const groove: Hit[] = [0, 2, 4, 6].map(t => [t, 'kick', 1, 1]);
+
+it('previews a choice with the same mix and speed, and Escape returns to the original beat before closing', async () => {
+  const { marks, player, view } = await setup(groove);
+  click('Beat 2');
+  click('Speed 100%');
+  click('Only drums');
+  click('Tom, 2 a');
+  expect(screen.getByText('3 bars look like this one.')).toBeTruthy();
+  click('Choose bars');
+  expect(screen.getByText('Tom added at beat 2 a')).toBeTruthy();
+  expect(screen.queryByText('Bar is right')).toBeNull();
+  for (const bar of [2, 3, 4]) {
+    click(`Bar ${bar}, chosen`);
+    expect(view.setBar).toHaveBeenLastCalledWith({ bar: bar - 1, beat: 0 });
+    expect(player.setLoop).toHaveBeenLastCalledWith({ a: bar * 2 + 1, b: bar * 2 + 3 });
+    click('Leave out');
+    expect(pressed(`Bar ${bar}, not chosen`)).toBe(false);
+  }
+  expect(player.setRate).toHaveBeenLastCalledWith(0.75);
+  expect(player.setLevels).toHaveBeenLastCalledWith({ drums: 100, bass: 0, guitar: 0, piano: 0, other: 0, vocals: 0 });
+  expect(button('Change 0 bars').disabled).toBe(true);
+  click('Take in');
+  expect(pressed('Bar 4, chosen')).toBe(true);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 0, beat: 1 });
+  expect(player.setLoop).toHaveBeenLastCalledWith(null);
+  expect(pressed('Only drums')).toBe(true);
+  click('Choose bars');
+  click('Cancel');
+  expect(marks()).toHaveLength(1);
+  fireEvent.keyDown(window, { key: 'Escape' });
+  expect(view.setBar).toHaveBeenLastCalledWith(null);
+});
+
+it.each(['Undo all', 'Undo'])('groups only live edits since opening, preserving the first bar and earlier edits through %s', async undo => {
+  const { marks, view } = await setup([...groove, [0.26, 'hihat.open', 1, 0.3]]);
+  click('Cymbal, 1');
+  click('Done');
+  click('Correct');
+  click('Snare, 1');
+  click('Undo');
+  click('Hi-hat, 1 and, unsure');
+  click('Next bar');
+  click('Previous bar');
+  click('Tom, 1 a');
+  const before = view.show.mock.lastCall?.[0].bars[0];
+  click('Choose bars');
+  click('Bar 4, chosen');
+  click('Leave out');
+  click('Change 2 bars');
+  expect(view.show.mock.lastCall?.[0].bars[0]).toEqual(before);
+  expect(screen.getByText('3 bars changed')).toBeTruthy();
+  const step = marks().slice(5);
+  expect(new Set(step.map(m => m.at)).size).toBe(1);
+  expect(step).toMatchObject([
+    { say: 'undo', of: marks()[3].id }, { say: 'undo', of: marks()[4].id },
+    { say: 'is', t: 0.26, kind: 'hihat.open' }, { say: 'is', t: 0.375, kind: 'tom' },
+    { say: 'is', t: 2.375, kind: 'tom' }, { say: 'is', t: 4.375, kind: 'tom' },
+  ]);
+  click(undo);
+  expect(pressed('Cymbal, 1')).toBe(true);
+  expect(pressed('Hi-hat, 1 and, unsure')).toBe(true);
+  expect(pressed('Tom, 1 a')).toBe(false);
+  click('Next bar');
+  expect(pressed('Tom, 1 a')).toBe(false);
+  expect(screen.queryByText('See bars')).toBeNull();
+});
+
+it('keeps the offer after right without copying unrelated confirmations, then starts a fresh change', async () => {
+  const { view, marks } = await setup([...groove, [0, 'hihat', 1, 0.3], [2, 'hihat', 1, 0.3]]);
+  click('Tom, 1 a');
+  click('Bar is right');
+  const before = view.show.mock.lastCall?.[0].bars[0];
+  expect(screen.getByText('Bar 1: 3 bars look like it.')).toBeTruthy();
+  click('Choose bars');
+  click('Change 3 bars');
+  expect(view.show.mock.lastCall?.[0].bars[0]).toEqual(before);
+  expect(view.setBar).toHaveBeenLastCalledWith({ bar: 1, beat: 0 });
+  expect(pressed('Hi-hat, 1, unsure')).toBe(true);
+  expect(marks().slice(2)).toMatchObject([
+    { say: 'undo', of: marks()[0].id },
+    ...[0, 2, 4, 6].map(t => ({ say: 'is', t: t + 0.375, kind: 'tom' })),
+  ]);
+  click('Previous bar');
+  click('Cymbal, 1');
+  click('Choose bars');
+  expect(screen.getByText('Cymbal added at beat 1')).toBeTruthy();
+  click('Change 3 bars');
+  click('Undo');
+  expect(pressed('Tom, 1 a')).toBe(true);
+  expect(pressed('Cymbal, 1')).toBe(false);
+});
+
+it('reopens the shared step, protects later right decisions and keeps other corrections on individual and group restore', async () => {
+  await setup(groove);
+  click('Tom, 1 a');
+  click('Choose bars');
+  click('Change 3 bars');
+  click('Next bar');
+  expect(screen.getByText('Changed together with 3 bars')).toBeTruthy();
+  click('Bar is right');
+  click('Next bar');
+  click('Snare, 1');
+  click('Done');
+  click('Correct');
+  click('See bars');
+  expect(screen.getByText('Tom added at beat 1 a')).toBeTruthy();
+  click('Bar 2, not chosen');
+  expect(screen.getByText('You called bar 2 right.')).toBeTruthy();
+  expect(screen.queryByText('Put bar 2 back')).toBeNull();
+  click('Bar 3, chosen');
+  click('Put bar 3 back');
+  expect(pressed('Bar 3, not chosen')).toBe(false);
+  click('Change it again');
+  expect(pressed('Bar 3, chosen')).toBe(true);
+  click('Put all back');
+  click('Done');
+  expect(pressed('Tom, 1 a')).toBe(false);
+  click('Next bar');
+  expect(pressed('Tom, 1 a')).toBe(true);
+  click('Next bar');
+  expect(pressed('Snare, 1')).toBe(true);
+  expect(pressed('Tom, 1 a')).toBe(false);
+});
+
+it('leaves an incompatible bar out entirely, even if some notes fit', async () => {
+  const { marks } = await setup([...groove, [2 + 1 / 6, 'hihat', 1, 1]]);
+  click('Tom, 1 a');
+  click('Snare, 1');
+  click('Choose bars');
+  click('Bar 2, not chosen');
+  click('Take in');
+  click('Change 3 bars');
+  expect(screen.getByText('Changed 3 bars. Bar 2 has triplets there and was left out.')).toBeTruthy();
+  expect(marks().some(mark => mark.bar[0] === 2)).toBe(false);
+});
+
+it('shows the newest step still in this bar after putting it back from a later change', async () => {
+  await setup(groove);
+  click('Tom, 1 a');
+  click('Choose bars');
+  click('Change 3 bars');
+  click('Kick, 1');
+  click('Choose bars');
+  click('Bar 4, chosen');
+  click('Leave out');
+  click('Change 2 bars');
+  expect(pressed('Kick, 1')).toBe(false);
+  click('See bars');
+  expect(screen.getByText('Kick removed at beat 1')).toBeTruthy();
+  click('Bar 1, chosen');
+  click('Put bar 1 back');
+  click('Done');
+  expect(pressed('Kick, 1')).toBe(true);
+  expect(screen.queryByText('Undo all')).toBeNull();
+  expect(screen.getByText('Changed together with 3 bars')).toBeTruthy();
+  click('See bars');
+  expect(screen.getByText('Tom added at beat 1 a')).toBeTruthy();
+});
+
+it('keeps only the net edits in a shared step, including after returning from an edit elsewhere', async () => {
+  const { marks, view } = await setup(groove);
+  click('Tom, 1 a');
+  click('Hi-hat, 1');
+  click('Hi-hat, 1');
+  click('Next bar');
+  click('Cymbal, 1');
+  click('Previous bar');
+  click('Snare, 1 and');
+  click('Hi-hat, 1 e');
+  const before = view.show.mock.lastCall?.[0].bars[0];
+  click('Choose bars');
+  expect(screen.getByText('3 changes')).toBeTruthy();
+  click('Change 3 bars');
+  expect(view.show.mock.lastCall?.[0].bars[0]).toEqual(before);
+  const step = marks().slice(6);
+  expect(step.filter(m => m.say === 'undo').map(m => m.of)).toEqual(
+    [0, 1, 2, 4, 5].map(i => marks()[i].id),
+  );
+  expect(step.filter(m => m.say === 'is')).toHaveLength(12);
+  click('Undo all');
+  click('Next bar');
+  expect(pressed('Cymbal, 1')).toBe(true);
+  expect(pressed('Tom, 1 a')).toBe(false);
+});
+
+it('preserves a replaced hit at its new time and kind when replaying a single timestamp', async () => {
+  const { view, marks } = await setup([...groove, [0.26, 'hihat.open', 1, 1]]);
+  click('Hi-hat, 1 and');
+  click('Hi-hat, 1 and');
+  click('Tom, 1 a');
+  const before = view.show.mock.lastCall?.[0].bars[0];
+  click('Choose bars');
+  click('Change 3 bars');
+  expect(view.show.mock.lastCall?.[0].bars[0]).toEqual(before);
+  const first = marks().slice(3).filter(mark => mark.bar[0] === 0 && mark.say !== 'undo');
+  expect(first).toMatchObject([
+    { say: 'not', t: 0.26 }, { say: 'is', kind: 'hihat', t: 0.25 }, { say: 'is', kind: 'tom', t: 0.375 },
+  ]);
+  expect(first[0].id < first[1].id).toBe(true);
+});
