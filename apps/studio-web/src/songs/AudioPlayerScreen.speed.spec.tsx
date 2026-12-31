@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AudioSong, Song } from '@tempodojo/core-songlab';
 import type { AudioRepository, KvRepository } from '@tempodojo/storage';
 import { AudioPlayerScreen } from './AudioPlayerScreen';
@@ -144,4 +144,13 @@ it.each([
   act(() => void window.dispatchEvent(new KeyboardEvent('keydown', { key })));
   expect(songs.put.mock.calls.filter(([s]) => s.lastPercent !== lastPercent)).toEqual([]);
   expect(await saved()).toMatchObject({ lastPercent });
+});
+
+it('switching the trainer on also turns Loop on when a loop exists', async () => {
+  const { player } = await setup({ loop });
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Loop' }));
+  press(/^Speed/);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
+  await waitFor(() => expect(player.setLoop).toHaveBeenLastCalledWith({ a: 2, b: 3 }));
+  expect(screen.getByRole('slider', { name: 'Trainer start' })).toBeTruthy();
 });

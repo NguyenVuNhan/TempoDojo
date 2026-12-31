@@ -322,7 +322,11 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           <SpeedPanel steps="fine" now={percent} bpm={bpm} ready={!!player} quick={() => speedUse.quick('fine')}
             trainer={current.trainer} running={!!activeTrainer} pass={trainer.pass}
             onSlide={setLive} onSpeed={choose} onCancel={() => setLive(null)}
-            onTrainer={(trainer) => persist({ trainer })} />
+            onTrainer={(trainer) => {
+              persist({ trainer });
+              // The trainer counts passes: one switched on starts the loop it needs.
+              if (trainer && !current.trainer && range && !loopOn) enable(true);
+            }} />
         </Sheet>
         <Sheet open={sheet === 'options'} title="Song options" onClose={close}>
           <section className="field song-options-links song-options-links--stack">
