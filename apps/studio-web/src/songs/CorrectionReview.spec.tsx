@@ -134,3 +134,14 @@ it('does not offer a snare changed to rimshot and back to normal', async () => {
   choose('Done');
   expect(screen.queryByText('Choose bars')).toBeNull();
 });
+
+it('accepts the first field tap after keyboard Undo removes the open note', async () => {
+  const queued = await setup();
+  menu('Tom, 1');
+  expect(screen.getByRole('heading', { name: 'Tom at 1' })).toBeTruthy();
+  button('Undo').focus();
+  fireEvent.click(button('Undo'), { detail: 0 });
+  expect(screen.queryByRole('heading')).toBeNull();
+  tap('Kick, 1');
+  expect(queued().at(-1)).toMatchObject({ say: 'is', kind: 'kick' });
+});

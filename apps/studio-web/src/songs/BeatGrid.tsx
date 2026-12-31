@@ -149,6 +149,8 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, correctio
 
   const selected = panel?.field && columns.flat().find(note =>
     note.t === panel.field?.t && familyOf(note.kind) === panel.row.family);
+  // Keyboard Undo can remove the anchor note without a pointerdown outside.
+  if (panel?.field && !selected) setPanel(undefined);
   return (
     <div className="beat-editor">
       <div className="beat-choices">
