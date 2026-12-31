@@ -445,6 +445,12 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
               }
             : { 'aria-hidden': true })}
         />
+        {/* Without readouts at the ends, the time goes along with the finger. */}
+        {slim && scrub !== null && (
+          <span className="loop-drag-label" style={{ left: `${pct(scrub)}%`, transform: 'translateX(-50%)' }} aria-hidden="true">
+            {describe('a', scrub)}
+          </span>
+        )}
         {showLabelA && (
           <span
             ref={labelARef}

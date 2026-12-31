@@ -361,6 +361,18 @@ describe('LoopTrack in fullscreen', () => {
     expect(screen.getByRole('slider', { name: 'Loop start A' })).toBeTruthy();
   });
 
+  it('shows the time above the finger while scrubbing, and only then', () => {
+    const { container, rail } = setup({ slim: true });
+    const label = () => container.querySelector('.loop-drag-label') as HTMLElement | null;
+    fireEvent.pointerDown(rail, { pointerId: 1, clientX: 100, clientY: 110 });
+    expect(label()).toBeNull();
+    fireEvent.pointerMove(rail, { pointerId: 1, clientX: 284, clientY: 110 });
+    expect(label()?.textContent).toBe('1:20');
+    expect(label()?.style.left).toBe('80%');
+    fireEvent.pointerUp(rail, { pointerId: 1, clientX: 284, clientY: 110 });
+    expect(label()).toBeNull();
+  });
+
   it('keeps the normal page as it was', () => {
     const { container, track } = setup({ loopOn: true });
     expect(track.getAttribute('data-slim')).toBeNull();
