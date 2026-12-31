@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { audioBeats, DEFAULT_MIX, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
@@ -12,6 +12,8 @@ import { formatBytes } from '../settings/StorageLine';
 import { isAudioSong } from './audio-import';
 import { AudioBeatSheet, type BeatDraft } from './AudioBeatSheet';
 import { ChooseOriginal } from './ChooseOriginal';
+import { FillBar } from './FillBar';
+import { fillSections } from './FillSections';
 import { formatTime } from './section-marks';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
@@ -21,13 +23,14 @@ import { SongBar } from './SongBar';
 import { SongName } from './SongName';
 import { TrainerControls } from './TrainerControls';
 import { IMPORT_MESSAGES } from './types';
+import { useFillScreen } from './useFillScreen';
 import { useLoopTrainer } from './useLoopTrainer';
 import type { YoutubePlayerScreenProps } from './YoutubePlayerScreen';
 import './song-player.css';
 import './audio-player.css';
 
 type Props = Omit<YoutubePlayerScreenProps, 'split' | 'engine'> & { audio: AudioRepository };
-type SheetName = 'beat' | 'options' | 'speed' | 'sections' | null;
+type SheetName = 'all' | 'beat' | 'options' | 'speed' | 'sections' | null;
 
 export function AudioPlayerScreen(props: Props) {
   return isAudioSong(props.song) ? <Practice key={props.song.id} {...props} song={props.song} /> : null;
@@ -62,6 +65,34 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const mix = current.mix ?? DEFAULT_MIX;
   const { touch, rename } = library;
   const { openLocal } = players;
+  const fill = useFillScreen({ enabled: !!player, sheetOpen: sheet !== null });
+  const filling = fill.active;
+  const screenRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    if (!filling) setSheet((open) => open === 'all' ? null : open);
+  }, [filling]);
+
+  // Closing the docked column in fullscreen, by Done or Escape, hands the focus back to All settings.
+  const wasDocked = useRef(false);
+  useEffect(() => {
+    if (wasDocked.current && filling && sheet === null) {
+      screenRef.current?.querySelector<HTMLButtonElement>('.fill-btn--settings')?.focus({ preventScroll: true });
+    }
+    wasDocked.current = sheet === 'sections';
+  }, [filling, sheet]);
+
+  // Fullscreen leaves Escape alone while a sheet is open, so the docked column closes itself.
+  useEffect(() => {
+    if (!filling || sheet !== 'sections') return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('[aria-modal="true"]')) return;
+      e.preventDefault();
+      setSheet(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [filling, sheet]);
 
   useEffect(() => { void touch(opened.id); }, [touch, opened]);
 
@@ -171,6 +202,10 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const next = parts.find((part) => part.startSec > time);
   const beat = bpm && oneSec !== null && time >= oneSec ? 1 + Math.floor((time - oneSec) * bpm / 60) % 4 : null;
   const duration = player?.duration() ?? 0;
+  const onClickTrack = grid.length ? (on: boolean) => persist({ mix: { ...mix, click: on } }) : undefined;
+  const failure = failed && <p role="alert">{IMPORT_MESSAGES['unreadable-audio']}</p>;
+  // A choice in the list does what the section's mark does: pressed again, the song goes on.
+  const chooseSection = (start: number, end: number, on: boolean) => on ? enable(false) : loop(start, end, true);
   const setBeat = <button type="button" className="text-button" onClick={() => {
     setPreview({ bpm, oneSec });
     setSheet('beat');
@@ -178,7 +213,8 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const art = <div className="audio-art" aria-hidden="true">{cover ? <img alt="" src={cover} /> : '♪'}</div>;
 
   return (
-    <main className="hud-screen song-screen local-recording" data-docked={sheet === 'sections' || undefined}>
+    <main ref={screenRef} className="hud-screen song-screen local-recording" data-docked={sheet === 'sections' || undefined}
+      data-fill={filling || undefined} data-turned={fill.turned || undefined}>
       <StatusLine />
       <header className="song-head">
         <button type="button" className="back-button" onClick={onBack}>Back</button>
@@ -190,6 +226,11 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             <span>{formatBytes(current.audio.size)}</span>
           </p>
         </div>
+        {player && <button type="button" className="song-fill" aria-label="Fill screen" onClick={fill.enter}>
+          <svg viewBox="0 0 20 20" aria-hidden="true" focusable="false">
+            <path d="M3 7V3H7M13 3H17V7M17 13V17H13M7 17H3V13" />
+          </svg>
+        </button>}
         {bpm && <p className="song-bpm">
           <span className="song-bpm-value">{Math.round(bpm * rate)}</span>
           <span className="song-bpm-unit">BPM</span>
@@ -197,22 +238,22 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
       </header>
       <div className="recording-body">
         {missing && <ChooseOriginal library={library} songId={song.id} onSaved={() => setMissing(false)} />}
-        {failed && <p role="alert">{IMPORT_MESSAGES['unreadable-audio']}</p>}
+        {!filling && failure}
         {player && <>
-          {art}
+          {!filling && art}
           <div className="audio-clock">
             {count !== null ? <output aria-label="Count in">{count}</output>
               : beat !== null ? <output aria-label="Beat">{beat}</output>
               : <output aria-label="Elapsed time">{formatTime(time)}</output>}
           </div>
           <div className="audio-details">
-            {!grid.length && count === null && sheet !== 'beat' && <>
+            {!filling && !grid.length && count === null && sheet !== 'beat' && <>
               {setBeat}
               {a === null && !parts.length && <p className="songs-hint">Saved on this device. Keep your original or make a backup.</p>}
             </>}
             {now && <p aria-label="Now"><small>Now</small>{now.name}</p>}
             {next && <p aria-label="Next"><small>Next</small>{next.name}</p>}
-            {a !== null && <p className="audio-pass">A {formatTime(a)} · B {b === null ? '–' : formatTime(b)}
+            {!filling && a !== null && <p className="audio-pass">A {formatTime(a)} · B {b === null ? '–' : formatTime(b)}
               {active && ` · Pass ${trainer.pass + 1}`}</p>}
           </div>
         </>}
@@ -220,11 +261,11 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
       {player && <>
         <section className="deck" aria-label="Loop">
           <SectionStrip found={null} own={current.sections} time={time} duration={duration}
-            loop={active && { start: active.startSec, end: active.endSec }} sheetOpen={sheet !== null}
-            onLoop={(start, end, on) => on ? enable(false) : loop(start, end, true)}>
-            <LoopTrack length={duration} position={time} a={a} b={b} loopOn={loopOn}
+            loop={active && { start: active.startSec, end: active.endSec }} sheetOpen={sheet !== null || filling}
+            onLoop={chooseSection}>
+            <LoopTrack slim={filling} turned={fill.turned} length={duration} position={time} a={a} b={b} loopOn={loopOn}
               ends={{ now: formatTime(time), total: formatTime(duration) }}
-              step={0.01} minGap={1} marks={[]} describe={(_, t) => t.toFixed(2) + ' s'}
+              step={0.01} minGap={1} marks={filling ? parts.map((part) => part.startSec) : []} describe={(_, t) => t.toFixed(2) + ' s'}
               onChange={loop} onMark={mark} onSeek={(t) => {
                 if (active && (t < active.startSec || t >= active.endSec)) enable(false);
                 seek(t);
@@ -232,9 +273,29 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           </SectionStrip>
           <SectionClean sections={current.sections} range={active} percent={percent} onChange={(sections) => persist({ sections })} />
         </section>
-        <SongBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
-          percent={percent} onSpeed={() => setSheet('speed')} onOptions={() => setSheet('options')}
-          click={click} onClickTrack={grid.length ? (on) => persist({ mix: { ...mix, click: on } }) : undefined} />
+        {filling ? <FillBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
+          click={click} onClickTrack={onClickTrack} onExit={fill.exit} onSettings={() => setSheet('all')}
+          notice={failure || undefined} sections={fillSections(null, current.sections, duration)} time={time}
+          loop={active && { start: active.startSec, end: active.endSec }} onSection={chooseSection}
+          sheetOpen={sheet !== null} />
+          : <SongBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
+            percent={percent} onSpeed={() => setSheet('speed')} onOptions={() => setSheet('options')}
+            click={click} onClickTrack={onClickTrack} />}
+
+        <Sheet open={filling && sheet === 'all'} title="All settings" onClose={close}>
+          <div className="fill-settings">
+            <button type="button" className="text-button fill-settings-item" aria-haspopup="dialog"
+              onClick={() => setSheet('speed')}>
+              <span>Speed and trainer</span>
+              <span className="fill-settings-state" aria-hidden="true">{`${percent} %`}</span>
+            </button>
+            <SectionsButton found={null} own={current.sections.length} onOpen={() => setSheet('sections')} />
+            <button type="button" className="text-button fill-settings-item" aria-haspopup="dialog"
+              onClick={() => setSheet('options')}>
+              <span>Song options</span>
+            </button>
+          </div>
+        </Sheet>
 
         {sheet === 'beat' && <AudioBeatSheet bpm={bpm} oneSec={oneSec} player={player} rate={rate}
           playing={playing} onToggle={toggle} onClose={close} onChange={setPreview} onSave={() => {
@@ -269,7 +330,8 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             }}>Clear loop</button>}
           </section>
         </Sheet>
-        <div className="yt-sections-slot">
+        {/* Marks Escape as used, or fullscreen would take it too once the column has closed. */}
+        <div className="yt-sections-slot" onKeyDown={(e) => { if (e.key === 'Escape') e.preventDefault(); }}>
           <SectionsSheet open={sheet === 'sections'} docked song={current} currentRange={range}
             looping={loopOn} exercises={exercises} onChange={(sections) => persist({ sections })}
             onLoop={({ range }) => { if (range.kind === 'time') loop(range.startSec, range.endSec, true); }}

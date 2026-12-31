@@ -93,6 +93,20 @@ describe('FillBar', () => {
     expect(props.onLoop).toHaveBeenCalledWith(true);
   });
 
+  it('has no Drums without its props and puts the Click switch there when given', () => {
+    const { container, rerender } = render(<FillBar {...baseProps({ drums: undefined, onDrums: undefined })} />);
+    expect(screen.queryByRole('button', { name: 'Drums' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Click' })).toBeNull();
+
+    const onClickTrack = vi.fn();
+    rerender(<FillBar {...baseProps({ drums: undefined, onDrums: undefined, click: true, onClickTrack })} />);
+    const click = within(container.querySelector('.fill-right') as HTMLElement).getByRole('button', { name: 'Click' });
+    expect(click.getAttribute('aria-pressed')).toBe('true');
+    expect(click.querySelector('.fill-dot')).not.toBeNull();
+    fireEvent.click(click);
+    expect(onClickTrack).toHaveBeenCalledWith(false);
+  });
+
   it('renders count in the right strip and notice in the left strip beside the video', () => {
     const { container, rerender } = render(<FillBar {...baseProps({ count: null, notice: null })} />);
     expect(container.querySelector('.fill-count')).toBeNull();

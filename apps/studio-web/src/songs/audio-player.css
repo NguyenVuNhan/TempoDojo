@@ -178,6 +178,39 @@
   }
 }
 
+/* Fill screen: the number with the present and next section, clear of the controls on all sides. */
+.song-screen.local-recording[data-fill] > .recording-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: calc(14px + var(--fill-safe-top)) calc(72px + var(--fill-safe-right))
+    calc(62px + var(--fill-safe-bottom)) calc(72px + var(--fill-safe-left));
+  border-top: 0;
+}
+
+.song-screen.local-recording[data-fill] .audio-clock {
+  grid-column: auto;
+}
+
+.song-screen.local-recording[data-fill] .audio-details p[aria-label] {
+  font-size: clamp(1.25rem, 8vmin, 2.5rem);
+}
+
+.song-screen.local-recording[data-fill] .audio-details p[aria-label='Next'] {
+  font-size: clamp(1rem, 5vmin, 1.75rem);
+}
+
+/* The docked column takes the whole height, without the rows the page has on its side. */
+.hud-screen.song-screen.local-recording[data-fill][data-docked] {
+  grid-template-rows: minmax(200px, 1fr);
+}
+
+/* The page behind is black and empty, so nothing needs shading. */
+.local-recording .fill-scrim {
+  display: none;
+}
+
 /* Keep the preview controls and Save within reach on short phones. */
 @media (max-height: 640px) {
   .sheet:has(.audio-beat) {
@@ -220,4 +253,36 @@
   .audio-beat .song-name-save {
     grid-column: 1 / -1;
   }
+}
+
+/* A turned phone is "portrait" to the queries above, but its sheet is as low as on a phone held sideways. */
+.song-screen.local-recording[data-turned] .sheet:has(.audio-beat) {
+  width: min(94%, 720px);
+  max-height: 96%;
+}
+
+.local-recording[data-turned] .audio-beat {
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.local-recording[data-turned] .audio-beat .dock-tap {
+  grid-row: 2;
+}
+
+.local-recording[data-turned] .audio-beat .beat-actions {
+  grid-column: 2;
+}
+
+.local-recording[data-turned] .audio-beat .beat-actions:first-of-type {
+  grid-row: 1;
+}
+
+.local-recording[data-turned] .audio-beat .beat-actions:last-of-type {
+  grid-row: 2;
+}
+
+.local-recording[data-turned] .audio-beat .song-name-save {
+  grid-column: 1 / -1;
 }
