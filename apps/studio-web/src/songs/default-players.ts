@@ -1,6 +1,6 @@
 import { createAlphaTabPlayer, probeScore } from '@tempodojo/notation';
 import { openPdf } from '@tempodojo/pdf';
-import { openSplit } from '@tempodojo/stem-player';
+import { inspectAudio, openLocal, openSplit } from '@tempodojo/stem-player';
 import { createYouTubePlayer } from '@tempodojo/youtube';
 import type { PlayerFactories } from './types';
 
@@ -13,6 +13,8 @@ export const defaultPlayers: PlayerFactories = {
   },
   video: createYouTubePlayer,
   split: openSplit,
+  inspectAudio,
+  openLocal,
   pdf: openPdf,
   probeScore,
 };

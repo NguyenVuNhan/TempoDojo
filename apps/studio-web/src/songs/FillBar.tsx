@@ -9,8 +9,12 @@ export interface FillBarProps {
   loopOn: boolean;
   loopDisabled?: boolean;
   onLoop: (on: boolean) => void;
-  drums: boolean;
-  onDrums: (on: boolean) => void;
+  /** Without onDrums there is no Drums switch. */
+  drums?: boolean;
+  onDrums?: (on: boolean) => void;
+  /** The click switch of a recording, where Drums stands otherwise. */
+  click?: boolean;
+  onClickTrack?: (on: boolean) => void;
   onExit: () => void;
   onSettings: () => void;
   viewButton?: ReactNode;
@@ -42,6 +46,8 @@ export function FillBar({
   onLoop,
   drums,
   onDrums,
+  click,
+  onClickTrack,
   onExit,
   onSettings,
   viewButton,
@@ -178,20 +184,39 @@ export function FillBar({
           </svg>
         </button>
 
-        <button
-          type="button"
-          className="fill-btn fill-btn--toggle"
-          aria-label="Drums"
-          aria-pressed={drums}
-          onClick={() => onDrums(!drums)}
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-            <ellipse cx="12" cy="11" rx="8" ry="3" />
-            <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
-            <path d="M5 4l7 5M19 4l-7 5" />
-          </svg>
-          <span className="fill-dot" aria-hidden="true" />
-        </button>
+        {onDrums && (
+          <button
+            type="button"
+            className="fill-btn fill-btn--toggle"
+            aria-label="Drums"
+            aria-pressed={Boolean(drums)}
+            onClick={() => onDrums(!drums)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <ellipse cx="12" cy="11" rx="8" ry="3" />
+              <path d="M4 11v6c0 1.7 3.6 3 8 3s8-1.3 8-3v-6" />
+              <path d="M5 4l7 5M19 4l-7 5" />
+            </svg>
+            <span className="fill-dot" aria-hidden="true" />
+          </button>
+        )}
+
+        {onClickTrack && (
+          <button
+            type="button"
+            className="fill-btn fill-btn--toggle"
+            aria-label="Click"
+            aria-pressed={Boolean(click)}
+            onClick={() => onClickTrack(!click)}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d="M6 20L10 4h4l4 16H6z" />
+              <path d="M12 16l4-9" />
+              <path d="M8 16h8" />
+            </svg>
+            <span className="fill-dot" aria-hidden="true" />
+          </button>
+        )}
 
         <button
           type="button"

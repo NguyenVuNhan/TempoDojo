@@ -13,6 +13,10 @@ export interface VideoPlayer {
   setRate(rate: number): void;
   /** Playback rates this video allows. */
   rates(): number[];
+  /** The speed the player says it plays. */
+  rate?(): number;
+  /** Fires on every change, also one nobody asked for. */
+  onRate?(cb: (rate: number) => void): () => void;
   onPlaying(cb: (playing: boolean) => void): () => void;
   /** Fires when the video reaches its end, just before onPlaying(false). */
   onEnded?(cb: () => void): () => void;

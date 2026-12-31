@@ -1,0 +1,283 @@
+/* The speed sheet: sizes and places as on docs/superpowers/specs/assets/2026-12-31-speed-track.html. */
+.speed-panel {
+  font-variant-numeric: tabular-nums;
+}
+
+.speed-panel :focus-visible {
+  outline: 3px solid var(--lime);
+  outline-offset: 2px;
+}
+
+.speed-panel button {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  cursor: pointer;
+}
+
+.speed-now {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr) 72px;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+}
+
+.speed-pad,
+.speed-quick button {
+  border: 1.5px solid var(--lime-edge);
+  border-radius: 8px;
+  background: var(--lime-fill);
+  color: var(--lime);
+  box-shadow:
+    0 0 8px rgba(200, 255, 0, 0.2),
+    inset 0 0 8px rgba(200, 255, 0, 0.12);
+}
+
+.speed-pad {
+  min-height: 52px;
+  font: 700 1rem/1 var(--font);
+}
+
+.speed-pad:active:not([aria-disabled='true']) {
+  background: var(--lime);
+  color: #000;
+}
+
+.speed-big {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 14px;
+  white-space: nowrap;
+}
+
+.speed-big output {
+  color: var(--lime);
+  font: 800 2rem/1 var(--font);
+  letter-spacing: -0.04em;
+  text-shadow: var(--glow-lime);
+}
+
+.speed-big span {
+  color: var(--amber);
+  font: 700 0.9375rem/1 var(--font);
+}
+
+.speed-end {
+  display: grid;
+  gap: 5px;
+  justify-items: center;
+  color: var(--lime);
+  font: 700 1rem/1 var(--font);
+}
+
+.speed-end small {
+  color: var(--fg-soft);
+  font: 600 0.75rem/1 var(--font);
+}
+
+/* The finger may land anywhere in this box, numbers included. */
+.speed-track {
+  position: relative;
+  height: 78px;
+  touch-action: pan-y;
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Turned with the fill screen, the line runs down the glass: a finger across it, not along it, scrolls. */
+[data-turned='true'] .speed-track {
+  touch-action: pan-x;
+}
+
+.speed-rail {
+  position: absolute;
+  left: 24px;
+  right: 24px;
+  top: 0;
+  bottom: 0;
+}
+
+.speed-rail > * {
+  position: absolute;
+}
+
+.speed-line {
+  top: 21px;
+  height: 6px;
+  left: -6px;
+  right: -6px;
+  border-radius: 3px;
+  background: var(--lime-dark);
+}
+
+.speed-on {
+  top: 21px;
+  height: 6px;
+  background: var(--lime);
+}
+
+.speed-tick {
+  top: 32px;
+  width: 1.5px;
+  margin-left: -0.75px;
+  height: 6px;
+  background: var(--lime-edge);
+}
+
+.speed-tick.mark {
+  height: 11px;
+}
+
+.speed-tick.centre {
+  top: 8px;
+  height: 35px;
+  width: 2.5px;
+  margin-left: -1.25px;
+  background: var(--lime);
+}
+
+.speed-number {
+  top: 46px;
+  height: 32px;
+  width: 56px;
+  margin-left: -28px;
+  display: grid;
+  place-items: center;
+  color: var(--fg-soft);
+  font: 600 0.8125rem/1 var(--font);
+}
+
+.speed-number.centre {
+  color: var(--lime);
+  font-weight: 800;
+  font-size: 0.9375rem;
+}
+
+.speed-handle {
+  top: 0;
+  width: 48px;
+  height: 48px;
+  margin-left: -24px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  cursor: grab;
+}
+
+/* The sizes of the page leave the border outside. */
+.speed-handle::before,
+.speed-bracket::before {
+  box-sizing: content-box;
+}
+
+.speed-handle::before {
+  content: '';
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--lime);
+  border: 2px solid #000;
+  box-shadow: var(--glow-lime);
+}
+
+.speed-handle[data-held='true']::before {
+  width: 34px;
+  height: 34px;
+}
+
+/* Start and target of the loop trainer: the brackets of the loop track. Their boxes lie outside, so neighbours do not
+   cover each other. */
+.speed-bracket {
+  top: 0;
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  cursor: grab;
+}
+
+.speed-bracket::before {
+  content: '';
+  position: absolute;
+  top: 10px;
+  width: 9px;
+  height: 28px;
+  border: 4px solid var(--lime);
+}
+
+.speed-bracket.lo {
+  margin-left: -46px;
+}
+
+.speed-bracket.lo::before {
+  right: 0;
+  border-right: 0;
+  border-radius: 3px 0 0 3px;
+}
+
+.speed-bracket.hi {
+  margin-left: -2px;
+}
+
+.speed-bracket.hi::before {
+  left: 0;
+  border-left: 0;
+  border-radius: 0 3px 3px 0;
+}
+
+.speed-dot {
+  top: 17px;
+  width: 14px;
+  height: 14px;
+  margin-left: -7px;
+  border-radius: 50%;
+  background: var(--fg);
+  border: 2px solid #000;
+  pointer-events: none;
+}
+
+.speed-quick {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.speed-quick button {
+  min-height: 56px;
+  padding: 0;
+  font: 800 1rem/1 var(--font);
+}
+
+.speed-quick button[aria-pressed='true'] {
+  background: var(--lime);
+  border-color: var(--lime);
+  color: #000;
+  box-shadow:
+    0 0 14px rgba(200, 255, 0, 0.65),
+    0 0 26px rgba(200, 255, 0, 0.28);
+}
+
+.speed-panel .speed-pad[aria-disabled='true'],
+.speed-panel .speed-quick button[aria-disabled='true'] {
+  border-color: var(--line);
+  background: none;
+  color: var(--fg-dim);
+  box-shadow: none;
+  cursor: default;
+}
+
+.speed-hint {
+  margin: 0;
+  color: var(--fg-soft);
+  font: 500 0.8125rem/1.45 var(--font);
+}
+
+@media (max-height: 480px) {
+  .speed-panel .field {
+    padding: 6px 0;
+  }
+}

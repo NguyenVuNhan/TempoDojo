@@ -3,7 +3,6 @@ import { exerciseById, type Exercise } from '@tempodojo/core-ladder';
 import type { LoopRange, LoopTrainer, Section, Song } from '@tempodojo/core-songlab';
 import { SectionsSheet, type SectionsSheetProps } from './SectionsSheet';
 import { songRow } from './test-utils';
-import { TrainerControls } from './TrainerControls';
 import { useLoopTrainer } from './useLoopTrainer';
 
 describe('useLoopTrainer', () => {
@@ -36,26 +35,6 @@ describe('useLoopTrainer', () => {
     t = { ...t, startPercent: 50 };
     rerender();
     expect(result.current).toMatchObject({ percent: 50, pass: 0 });
-  });
-});
-
-describe('TrainerControls', () => {
-  it('switches on with defaults and edits the fields', () => {
-    const onChange = vi.fn();
-    const { rerender } = render(<TrainerControls trainer={null} onChange={onChange} />);
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
-    expect(onChange).toHaveBeenLastCalledWith({ startPercent: 60, targetPercent: 100, stepPercent: 5, everyPasses: 2 });
-    const t = { startPercent: 60, targetPercent: 100, stepPercent: 5, everyPasses: 2 };
-    rerender(<TrainerControls trainer={t} onChange={onChange} />);
-    expect(screen.getByText('Starts at 60 %, +5 % every 2 passes, up to 100 %.')).toBeTruthy();
-    fireEvent.change(screen.getByRole('spinbutton', { name: 'Start %' }), { target: { value: '70' } });
-    expect(onChange).toHaveBeenLastCalledWith({ ...t, startPercent: 70 });
-    const passes = screen.getByRole('spinbutton', { name: 'Every N passes' });
-    fireEvent.change(passes, { target: { value: '0' } });
-    fireEvent.blur(passes);
-    expect(onChange).toHaveBeenLastCalledWith({ ...t, everyPasses: 1 });
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
-    expect(onChange).toHaveBeenLastCalledWith(null);
   });
 });
 

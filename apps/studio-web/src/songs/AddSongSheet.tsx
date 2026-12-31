@@ -1,14 +1,17 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { parseYoutubeId } from '@tempodojo/core-songlab';
 import { Sheet } from '@tempodojo/ui-kit';
-import { IMPORT_MESSAGES, SongImportError, type SongImportErrorCode } from './types';
+import { DuplicateAudioError } from '@tempodojo/storage';
+import { audioEnabled } from './audio-import';
+import { IMPORT_MESSAGES, SongImportError } from './types';
 import { videoTitle } from './video-title';
 
 interface AddSongSheetProps {
   open: boolean;
   onClose: () => void;
   onAdd: (input: { url: string; title: string; bpm: null }) => Promise<void>;
-  importFile: (file: File) => Promise<unknown>;
+  importFile: (file: File, signal?: AbortSignal) => Promise<unknown>;
+  onExisting?: (id: string) => void;
   fetchTitle?: (youtubeId: string, signal: AbortSignal) => Promise<string | null>;
 }
 
@@ -18,14 +21,16 @@ export function AddSongSheet(props: AddSongSheetProps) {
   return props.open ? <AddSongForm {...props} /> : null;
 }
 
-function AddSongForm({ onClose, onAdd, importFile, fetchTitle = defaultFetchTitle }: AddSongSheetProps) {
+function AddSongForm({ onClose, onAdd, importFile, onExisting, fetchTitle = defaultFetchTitle }: AddSongSheetProps) {
+  const audio = audioEnabled();
+  const [duplicate, setDuplicate] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
-  const [phase, setPhase] = useState<'idle' | 'lookup' | 'manual' | 'saving'>('idle');
-  const [error, setError] = useState<SongImportErrorCode | null>(null);
+  const [phase, setPhase] = useState<'idle' | 'lookup' | 'manual' | 'saving' | 'reading'>('idle');
+  const [error, setError] = useState<string | null>(null);
   const errorId = useId();
-  const invalid = error === 'bad-youtube-link';
-  const busy = phase === 'lookup' || phase === 'saving';
+  const invalid = error === IMPORT_MESSAGES['bad-youtube-link'];
+  const busy = phase === 'lookup' || phase === 'saving' || phase === 'reading';
   const pending = useRef<AbortController | null>(null);
 
   useEffect(() => () => pending.current?.abort(), []);
@@ -35,17 +40,21 @@ function AddSongForm({ onClose, onAdd, importFile, fetchTitle = defaultFetchTitl
     onClose();
   }
 
-  async function save(action: () => Promise<unknown>) {
+  async function save(action: (signal: AbortSignal) => Promise<unknown>, reading = false) {
     const controller = new AbortController();
     pending.current = controller;
-    setPhase('saving');
+    setPhase(reading ? 'reading' : 'saving');
     setError(null);
+    setDuplicate(null);
     try {
-      await action();
+      await action(controller.signal);
     } catch (err) {
-      if (!controller.signal.aborted) setPhase(phase === 'manual' ? 'manual' : 'idle');
-      if (!(err instanceof SongImportError)) throw err;
-      if (!controller.signal.aborted) setError(err.code);
+      if (controller.signal.aborted) return;
+      setPhase(phase === 'manual' ? 'manual' : 'idle');
+      if (err instanceof DuplicateAudioError) setDuplicate(err.songId);
+      else if (err instanceof SongImportError) setError(err.message);
+      else if (reading) setError(IMPORT_MESSAGES['unreadable-audio']);
+      else throw err;
       return;
     }
     if (!controller.signal.aborted) close();
@@ -53,13 +62,14 @@ function AddSongForm({ onClose, onAdd, importFile, fetchTitle = defaultFetchTitl
 
   async function changeLink(value: string, pasted: boolean) {
     if (busy) return;
+    setDuplicate(null);
     setUrl(value);
     setTitle('');
     setError(null);
     const id = parseYoutubeId(value);
     if (!id) {
       setPhase('idle');
-      if (pasted) setError('bad-youtube-link');
+      if (pasted) setError(IMPORT_MESSAGES['bad-youtube-link']);
       return;
     }
 
@@ -81,7 +91,7 @@ function AddSongForm({ onClose, onAdd, importFile, fetchTitle = defaultFetchTitl
         event.preventDefault();
         if (busy) return;
         if (phase === 'manual') void save(() => onAdd({ url, title, bpm: null }));
-        else setError('bad-youtube-link');
+        else setError(IMPORT_MESSAGES['bad-youtube-link']);
       }}>
         <div className="field">
           <label className="num">
@@ -106,7 +116,14 @@ function AddSongForm({ onClose, onAdd, importFile, fetchTitle = defaultFetchTitl
           </label>
         </div>
         {phase === 'lookup' && <p role="status">Getting the title…</p>}
-        {error && <p role="alert" id={errorId} className="songs-error">{IMPORT_MESSAGES[error]}</p>}
+        {phase === 'reading' && <p role="status">Reading file…</p>}
+        {error && <p role="alert" id={errorId} className="songs-error">{error}</p>}
+        {duplicate && onExisting && (
+          <button type="button" className="songs-sheet-primary" onClick={() => {
+            close();
+            onExisting(duplicate);
+          }}>Open existing song</button>
+        )}
         {phase === 'manual' && (
           <div className="field">
             <p className="songs-hint">The title could not be found. You can type one.</p>
@@ -125,12 +142,12 @@ function AddSongForm({ onClose, onAdd, importFile, fetchTitle = defaultFetchTitl
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = '';
-                if (file && !busy) void save(() => importFile(file));
+                if (file && !busy) void save((signal) => audio ? importFile(file, signal) : importFile(file), audio);
               }}
             />
             <span>Choose a file</span>
           </label>
-          <p className="songs-hint">Guitar Pro, MusicXML or PDF</p>
+          <p className="songs-hint">{audio ? 'MP3, WAV, Guitar Pro, MusicXML or PDF' : 'Guitar Pro, MusicXML or PDF'}</p>
         </div>
       </form>
     </Sheet>

@@ -66,7 +66,7 @@ describe('GpPlayerScreen', () => {
     await setup();
     expect(screen.queryByText('94 BPM in the file')).toBeNull();
     openSheet('Speed');
-    fireEvent.click(screen.getByRole('button', { name: 'Slower by 5 %' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slower by 1 %' }));
     expect(screen.getByText('94 BPM in the file')).toBeTruthy();
   });
 
@@ -84,23 +84,24 @@ describe('GpPlayerScreen', () => {
   it('the speed pads are off while the loop trainer sets the speed', async () => {
     await setup();
     openSheet('Speed');
-    const pad = screen.getByRole('button', { name: 'Faster by 5 %' });
-    expect(pad).toHaveProperty('disabled', false);
+    expect(screen.getByRole('button', { name: 'Faster by 1 %' }).getAttribute('aria-disabled')).toBe('false');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Loop trainer' }));
-    expect(pad).toHaveProperty('disabled', true);
+    // Start and target stand where the pads were.
+    expect(screen.queryByRole('button', { name: /(Faster|Slower) by/ })).toBeNull();
   });
 
-  it('starts at the last tempo and nudges within 25–150 %', async () => {
+  it('starts at the last tempo and nudges within 50–150 %', async () => {
     const { notation } = await setup({ lastPercent: 148 });
     expect(percent()).toBe('148 %');
     openSheet('Speed');
-    fireEvent.click(screen.getByRole('button', { name: 'Faster by 5 %' }));
+    for (let i = 0; i < 3; i++) fireEvent.click(screen.getByRole('button', { name: 'Faster by 1 %' }));
     expect(percent()).toBe('150 %');
     expect(notation.setPercent).toHaveBeenLastCalledWith(150);
-    for (let i = 0; i < 30; i++) fireEvent.click(screen.getByRole('button', { name: 'Slower by 5 %' }));
-    expect(percent()).toBe('25 %');
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Speed' }), { key: 'Home' });
+    fireEvent.click(screen.getByRole('button', { name: 'Slower by 1 %' }));
+    expect(percent()).toBe('50 %');
     fireEvent.click(screen.getByRole('button', { name: 'Faster by 1 %' }));
-    expect(percent()).toBe('26 %');
+    expect(percent()).toBe('51 %');
   });
 
   it('loops the typed bars once they are typed, in order and inside the song', async () => {
@@ -202,13 +203,13 @@ describe('GpPlayerScreen', () => {
   it('leaving stops, saves the tempo and releases the player', async () => {
     const { notation, library, unmount, onBack, onTransport } = await setup();
     openSheet('Speed');
-    fireEvent.click(screen.getByRole('button', { name: 'Slower by 5 %' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Slower by 1 %' }));
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(onBack).toHaveBeenCalled();
     unmount();
     expect(onTransport).toHaveBeenLastCalledWith('stop', { kind: 'song', songId: 'a' });
-    expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 95 }));
+    expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 99 }));
     expect(notation.destroy).toHaveBeenCalled();
   });
 

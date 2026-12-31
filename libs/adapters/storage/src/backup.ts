@@ -36,11 +36,16 @@ export interface BackupData {
   files: BackupFile[];
 }
 
-export type BackupErrorCode = 'not-a-backup' | 'newer-version' | 'corrupt';
+export type BackupErrorCode = 'not-a-backup' | 'newer-version' | 'corrupt' | 'no-room';
 
 export class BackupError extends Error {
-  constructor(public readonly code: BackupErrorCode) {
-    super(code);
+  constructor(
+    public readonly code: BackupErrorCode,
+    message: string = code,
+    /** For no-room: the bytes to free up, when known. */
+    public readonly needed?: number,
+  ) {
+    super(message);
     this.name = 'BackupError';
   }
 }

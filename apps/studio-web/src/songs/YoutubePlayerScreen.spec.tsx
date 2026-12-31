@@ -221,12 +221,12 @@ describe('YoutubePlayerScreen', () => {
     expect(onTransport.mock.calls.map((c) => c[0])).toEqual(['play']);
   });
 
-  it('offers only the speeds the video allows and remembers the choice', async () => {
+  it('offers 50 to 150 % on the track and remembers the choice', async () => {
     const { video, library } = await setup({}, [0.5, 1, 1.5]);
     openSheet('Speed');
-    expect(screen.getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['50%', '100%', '150%']);
-    expect(screen.getByRole('radio', { name: '100%' })).toHaveProperty('checked', true);
-    fireEvent.click(screen.getByRole('radio', { name: '50%' }));
+    const track = screen.getByRole('slider', { name: 'Speed' });
+    expect(['valuemin', 'valuemax', 'valuenow'].map((a) => track.getAttribute(`aria-${a}`))).toEqual(['50', '150', '100']);
+    fireEvent.keyDown(track, { key: 'Home' });
     expect(video.setRate).toHaveBeenLastCalledWith(0.5);
     expect(library.update).toHaveBeenLastCalledWith(expect.objectContaining({ lastPercent: 50 }));
   });
@@ -409,8 +409,8 @@ describe('YoutubePlayerScreen loop brackets and tap', () => {
 });
 
 describe('YoutubePlayerScreen keys', () => {
-  it('Space plays; arrows step through the allowed speeds', async () => {
-    const { video } = await setup({}, [0.5, 1, 1.5]);
+  it('Space plays; arrows step by 5 % and stop at the end of the track', async () => {
+    const { video } = await setup({ lastPercent: 145 }, [0.5, 1, 1.5]);
     fireEvent.keyDown(window, { key: ' ' });
     expect(video.play).toHaveBeenCalled();
     fireEvent.keyDown(window, { key: 'ArrowUp' });
@@ -419,8 +419,8 @@ describe('YoutubePlayerScreen keys', () => {
     expect(video.setRate).toHaveBeenLastCalledWith(1.5);
     fireEvent.keyDown(window, { key: 'ArrowDown' });
     fireEvent.keyDown(window, { key: 'ArrowDown' });
-    expect(video.setRate).toHaveBeenLastCalledWith(0.5);
-    expect(screen.getByTestId('song-percent').textContent).toBe('50 %');
+    expect(video.setRate).toHaveBeenLastCalledWith(1.4);
+    expect(screen.getByTestId('song-percent').textContent).toBe('140 %');
   });
 });
 
@@ -456,13 +456,15 @@ describe('YoutubePlayerScreen: loop and trainer', () => {
     expect(screen.queryByRole('button', { name: 'Clear loop' })).toBeNull();
   });
 
-  it('the trainer only names speeds the video has', async () => {
+  it('the trainer only names speeds the video has: steps of 5', async () => {
     await setup({ loop, trainer });
     openSheet('Speed');
-    expect(screen.getByText('50 → 75 → 100 %, every pass.')).toBeTruthy();
     expect(screen.queryByRole('spinbutton', { name: 'Step %' })).toBeNull();
+    const step = screen.getByRole('combobox', { name: /Step %/ });
+    expect([...step.querySelectorAll('option')].map((o) => o.value)).toEqual(['5', '10', '15', '20', '25']);
     fireEvent.click(loopBox());
-    expect(screen.getByTestId('song-percent').textContent).toBe('50 %');
+    expect(screen.getByText('Up from 60 % to 100 %, 5 % every pass. Pass 1 now.')).toBeTruthy();
+    expect(screen.getByTestId('song-percent').textContent).toBe('60 %');
   });
 
   it('the speed keys are off while the trainer sets the speed', async () => {

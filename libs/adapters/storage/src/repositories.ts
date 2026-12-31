@@ -13,6 +13,7 @@ import {
   type FileRepository,
   type SongRepository,
 } from './song-repository';
+import { createAudioRepository, type AudioRepository } from './audio-repository';
 
 const PREFS_KEY = 'prefs';
 
@@ -61,6 +62,7 @@ export function createDexieRepositories(dbName = 'tempodojo'): {
   sheets: SheetRepository;
   songs: SongRepository;
   files: FileRepository;
+  audio: AudioRepository;
   db: TempoDojoDb;
 } {
   const db = new TempoDojoDb(dbName);
@@ -143,5 +145,6 @@ export function createDexieRepositories(dbName = 'tempodojo'): {
     },
   };
 
-  return { presets, progress, events, prefs, kv, ...createSongRepositoriesFromDb(db), db };
+  const audio = createAudioRepository(db);
+  return { presets, progress, events, prefs, kv, ...createSongRepositoriesFromDb(db), audio, db };
 }

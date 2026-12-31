@@ -1,0 +1,293 @@
+.recording-body {
+  grid-area: stage;
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: minmax(0, 1fr) auto;
+  align-items: center;
+  justify-items: center;
+  gap: 12px;
+  padding: 12px var(--gutter);
+  border-top: 1px solid var(--line);
+  overflow: hidden;
+  text-align: center;
+}
+
+.audio-art {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 48px;
+  aspect-ratio: 1;
+  color: var(--lime);
+  background: var(--lime-fill);
+  border-radius: var(--radius);
+  overflow: hidden;
+  font: 700 2rem/1 var(--font);
+}
+
+.audio-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.recording-body .audio-art {
+  display: none;
+}
+
+.recording-body .song-split {
+  justify-content: center;
+  justify-items: center;
+}
+
+.local-recording .song-sub {
+  font-size: 0.75rem;
+  color: var(--fg-soft);
+}
+
+.local-recording .song-sub span,
+.audio-details p:not(.songs-hint) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.audio-clock {
+  place-self: stretch;
+  container-type: size;
+  display: grid;
+  place-items: center;
+}
+
+.audio-clock output {
+  color: var(--amber);
+  font: 800 min(70cqi, 100cqh)/0.9 var(--font);
+  text-shadow: var(--glow-amber);
+}
+
+.audio-clock output[aria-label='Elapsed time'] {
+  font-size: min(23cqi, 85cqh);
+  color: var(--lime);
+  text-shadow: var(--glow-lime);
+}
+
+.audio-details {
+  min-width: 0;
+  max-width: 100%;
+  display: grid;
+  gap: 8px;
+  padding-bottom: 4px;
+}
+
+.audio-details:empty {
+  display: none;
+}
+
+.audio-details .text-button {
+  justify-self: center;
+  min-width: 144px;
+  background: var(--lime-fill);
+  border-color: var(--lime-edge);
+  color: var(--lime);
+}
+
+.audio-details p {
+  margin: 0;
+}
+
+.audio-details p[aria-label] {
+  font: 700 clamp(1rem, 5vmin, 2rem)/1.2 var(--font);
+  text-transform: uppercase;
+  color: var(--lime);
+}
+
+.audio-details p[aria-label='Next'] {
+  color: var(--fg);
+  font-size: clamp(0.875rem, 4vmin, 1.5rem);
+}
+
+.audio-details small,
+.audio-pass {
+  font: 500 0.75rem/1.2 var(--font);
+  color: var(--fg-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+.audio-details small {
+  margin-right: 12px;
+}
+
+.beat-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.beat-actions .text-button {
+  flex: 1;
+  padding-inline: 4px;
+}
+
+.beat-actions output {
+  font-size: 0.875rem;
+}
+
+.audio-beat .deck-hint {
+  font-size: 0.875rem;
+}
+
+.audio-beat .song-name-save {
+  margin-top: 0;
+}
+
+@media (max-width: 639px) {
+  .local-recording[data-docked] .recording-body {
+    display: none;
+  }
+
+  .local-recording .song-bpm {
+    flex-direction: column;
+    align-items: end;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 640px) {
+  .local-recording .song-head .audio-art {
+    display: none;
+  }
+
+  .recording-body:has(.audio-clock) {
+    grid-template-columns: 18% minmax(0, 1fr) minmax(0, 35%);
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .recording-body .audio-art {
+    display: grid;
+    width: min(100%, 36vh, 256px);
+    font-size: 10vmin;
+  }
+
+  .audio-clock:has(+ .audio-details:empty) {
+    grid-column: 2 / -1;
+  }
+
+  .hud-screen.song-screen.local-recording[data-docked] {
+    grid-template-rows: auto minmax(0, 1fr) auto;
+  }
+}
+
+/* Fill screen: the number with the present and next section, clear of the controls on all sides. */
+.song-screen.local-recording[data-fill] > .recording-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: calc(14px + var(--fill-safe-top)) calc(72px + var(--fill-safe-right))
+    calc(62px + var(--fill-safe-bottom)) calc(72px + var(--fill-safe-left));
+  border-top: 0;
+}
+
+.song-screen.local-recording[data-fill] .audio-clock {
+  grid-column: auto;
+}
+
+/* Keep the section shortcut clear of the wider elapsed time, including before beat one. */
+.local-recording:has(.audio-clock [aria-label='Elapsed time']) .fill-now {
+  max-width: 44%;
+}
+
+.song-screen.local-recording[data-fill] .audio-details p[aria-label] {
+  font-size: clamp(1.25rem, 8vmin, 2.5rem);
+}
+
+.song-screen.local-recording[data-fill] .audio-details p[aria-label='Next'] {
+  font-size: clamp(1rem, 5vmin, 1.75rem);
+}
+
+/* The docked column takes the whole height, without the rows the page has on its side. */
+.hud-screen.song-screen.local-recording[data-fill][data-docked] {
+  grid-template-rows: minmax(200px, 1fr);
+}
+
+/* The page behind is black and empty, so nothing needs shading. */
+.local-recording .fill-scrim {
+  display: none;
+}
+
+/* Keep the preview controls and Save within reach on short phones. */
+@media (max-height: 640px) {
+  .sheet:has(.audio-beat) {
+    max-height: 96dvh;
+  }
+
+  .local-recording .recording-body {
+    gap: 6px;
+    padding-block: 6px;
+  }
+}
+
+@media (orientation: landscape) and (min-width: 640px) and (max-height: 480px) {
+  .sheet:has(.audio-beat) {
+    width: min(94vw, 720px);
+  }
+
+  .audio-beat {
+    grid-template-columns: 1fr 1fr;
+    align-items: center;
+    gap: 10px 18px;
+  }
+
+  .audio-beat .dock-tap {
+    grid-row: 2;
+  }
+
+  .audio-beat .beat-actions {
+    grid-column: 2;
+  }
+
+  .audio-beat .beat-actions:first-of-type {
+    grid-row: 1;
+  }
+
+  .audio-beat .beat-actions:last-of-type {
+    grid-row: 2;
+  }
+
+  .audio-beat .song-name-save {
+    grid-column: 1 / -1;
+  }
+}
+
+/* A turned phone is "portrait" to the queries above, but its sheet is as low as on a phone held sideways. */
+.song-screen.local-recording[data-turned] .sheet:has(.audio-beat) {
+  width: min(94%, 720px);
+  max-height: 96%;
+}
+
+.local-recording[data-turned] .audio-beat {
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 10px 18px;
+}
+
+.local-recording[data-turned] .audio-beat .dock-tap {
+  grid-row: 2;
+}
+
+.local-recording[data-turned] .audio-beat .beat-actions {
+  grid-column: 2;
+}
+
+.local-recording[data-turned] .audio-beat .beat-actions:first-of-type {
+  grid-row: 1;
+}
+
+.local-recording[data-turned] .audio-beat .beat-actions:last-of-type {
+  grid-row: 2;
+}
+
+.local-recording[data-turned] .audio-beat .song-name-save {
+  grid-column: 1 / -1;
+}

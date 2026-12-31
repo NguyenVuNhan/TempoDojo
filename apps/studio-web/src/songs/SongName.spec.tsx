@@ -158,7 +158,7 @@ describe('Song rename on every song page', () => {
     expect(screen.getByRole('button', { name: 'Rename New Groove' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /100/ }));
-    fireEvent.click(screen.getByRole('radio', { name: '75%' }));
+    fireEvent.keyDown(screen.getByRole('slider', { name: 'Speed' }), { key: 'PageDown' });
 
     await waitFor(() => expect(songs.rows.get('y')).toMatchObject({ title: 'New Groove', lastPercent: 75 }));
   });
