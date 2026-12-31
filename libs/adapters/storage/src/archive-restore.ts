@@ -10,7 +10,6 @@ import type { AudioSong, Song } from '@tempodojo/core-songlab';
 import {
   BLOCK,
   discardStaged,
-  MissingAudioBlockError,
   source,
 } from './audio-repository';
 import { BACKUP_FILE, BackupError, type Repositories } from './backup';
@@ -564,9 +563,9 @@ async function prepare(
             for (let offset = 0; offset < size; offset += BLOCK) {
               hash.update(await opened.source.read(offset, BLOCK, job.signal));
             }
-          } catch (error) {
-            if (error instanceof MissingAudioBlockError) continue;
-            throw error;
+          } catch {
+            job.signal.throwIfAborted();
+            continue;
           }
           if (bytesToHex(hash.digest()) !== digest) continue;
         }

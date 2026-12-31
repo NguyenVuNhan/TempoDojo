@@ -636,3 +636,40 @@ it('can be cancelled while it checks the originals', async () => {
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(sent).not.toHaveBeenCalled();
 }, 20000);
+// A file the browser can no longer read fails with its own error, not with
+// MissingAudioBlockError.
+const unreadable = (before = () => undefined as void) =>
+  ({
+    index,
+    source: {
+      size: bytes.length,
+      async read() {
+        before();
+        throw new DOMException('Gone', 'NotReadableError');
+      },
+    },
+  }) as never;
+it('restores although a local recording can no longer be read', async () => {
+  await save(a);
+  await save(b, { ...song, id: 'local', fileId: 'local' });
+  vi.spyOn(b.audio, 'open').mockResolvedValueOnce(unreadable());
+  const r = await archive(b).stage([await write('without-songs')], job);
+  expect(r.missing).toBe(1);
+  await r.apply();
+  expect(await b.songs.get(song.id)).toEqual(song);
+}, 20000);
+it('stops a restore cancelled while it reads a local recording', async () => {
+  await save(a);
+  await save(b, { ...song, id: 'local', fileId: 'local' });
+  const controller = new AbortController();
+  vi.spyOn(b.audio, 'open').mockResolvedValueOnce(
+    unreadable(() => controller.abort()),
+  );
+  await expect(
+    archive(b).stage([await write('without-songs')], {
+      ...job,
+      signal: controller.signal,
+    }),
+  ).rejects.toMatchObject({ name: 'AbortError' });
+  expect(await b.db.restoreRows.count()).toBe(0);
+}, 20000);
