@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  activeMarks, changesIn, familyOf, likeBars, putBack, repeatIn, sharedSteps,
+  activeMarks, changesIn, familyOf, inBar, likeBars, putBack, repeatIn, sharedSteps,
   type DrumSheet, type RepeatMark, type SheetBar, type SheetMark, type SheetNote, type Sign,
 } from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
@@ -176,12 +176,23 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     setResult(undefined);
     const notes: [number, string][] = [];
     const signs: [number, Sign[]][] = [];
-    for (const note of notesIn(bar)) {
+    const range: [number, number] = [bar.from, bar.to];
+    const approved = notesIn(bar);
+    // A right replaces every hit in its time range, including corrections
+    // hidden by rounding or printed on the other side of a bar line.
+    if (tools.writes) {
+      for (const note of tools.corrections ?? []) {
+        if (inBar(note.t, range) && !approved.some(item => item.t === note.t && item.kind === note.kind)) {
+          approved.push(note);
+        }
+      }
+    }
+    for (const note of approved) {
       if (note.signs?.length) signs.push([notes.length, note.signs]);
       notes.push([note.t, note.kind]);
       if (tools.writes) for (const kind of note.also ?? []) notes.push([note.t, kind]);
     }
-    tools.say([{ say: 'right', bar: [bar.from, bar.to], notes, ...(tools.writes && { signs }) }]);
+    tools.say([{ say: 'right', bar: range, notes, ...(tools.writes && { signs }) }]);
     // Wrap once so starting halfway through a song doesn't skip earlier grey notes.
     for (let offset = 1; offset < sheet.bars.length; offset++) {
       const index = (at.bar + offset) % sheet.bars.length;
@@ -267,6 +278,7 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
       )}
       <BeatGrid
         taps={tools.writes ? taps : undefined}
+        corrections={tools.corrections}
         setTap={(family, choice) => setTaps({ ...taps, [family]: choice })}
         time={at.hearing ? time : null}
         key={bar.from}

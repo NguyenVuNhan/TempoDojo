@@ -8,6 +8,7 @@ import {
   withMarks,
   type DrumSheet,
   type SheetMark,
+  type SheetNote,
 } from '@tempodojo/core-drumsheet';
 import { feltBeats, type Song } from '@tempodojo/core-songlab';
 import { StemError, type StemSong } from '@tempodojo/stem-player';
@@ -23,6 +24,8 @@ export interface SheetTools {
   state: 'absent' | 'waiting' | 'none' | 'doubtful' | 'ready';
   doubt: 'soft' | 'few' | 'bars' | null;
   sheet: DrumSheet | null;
+  /** Confirmed hits before the score rounds them to its inferred subdivisions. */
+  corrections?: SheetNote[];
   marks: SheetMark[];
   /** Reconstruct a past correction from the same hits and timing. */
   sheetWith: (marks: SheetMark[]) => DrumSheet | null;
@@ -86,11 +89,14 @@ function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, '
   const bars = steadyBars(feltBeats(beats, double), duration);
   if (!bars) return { ...empty, state: 'none' };
   const marks = allMarks(row);
+  const notes = withMarks(answer.hits, marks);
   const sheetWith = (history: SheetMark[]) => ({
-    ...buildSheet(withMarks(answer.hits, history), bars),
+    ...buildSheet(history === marks ? notes : withMarks(answer.hits, history), bars),
     swells: swellsOf(history),
   });
   const sheet = sheetWith(marks);
+  const corrections = notes.filter(note => note.said).map(({ t, kind, also, signs }) =>
+    ({ t, kind, also, signs, sure: true }));
   const doubt = answer.doubt ?? (unsteadyShare(bars) > 0.2 ? 'bars' : null);
   let grey = 0;
   for (const bar of sheet.bars) {
@@ -100,7 +106,7 @@ function draw(row: StoredSheet | undefined, double: boolean): Omit<SheetTools, '
       }
     }
   }
-  return { writes, state: doubt ? 'doubtful' : 'ready', doubt, sheet, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
+  return { writes, state: doubt ? 'doubtful' : 'ready', doubt, sheet, corrections, marks, sheetWith, grey, canUndo: !!lastStep(marks).length };
 }
 
 // Marks are append-only. A GET already in flight can be missing the latest PUT.

@@ -24,6 +24,7 @@ interface BeatGridProps {
   onBeat: (beat: number) => void;
   say: SheetTools['say'];
   taps?: Partial<Record<Family, Choice>>;
+  corrections?: SheetNote[];
   setTap: (family: Family, choice: Choice) => void;
 }
 
@@ -59,7 +60,7 @@ function Field({ label, note, unsure, open, tap, move }: {
   );
 }
 
-export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap }: BeatGridProps) {
+export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap, corrections }: BeatGridProps) {
   const current = bar.beats[beat];
   const [panel, setPanel] = useState<Panel>();
   const [choices, setChoices] = useState<Record<number, number>>({});
@@ -99,6 +100,16 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap }: BeatGri
       columns[Math.min(division - 1, Math.max(0, column))].push(note);
     }
   });
+  // A sparse beat can be engraved in quarters even when the player chose eight
+  // columns. Keep exact corrections the engraving moved or grouped out of sight.
+  if (taps && choices[beat] && division !== current.places.length) {
+    for (const note of corrections ?? []) {
+      const position = (note.t - current.t) * division / span;
+      const column = columns[Math.round(position)];
+      if (column && Math.abs(position - Math.round(position)) < 1e-6 &&
+          !column.some(item => item.t === note.t && item.kind === note.kind)) column.push(note);
+    }
+  }
 
   const range: [number, number] = [bar.from, bar.to];
   const columnTime = (column: number) => current.t + column * span / division;
@@ -130,7 +141,7 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap }: BeatGri
     event.currentTarget.closest('.beat-grid')?.querySelectorAll<HTMLButtonElement>('.beat-field')[row * division + column]?.focus();
   };
 
-  const selected = panel?.field && current.places.flatMap(place => place.notes).find(note =>
+  const selected = panel?.field && columns.flat().find(note =>
     note.t === panel.field?.t && familyOf(note.kind) === panel.row.family);
   return (
     <div className="beat-editor">
@@ -185,7 +196,7 @@ export function BeatGrid({ bar, beat, time, onBeat, say, taps, setTap }: BeatGri
                   note={note}
                   unsure={unsure}
                   move={event => move(event, index, i)}
-                  tap={() => press(i, row, notes)}
+                  tap={() => panel ? setPanel(undefined) : press(i, row, notes)}
                   open={taps && (anchor => {
                     if (!note) press(i, row, []);
                     const count = counts[division][i];

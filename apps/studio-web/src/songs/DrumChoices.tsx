@@ -24,6 +24,8 @@ export function DrumChoices({ row, anchor, target, close }: DrumChoicesProps) {
   }, [anchor]);
   useEffect(() => {
     const outside = (event: Event) => {
+      // The field consumes this tap to dismiss the panel, without editing the note.
+      if (event.target instanceof Element && event.target.closest('.beat-field')) return;
       if (event.target instanceof Node && !heading.current?.closest('section')?.contains(event.target)) close();
     };
     const escape = (event: KeyboardEvent) => {

@@ -254,6 +254,53 @@ it('edits only the nearest note when a coarser division groups two hi-hats', asy
   expect(queued()).toEqual([{ say: 'is', bar, t: 0.1875, kind: 'hihat.closed', signs: ['accent'] }]);
 });
 
+it('dismisses a panel on a field tap without removing an existing note', async () => {
+  const queued = await setup([[0, 'cymbal.ride', 1, 1]]);
+  tap('Tom, a tap writes High');
+  const field = button('Cymbal, 1');
+  fireEvent.pointerDown(field, { button: 0, pointerType: 'touch' });
+  fireEvent.pointerUp(field);
+  fireEvent.click(field);
+  expect(screen.queryByRole('heading')).toBeNull();
+  expect(queued()).toEqual([]);
+  tap('Cymbal, 1');
+  expect(queued()).toEqual([{ say: 'not', bar, t: 0, kind: 'cymbal' }]);
+});
+
+it('edits the last eighth of an empty beat even when the sheet rounds it into the next beat', async () => {
+  const queued = await setup();
+  tap('Notes 4');
+  tap('Notes 6');
+  menu('Tom, 1 place 8 of 8');
+  choose('Low');
+  choose('Flam');
+  choose('Done');
+  expect(queued()).toEqual([
+    { say: 'is', bar, t: 0.4375, kind: 'tom.high', signs: [] },
+    { say: 'is', bar, t: 0.4375, kind: 'tom.high', also: ['tom.low'], signs: [] },
+    { say: 'is', bar, t: 0.4375, kind: 'tom.high', also: ['tom.low'], signs: ['flam'] },
+  ]);
+  expect(button('Tom, 1 place 8 of 8').textContent).toBe('H+Lfl');
+  tap('Undo');
+  expect(button('Tom, 1 place 8 of 8').textContent).toBe('H+L');
+});
+
+it('keeps a late correction when approving the bar even if the printed hit crossed the bar line', async () => {
+  const queued = await setup();
+  tap('Beat 4');
+  tap('Notes 4');
+  tap('Notes 6');
+  menu('Tom, 4 place 8 of 8');
+  choose('Low');
+  choose('Flam');
+  choose('Done');
+  tap('Bar is right');
+  expect(queued().at(-1)).toEqual({
+    say: 'right', bar, notes: [[1.9375, 'tom.high'], [1.9375, 'tom.low']], signs: [[0, ['flam']]],
+  });
+  expect(button('Tom, 4 place 8 of 8').textContent).toBe('H+Lfl');
+});
+
 it('keeps unknown strokes when editing a pair of cymbals and does not show their names', async () => {
   const queued = await setup([], true, [
     { say: 'is', base: 'a', id: 'c', at: 1, bar: [0, 2], kind: 'cymbal.ride',
