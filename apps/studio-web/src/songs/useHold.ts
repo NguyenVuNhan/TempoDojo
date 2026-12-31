@@ -59,7 +59,10 @@ export function useHold(open: ((button: HTMLButtonElement) => void) | undefined,
       }
     },
     onPointerUp: stop,
-    onPointerCancel: stop,
+    onPointerCancel() {
+      stop();
+      if (open) swallow.current = true;
+    },
     onContextMenu(event: MouseEvent<HTMLButtonElement>) {
       if (!open) return;
       event.preventDefault();

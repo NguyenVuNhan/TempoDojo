@@ -109,3 +109,17 @@ it('explains a blocked empty field without changing its neighbour or consuming a
   expect(queued()).toEqual([{ say: 'is', kind: 'snare', signs: [], t: 0.125, bar }]);
   expect(screen.queryByText('Too close to the note next to it.')).toBeNull();
 });
+
+it('ignores a cancelled swipe and accepts the next touch', async () => {
+  const queued = await setup();
+  const field = button('Kick, 1');
+  fireEvent.pointerDown(field, { button: 0, pointerType: 'touch' });
+  fireEvent.pointerCancel(field);
+  act(() => vi.advanceTimersByTime(500));
+  fireEvent.click(field);
+  expect(queued()).toEqual([]);
+  fireEvent.pointerDown(field, { button: 0, pointerType: 'touch' });
+  fireEvent.pointerUp(field);
+  fireEvent.click(field);
+  expect(queued()).toHaveLength(1);
+});
