@@ -167,7 +167,10 @@ function openSheet(
     const base = row?.answer.run;
     if (closed || !row || !base || !marks.length) return;
     const at = allMarks(row).reduce((max, m) => Math.max(max, m.at + 1), Date.now());
-    const added = marks.map(mark => ({ ...mark, id: crypto.randomUUID(), at, base }));
+    // withMarks breaks ties at the same time by id. Keep removals before
+    // replacements, including after another phone fetches the step.
+    const ids = marks.map(() => crypto.randomUUID()).sort();
+    const added = marks.map((mark, i) => ({ ...mark, id: ids[i], at, base }));
     change(now => now && ({ ...now, unsent: [...now.unsent, ...added] }));
     clearTimeout(timer);
     timer = setTimeout(sendNow, 2_000);

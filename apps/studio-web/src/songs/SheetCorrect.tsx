@@ -1,7 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
-import type { DrumSheet, SheetBar } from '@tempodojo/core-drumsheet';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  activeMarks, changesIn, familyOf, likeBars, putBack, repeatIn, sharedSteps,
+  type DrumSheet, type RepeatMark, type SheetBar, type SheetMark, type SheetNote,
+} from '@tempodojo/core-drumsheet';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { BeatGrid } from './BeatGrid';
+import { barCount, LikeBars } from './LikeBars';
 import './sheet-correct.css';
 
 export interface Correction {
@@ -25,25 +29,130 @@ function firstGrey(bar: SheetBar): number {
   return bar.beats.findIndex(beat => beat.places.some(place => place.notes.some(note => !note.sure)));
 }
 
+interface OpenBar {
+  index: number;
+  before: SheetBar;
+  edits: number[];
+}
+
+function notesIn(bar: SheetBar) {
+  return bar.beats.flatMap(beat => beat.places.flatMap(place => place.notes));
+}
+
+function offerFor(sheet: DrumSheet, marks: SheetMark[], source: OpenBar) {
+  const { index, before, edits } = source;
+  const current = sheet.bars[index];
+  const live = activeMarks(marks).filter(mark =>
+    (mark.say === 'is' || mark.say === 'not') && edits.includes(mark.at),
+  );
+  const said = (say: 'is' | 'not', note: SheetNote) => live.some(mark =>
+    mark.say === say && mark.t === note.t && familyOf(mark.kind) === familyOf(note.kind),
+  );
+  // Approving the bar also turns its grey notes white. Only copy explicit taps.
+  const changes = changesIn(before, current).filter(({ after, before }) => {
+    return after ? said('is', after) : before && said('not', before);
+  });
+  const options = likeBars(sheet, marks, index, before, changes);
+  const range: [number, number] = [current.from, current.to];
+  const first: RepeatMark[] = live.map(({ id }) => ({ say: 'undo', bar: range, of: id }));
+  // Other bars use beat shares. Here even a replacement in the same cell
+  // must keep its exact time and kind, so remove the old hit before adding it.
+  const old = notesIn(before);
+  const now = notesIn(current);
+  const same = (note: SheetNote) => (other: SheetNote) => other.t === note.t && other.kind === note.kind;
+  for (const note of old) {
+    if (said('not', note) && !now.some(same(note))) {
+      first.push({ say: 'not', bar: range, t: note.t, kind: note.kind });
+    }
+  }
+  for (const note of now) {
+    if (said('is', note) && !old.find(same(note))?.sure) {
+      first.push({ say: 'is', bar: range, t: note.t, kind: note.kind });
+    }
+  }
+  return { options, changes, first, index };
+}
+
 export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectProps) {
   const done = useRef<HTMLButtonElement>(null);
   const [finished, setFinished] = useState(false);
-  const bar = sheet.bars[at.bar];
+  const opened = useRef(new Map<number, OpenBar>());
+  const [source, setSource] = useState<OpenBar>();
+  const [list, setList] = useState<{ origin: Correction; step?: number }>();
+  const [result, setResult] = useState<{ at: number; left: number[] }>();
+  const origin = list?.origin ?? at;
+  const bar = sheet.bars[origin.bar];
+  const { marks } = tools;
+  const steps = useMemo(() => sharedSteps(sheet, marks), [sheet, marks]);
+  const offer = useMemo(() => source && sheet.bars[source.index] && offerFor(sheet, marks, source),
+    [sheet, marks, source]);
+  const immediate = steps.find(step => step.at === result?.at && step.bars.every(item => item.state === 'on'));
+  const shared = immediate ?? steps.find(step => step.bars.some(item => item.bar === origin.bar && item.state === 'on'));
+  const review = steps.find(step => step.at === list?.step);
 
   useEffect(() => {
-    done.current?.focus({ preventScroll: true });
+    if (!opened.current.has(origin.bar)) {
+      opened.current.set(origin.bar, { index: origin.bar, before: bar, edits: [] });
+    }
+  }, [origin.bar, bar]);
+
+  const close = useCallback(() => {
+    setList(undefined);
+    onChange(list ? { ...list.origin, hearing: null } : null);
+  }, [list, onChange]);
+  useEffect(() => {
+    if (!list) done.current?.focus({ preventScroll: true });
     const escape = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       event.preventDefault();
-      onChange(null);
+      close();
     };
     window.addEventListener('keydown', escape);
     return () => window.removeEventListener('keydown', escape);
-  }, [onChange]);
+  }, [close, list]);
 
   const open = (index: number, beat = 0) => {
     setFinished(false);
-    onChange({ ...at, bar: index, beat });
+    setList(undefined);
+    if (index !== origin.bar) setResult(undefined);
+    onChange({ ...origin, bar: index, beat, hearing: list ? null : origin.hearing });
+  };
+
+  const showList = (step?: number) => {
+    if (step !== undefined) setResult(undefined);
+    setList({ origin: at, step });
+    onChange({ ...at, hearing: null });
+  };
+
+  const apply = (chosen: number[]) => {
+    if (!offer) return;
+    const repeated = repeatIn(sheet, chosen, offer.changes);
+    // A mixed edit can have fitting notes as well as a triplet mismatch.
+    const skipped = new Set(repeated.left.map(item => sheet.bars[item.bar].from));
+    const copies = repeated.marks.filter(mark => !skipped.has(mark.bar[0]));
+    const left = repeated.left.map(item => sheet.bars[item.bar].number);
+    const stamp = tools.say([...offer.first, ...copies]);
+    if (stamp === undefined) return;
+    for (const index of [offer.index, ...chosen]) {
+      if (!skipped.has(sheet.bars[index].from)) opened.current.delete(index);
+    }
+    setSource(undefined);
+    setResult({ at: stamp, left });
+    close();
+  };
+
+  const undo = () => {
+    setFinished(false);
+    setResult(undefined);
+    if (list) close();
+    tools.undo();
+  };
+
+  const undoAll = () => {
+    if (!immediate) return;
+    tools.say(putBack(sheet, marks, immediate.at, immediate.bars.map(item => item.bar)));
+    setResult(undefined);
+    setFinished(false);
   };
 
   const rates = [...new Set([1, 0.75, 0.5, at.songRate])];
@@ -57,9 +166,8 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
   };
 
   const right = () => {
-    const notes = bar.beats.flatMap(beat => beat.places.flatMap(place =>
-      place.notes.map((note): [number, string] => [note.t, note.kind]),
-    ));
+    setResult(undefined);
+    const notes = notesIn(bar).map((note): [number, string] => [note.t, note.kind]);
     tools.say([{ say: 'right', bar: [bar.from, bar.to], notes }]);
     // Wrap once so starting halfway through a song doesn't skip earlier grey notes.
     for (let offset = 1; offset < sheet.bars.length; offset++) {
@@ -73,22 +181,40 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
     setFinished(true);
   };
 
+  const header = (
+    <div className="correct-head">
+      <button type="button" ref={done} aria-label={list ? 'Done correcting' : undefined} onClick={() => onChange(null)}>Done</button>
+      <div className="correct-bar">
+        <button type="button" aria-label="Previous bar" disabled={origin.bar === 0} onClick={() => open(origin.bar - 1)}>‹</button>
+        <strong aria-live="polite">Bar {bar.number}</strong>
+        <button type="button" aria-label="Next bar" disabled={origin.bar + 1 === sheet.bars.length} onClick={() => open(origin.bar + 1)}>›</button>
+      </div>
+      <button type="button" disabled={!tools.canUndo} onClick={undo}>
+        <svg viewBox="0 0 20 20" aria-hidden="true">
+          <path d="M7 4 2 9l5 5M2 9h9a6 6 0 0 1 6 6" />
+        </svg>
+        Undo
+      </button>
+    </div>
+  );
+
+  if (list) {
+    return (
+      <>
+        {header}
+        <LikeBars
+          sheet={sheet} tools={tools} options={offer?.options} changes={offer?.changes} step={review}
+          hearing={!!at.hearing}
+          preview={(bar, play) => onChange({ ...at, bar, beat: 0, hearing: play ? 'bar' : null })}
+          apply={apply} close={close}
+        />
+      </>
+    );
+  }
+
   return (
     <>
-      <div className="correct-head">
-        <button type="button" ref={done} onClick={() => onChange(null)}>Done</button>
-        <div className="correct-bar">
-          <button type="button" aria-label="Previous bar" disabled={at.bar === 0} onClick={() => open(at.bar - 1)}>‹</button>
-          <strong aria-live="polite">Bar {bar.number}</strong>
-          <button type="button" aria-label="Next bar" disabled={at.bar + 1 === sheet.bars.length} onClick={() => open(at.bar + 1)}>›</button>
-        </div>
-        <button type="button" disabled={!tools.canUndo} onClick={() => { setFinished(false); tools.undo(); }}>
-          <svg viewBox="0 0 20 20" aria-hidden="true">
-            <path d="M7 4 2 9l5 5M2 9h9a6 6 0 0 1 6 6" />
-          </svg>
-          Undo
-        </button>
-      </div>
+      {header}
       {finished && <p className="correct-finished" role="status">No grey notes left.</p>}
       <div className="correct-hearing">
         {listen('bar', 'Bar')}
@@ -100,13 +226,48 @@ export function SheetCorrect({ sheet, tools, at, time, onChange }: SheetCorrectP
           Only drums
         </button>
       </div>
+      {offer?.options.length ? (
+        <div className="correct-offer">
+          {offer.index === at.bar ? (
+            <div>
+              <strong>{barCount(offer.options.length)} {offer.options.length === 1 ? 'looks' : 'look'} like this one.</strong>
+              <div>Same change there?</div>
+            </div>
+          ) : (
+            <strong>Bar {sheet.bars[offer.index].number}: {barCount(offer.options.length)} {offer.options.length === 1 ? 'looks' : 'look'} like it.</strong>
+          )}
+          <button type="button" onClick={() => showList()}>Choose bars</button>
+        </div>
+      ) : shared && (
+        <div className="correct-offer">
+          <strong role="status">{immediate ? `${barCount(immediate.bars.length)} changed`
+            : `Changed together with ${barCount(shared.bars.length - 1)}`}</strong>
+          <button type="button" onClick={() => showList(shared.at)}>See bars</button>
+          {immediate && <button type="button" onClick={undoAll}>Undo all</button>}
+        </div>
+      )}
+      {!!result?.left.length && (
+        <p className="correct-left" role="status">
+          {[`Changed ${barCount(immediate?.bars.length ?? 1)}.`,
+            ...result.left.map(number => `Bar ${number} has triplets there and was left out.`)].join(' ')}
+        </p>
+      )}
       <BeatGrid
         time={at.hearing ? time : null}
         key={bar.from}
         bar={bar}
         beat={at.beat}
         onBeat={beat => open(at.bar, beat)}
-        say={marks => { setFinished(false); tools.say(marks); }}
+        say={notes => {
+          const stamp = tools.say(notes);
+          const current = opened.current.get(at.bar);
+          if (stamp === undefined || !current) return;
+          const next = { ...current, edits: [...current.edits, stamp] };
+          opened.current.set(at.bar, next);
+          setSource(next);
+          setResult(undefined);
+          setFinished(false);
+        }}
       />
       <div className="correct-actions">
         <button type="button" onClick={right}>Bar is right</button>
