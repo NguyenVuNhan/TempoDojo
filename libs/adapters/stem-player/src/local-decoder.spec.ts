@@ -1,0 +1,150 @@
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { installDecoderWorker } from './decode.worker';
+import { inspectAudio, openDecoder, reindexAudio, type AudioSource } from './local-decoder';
+import { openCodec } from './wasm-codec';
+import { PIECE_FRAMES } from './types';
+
+const signal = new AbortController().signal;
+const terminated = vi.fn();
+const fixture = (name: string) => new Uint8Array(readFileSync(join(import.meta.dirname, '__fixtures__', name + '.mp3')));
+const wasm = () => new Uint8Array(readFileSync(join(import.meta.dirname, 'codec/decoder.wasm')));
+
+// Run both ends of the protocol with real transfer semantics and the production wasm.
+class TestWorker {
+  onmessage?: (e: MessageEvent) => void;
+  terminate = terminated;
+  receive = installDecoderWorker((data, transfer) => {
+    const event = new MessageEvent('message', { data: structuredClone(data, { transfer }) });
+    queueMicrotask(() => this.onmessage?.(event));
+  });
+  postMessage(data: unknown, transfer: Transferable[] = []) {
+    const request = structuredClone(data, { transfer });
+    queueMicrotask(() => this.receive(request));
+  }
+}
+
+beforeEach(() => {
+  terminated.mockClear();
+  vi.stubGlobal('Worker', TestWorker);
+  vi.stubGlobal('fetch', async () => new Response(wasm()));
+});
+afterEach(() => { vi.unstubAllGlobals(); });
+
+function source(bytes: Uint8Array): AudioSource {
+  return {
+    size: bytes.length,
+    async read(offset, length, abort) {
+      abort.throwIfAborted();
+      expect(length).toBeLessThanOrEqual(131072);
+      return bytes.slice(offset, offset + length);
+    },
+  };
+}
+
+function wav(seconds = 7, rate = 48000, channels = 1) {
+  const n = seconds * rate * channels;
+  const bytes = new Uint8Array(44 + n * 2);
+  const view = new DataView(bytes.buffer);
+  bytes.set(new TextEncoder().encode('RIFF    WAVEfmt '));
+  bytes.set(new TextEncoder().encode('data'), 36);
+  view.setUint32(4, bytes.length - 8, true);
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, channels, true);
+  view.setUint32(24, rate, true);
+  view.setUint32(28, rate * channels * 2, true);
+  view.setUint16(32, channels * 2, true);
+  view.setUint16(34, 16, true);
+  view.setUint32(40, n * 2, true);
+  const pcm = new Int16Array(bytes.buffer, 44);
+  for (let i = 0; i < n; i++) pcm[i] = Math.round(9800 * Math.sin(2 * Math.PI * 440 * i / rate));
+  return bytes;
+}
+
+async function reference(bytes: Uint8Array<ArrayBuffer>) {
+  const input = source(bytes);
+  const result = await inspectAudio(new File([bytes], 'tone.bin'), signal);
+  expect(result.info.sha256).toBe(createHash('sha256').update(bytes).digest('hex'));
+  expect(await reindexAudio(input, result.info.format, signal)).toEqual(result.index);
+  const codec = await openCodec(wasm(), input, signal);
+  const total = result.info.frames;
+  const sequential = await codec.range(0, total, false, signal);
+  expect(sequential.some(x => x !== 0)).toBe(true);
+  const indexed = await openCodec(wasm(), input, signal, result.index);
+  for (const start of [0, 123, 1152, 12345, Math.floor(total / 4), Math.floor(total / 2),
+    Math.floor(3 * total / 4), total - 44100, total - 1500]) {
+    const window = await indexed.range(start, 1024, true, signal);
+    const tolerance = result.info.format === 'wav' ? 0 : 2;
+    expect(window.every((x, i) => Math.abs(x - sequential[start * 2 + i]) <= tolerance)).toBe(true);
+  }
+  const decoder = await openDecoder(input, result.index);
+  for (let p = Math.ceil(total / PIECE_FRAMES) - 1; p >= 0; p--) {
+    const pcm = await decoder.read(p, signal);
+    const first = p * PIECE_FRAMES;
+    expect(pcm.length).toBe(2 * Math.min(PIECE_FRAMES, total - first));
+    expect(pcm.every((x, i) => Math.abs(x - sequential[first * 2 + i]) <= 2)).toBe(true);
+  }
+  decoder.close();
+  return { ...result, sequential };
+}
+
+test('vbrWithoutIndex', async () => {
+  const { index, info } = await reference(fixture('vbr-noxing'));
+  expect(info.format).toBe('mp3');
+  expect(index.points.some(p => p[2] > 0)).toBe(true);
+});
+
+test('mono48k', async () => {
+  const { info, sequential } = await reference(wav());
+  expect(info.frames).toBe(7 * 44100);
+  expect(sequential.every((x, i) => x === sequential[i ^ 1])).toBe(true);
+});
+
+test.each(['cbr-44k1', 'mono-44k1', 'stereo-48k', 'vbr-xing'])('trimDelayOnce %s', async name => {
+  const { info, index } = await reference(fixture(name));
+  expect(index.delay).toBeGreaterThan(0);
+  expect(info.frames).toBe(44100 * 2.5);
+});
+
+test('badHeader', async () => {
+  const float = wav();
+  float[20] = 3;
+  for (const data of [new Uint8Array(1024), float, wav(1, 44100, 3)]) {
+    await expect(inspectAudio(new File([data], 'bad.wav'), signal)).rejects.toThrow(/MP3 or a PCM WAV/);
+  }
+});
+
+test('truncatedTail', async () => {
+  for (const bytes of [wav(), fixture('vbr-xing')]) {
+    await expect(inspectAudio(new File([bytes.slice(0, -3000)], 'cut'), signal)).rejects.toThrow(/MP3 or a PCM WAV/);
+  }
+});
+
+test('hugeCover', async () => {
+  const tag = new Uint8Array(10 + 3 * 1024 * 1024);
+  tag.set([73, 68, 51, 3, 0, 0, 1, 64, 0, 0, 65, 80, 73, 67, 0, 47, 255, 246]);
+  const file = new File([tag, fixture('vbr-noxing')], 'Practice.mp3');
+  const result = await inspectAudio(file, signal);
+  expect(result.cover).toBeUndefined();
+  expect(result.title).toBe('Practice');
+});
+
+test('abortSeek', async () => {
+  const input = source(wav(15));
+  const index = await reindexAudio(input, 'wav', signal);
+  const decoder = await openDecoder(input, index);
+  const original = input.read;
+  const controller = new AbortController();
+  input.read = async (...args) => {
+    input.read = original;
+    controller.abort();
+    return new Promise(() => undefined);
+  };
+  await expect(decoder.read(2, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+  expect((await decoder.read(0, signal)).length).toBe(441000);
+  decoder.close();
+  expect(terminated).toHaveBeenCalledTimes(2);
+});
