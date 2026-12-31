@@ -44,7 +44,9 @@ export function AudioBeatSheet({ player, rate, playing, bpm, oneSec, onToggle, o
         <p className="deck-hint">Tap One on the first beat of a bar. Listen for the click.</p>
         <div className="beat-actions">
           <button type="button" className="text-button" onClick={onToggle}>{playing ? 'Pause' : 'Play'}</button>
-          <button type="button" className="text-button" onClick={() => mark(player.time())}>One</button>
+          <button type="button" className="text-button"
+            onPointerDown={(e) => { if (e.button === 0) mark(player.time()); }}
+            onClick={(e) => { if (e.detail === 0) mark(player.time()); }}>One</button>
         </div>
         <div className="beat-actions">
           <button type="button" className="text-button" disabled={oneSec === null || oneSec <= 0}

@@ -171,7 +171,10 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const next = parts.find((part) => part.startSec > time);
   const beat = bpm && oneSec !== null && time >= oneSec ? 1 + Math.floor((time - oneSec) * bpm / 60) % 4 : null;
   const duration = player?.duration() ?? 0;
-  const setBeat = <button type="button" className="text-button" onClick={() => setSheet('beat')}>Set beat</button>;
+  const setBeat = <button type="button" className="text-button" onClick={() => {
+    setPreview({ bpm, oneSec });
+    setSheet('beat');
+  }}>Set beat</button>;
   const art = <div className="audio-art" aria-hidden="true">{cover ? <img alt="" src={cover} /> : '♪'}</div>;
 
   return (
@@ -203,9 +206,9 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
               : <output aria-label="Elapsed time">{formatTime(time)}</output>}
           </div>
           <div className="audio-details">
-            {!grid.length && count === null && <>
+            {!grid.length && count === null && sheet !== 'beat' && <>
               {setBeat}
-              <p className="songs-hint">Saved on this device. Keep your original or make a backup.</p>
+              {a === null && !parts.length && <p className="songs-hint">Saved on this device. Keep your original or make a backup.</p>}
             </>}
             {now && <p aria-label="Now"><small>Now</small>{now.name}</p>}
             {next && <p aria-label="Next"><small>Next</small>{next.name}</p>}
