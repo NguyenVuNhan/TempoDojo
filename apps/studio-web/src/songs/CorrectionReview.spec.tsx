@@ -1,0 +1,67 @@
+import { useState } from 'react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import type { Hit, SheetMark } from '@tempodojo/core-drumsheet';
+import type { SheetRepository, StoredSheet } from '@tempodojo/storage';
+import { fakeStem, fakeStemApi, stemSong } from '../stem/test-utils';
+import { useDrumSheet } from '../stem/useDrumSheet';
+import { SheetCorrect, type Correction } from './SheetCorrect';
+import { songRow } from './test-utils';
+
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+});
+
+const button = (name: string) => screen.getByRole('button', { name });
+const tap = (name: string) => fireEvent.click(button(name));
+const panel = () => within(screen.getByRole('region'));
+const choose = (name: string) => fireEvent.click(panel().getByRole('button', { name }));
+const bar = [0, 2];
+const menu = (name: string) => fireEvent.contextMenu(button(name));
+
+async function setup(hits: Hit[] = [], writes = true, marks: SheetMark[] = []) {
+  vi.useFakeTimers();
+  const song = songRow('local', { kind: 'youtube', stem: { id: 'split', drums: true, ready: true } });
+  const news = { state: 'ready', run: 'a', marksAt: 1, ...(writes && { writes: 2 }) } as const;
+  const beats: StoredSheet['beats'] = Array.from({ length: 32 }, (_, i) => [i / 2, i % 4 ? 0 : 1]);
+  const loaded = stemSong({ id: 'split', duration: 16, beats, sheet: news });
+  const api = fakeStemApi(loaded);
+  const stem = fakeStem({ api });
+  api.sheet.mockResolvedValue({ ...news, hits, marks, doubt: null });
+  let row: StoredSheet | undefined;
+  const sheets: SheetRepository = {
+    get: async () => row,
+    all: async () => row ? [row] : [],
+    async update(_, change) { row = change(row); },
+  };
+  function Editor() {
+    const tools = useDrumSheet(song, stem, loaded, false, sheets);
+    const [at, change] = useState<Correction | null>({
+      bar: 0, beat: 0, hearing: null, rate: 1, songRate: 1, onlyDrums: false,
+    });
+    return at && tools.sheet && <SheetCorrect sheet={tools.sheet} tools={tools} at={at} time={() => 0} onChange={change} />;
+  }
+  await act(async () => { render(<Editor />); });
+  return () => (row?.unsent ?? []).map(mark => {
+    const { id, at, base, ...value } = mark;
+    expect([id, at, base]).toEqual([expect.any(String), expect.any(Number), 'a']);
+    return value;
+  });
+}
+
+function hold(field: HTMLElement) {
+  fireEvent.pointerDown(field, { button: 0, pointerType: 'touch', pointerId: 1 });
+  act(() => vi.advanceTimersByTime(430));
+  fireEvent.pointerUp(field);
+}
+
+it('swallows the release click even when a panel choice appears under the finger', async () => {
+  const queued = await setup();
+  hold(button('Kick, 1'));
+  choose('Accent');
+  expect(queued()).toHaveLength(1);
+  const accent = panel().getByRole('button', { name: 'Accent' });
+  fireEvent.pointerDown(accent);
+  fireEvent.click(accent);
+  expect(queued().at(-1)).toMatchObject({ signs: ['accent'] });
+});
