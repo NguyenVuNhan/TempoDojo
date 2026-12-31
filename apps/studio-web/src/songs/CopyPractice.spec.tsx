@@ -16,9 +16,9 @@ const press = (name: string) => fireEvent.click(screen.getByRole('button', { nam
 
 afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
 
-async function setup(speed = 85) {
+async function setup(speed = 85, from = source) {
   vi.stubEnv('VITE_AUDIO_FILES', '1');
-  const { repos, songs } = memorySongRepos([file, { ...source, lastPercent: speed }]);
+  const { repos, songs } = memorySongRepos([file, { ...from, lastPercent: speed }]);
   const { factories, video } = fakeFactories();
   video.length = 200;
   const local = () => Object.assign(new FakeVideoPlayer(), {
@@ -122,7 +122,7 @@ it('shows the beat to match, rejects close marks and clears the warning after se
   press('Mark this beat');
   await screen.findByText(/Now find the same beat in your file.*0:12/);
   await waitFor(() => expect(openLocal).toHaveBeenCalledTimes(2));
-  await mark(openLocal.mock.results[1].value, 9, 108.99);
+  await mark(openLocal.mock.results[1].value, 9, 108.89);
   expect(screen.getByText('Choose a beat nearer the end.')).toBeTruthy();
 });
 
@@ -193,4 +193,50 @@ it('marks the paused beat after playing past a seek', async () => {
   press('Pause');
   press('Mark this beat');
   expect(screen.getByText(/Video 1 · 0:14.00/)).toBeTruthy();
+});
+
+it('refuses a first beat too late in the video or in the file', async () => {
+  const { video, openLocal } = await setup();
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Mark this beat' })).toHaveProperty('disabled', false));
+  video.t = 130;
+  press('Mark this beat');
+  expect(screen.getByText('Choose a beat nearer the start.')).toBeTruthy();
+  expect(screen.queryByText(/Video 1 ·/)).toBeNull();
+  await mark(video, 12, 112);
+  await waitFor(() => expect(openLocal).toHaveBeenCalledTimes(2));
+  const local = openLocal.mock.results[1].value;
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Mark this beat' })).toHaveProperty('disabled', false));
+  local.t = 141;
+  press('Mark this beat');
+  expect(screen.getByText('Choose a beat nearer the start.')).toBeTruthy();
+  expect(screen.queryByText(/File 1 ·/)).toBeNull();
+});
+
+it('accepts file beats a few hundredths closer than the video beats', async () => {
+  const { video, openLocal } = await setup();
+  await mark(video, 12, 112.02);
+  await waitFor(() => expect(openLocal).toHaveBeenCalledTimes(2));
+  await mark(openLocal.mock.results[1].value, 9, 108.97);
+  expect(screen.getByRole('heading', { name: /Preview/ })).toBeTruthy();
+});
+
+it('opens the video again on Mark again after it broke off', async () => {
+  const { video, factories } = await setup();
+  video.t = 12;
+  press('Mark this beat');
+  act(() => video.emitError());
+  press('Mark again · Video 1');
+  await screen.findByRole('button', { name: 'Mark this beat' });
+  expect(screen.queryByRole('heading', { name: /can’t play/ })).toBeNull();
+  expect(factories.video).toHaveBeenCalledTimes(2);
+});
+
+it('says when there is nothing new to copy', async () => {
+  const same = { ...source, loop: { kind: 'time' as const, startSec: 5, endSec: 8 } };
+  const { video, openLocal } = await setup(file.lastPercent, same);
+  await mark(video, 12, 112);
+  await waitFor(() => expect(openLocal).toHaveBeenCalledTimes(2));
+  await mark(openLocal.mock.results[1].value, 9, 109);
+  expect(screen.getByText('Nothing new to copy.')).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Copy practice' })).toBeNull();
 });

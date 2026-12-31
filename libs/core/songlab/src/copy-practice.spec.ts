@@ -88,7 +88,7 @@ it.each([0.02, 0.1, 0.5])('preserves saved ranges and history after remarking %s
 });
 
 it('requires half the shorter duration between both pairs', () => {
-  expect(copy(video, file, [[0, 0], [60, 59.99]]).drift).toBe(true);
+  expect(copy(video, file, [[0, 0], [60, 59.89]]).drift).toBe(true);
   expect(copy(video, file, [[0, 0], [59.99, 60]]).drift).toBe(true);
   expect(copyPractice(video, file, [[0, 0], [40, 40]], () => 'id', 80).drift).toBe(false);
   expect(copyPractice(video, file, [[0, 0], [39, 39]], () => 'id', 80).drift).toBe(true);
@@ -98,4 +98,20 @@ it('skips a clipped section fragment shorter than a second', () => {
   const { preview, notes } = copy({ ...video, sections: [section('Hit', 0, 3.01)] });
   expect(preview.sections).toEqual(file.sections);
   expect(notes).toEqual(['Skipped Hit']);
+});
+
+it('copies two same-named sections that lie close together', () => {
+  const riffs = { ...video, loop: null, sections: [section('Riff', 70, 71.2), section('Riff', 70.4, 71.6)] };
+  const { preview } = copy(riffs);
+  expect(preview.sections.slice(1).map(s => s.range)).toEqual([range(67, 68.2), range(67.4, 68.6)]);
+  expect(copy(riffs, preview).preview.sections).toEqual(preview.sections);
+});
+
+it('copies a section listed twice only once', () => {
+  const twice = { ...video, loop: null, sections: [section('Riff', 70, 71.2), section('Riff', 70, 71.2)] };
+  expect(copy(twice).preview.sections).toHaveLength(2);
+});
+
+it('allows the file beats 0.1 s less than half the shorter length', () => {
+  expect(copy(video, file, [[0, 0], [60.02, 59.97]]).drift).toBe(false);
 });

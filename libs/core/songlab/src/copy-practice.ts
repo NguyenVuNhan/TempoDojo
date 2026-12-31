@@ -3,14 +3,17 @@ import type { AudioSong, LoopRange, Song } from './types';
 
 type TimeRange = Extract<LoopRange, { kind: 'time' }>;
 
-function sameRange(saved: Song['loop'], next: TimeRange) {
-  return saved?.kind === 'time' && Math.abs(saved.startSec - next.startSec) <= 0.5 &&
-    Math.abs(saved.endSec - next.endSec) <= 0.5;
+function sameRange(saved: Song['loop'], next: TimeRange, within = 0.5) {
+  return saved?.kind === 'time' && Math.abs(saved.startSec - next.startSec) <= within &&
+    Math.abs(saved.endSec - next.endSec) <= within;
 }
 
 export function markSpacing(file: AudioSong, videoDuration: number) {
   return Math.min(file.audio.frames / 44100, videoDuration) / 2;
 }
+
+/** How much closer the file's beats may be than the rule, as much as the drift check allows. */
+export const FILE_SLACK = 0.1;
 
 /** Each pair is [video, file] in seconds. The second checks the first, never stretches it. */
 export function copyPractice(from: Song, to: AudioSong, pairs: [number, number][], makeId: () => string,
@@ -22,7 +25,7 @@ export function copyPractice(from: Song, to: AudioSong, pairs: [number, number][
   const offset = pairs.length ? pairs[0][1] - pairs[0][0] : 0;
   if (pairs.length !== 2 ||
     !pairs.every(([v, f]) => Number.isFinite(v) && v >= 0 && v <= videoDuration && f >= 0 && f <= duration) ||
-    !(spacing > 0) || pairs[1][0] - pairs[0][0] < spacing || pairs[1][1] - pairs[0][1] < spacing ||
+    !(spacing > 0) || pairs[1][0] - pairs[0][0] < spacing || pairs[1][1] - pairs[0][1] < spacing - FILE_SLACK - 1e-9 ||
     Math.abs(pairs[1][1] - pairs[1][0] - offset) > 0.1 + 1e-9) {
     return { preview, clipped: 0, drift: true, notes };
   }
@@ -46,7 +49,9 @@ export function copyPractice(from: Song, to: AudioSong, pairs: [number, number][
   preview.sections = [...to.sections];
   function add(name: string, start: number, end: number) {
     const range = move(name, start, end);
-    if (!range || preview.sections.some(s => s.name === name && sameRange(s.range, range))) return;
+    // What the recording already had may lie a little off; sections of one copy are only dropped as twins.
+    if (!range || preview.sections.some((s, i) => s.name === name &&
+      sameRange(s.range, range, i < to.sections.length ? 0.5 : 0.01))) return;
     preview.sections.push({ id: makeId(), name, range, fromFile: false, exerciseId: null, bestCleanPercent: null });
   }
   for (const { name, range, fromFile } of from.sections) {

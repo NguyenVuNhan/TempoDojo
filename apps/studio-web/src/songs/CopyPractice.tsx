@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { copyPractice, markSpacing, type AudioSong, type Song } from '@tempodojo/core-songlab';
+import { copyPractice, FILE_SLACK, markSpacing, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioRepository } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
 import type { VideoPlayer } from '@tempodojo/youtube';
@@ -84,6 +84,7 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, marks,
   const mount = useRef<HTMLDivElement>(null);
   const [player, setPlayer] = useState<VideoPlayer>();
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   // The iframe can still report the old position after a paused seek.
@@ -140,7 +141,7 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, marks,
       transport?.pause();
       transport?.destroy();
     };
-  }, [audio, from.youtubeId, openLocal, to, video, isVideo]);
+  }, [audio, from.youtubeId, openLocal, to, video, isVideo, attempt]);
 
   const previous = marks[index];
   const rate = result && !result.drift ? from.lastPercent / 100 : 1;
@@ -163,7 +164,11 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, marks,
   const spacing = markSpacing(to, duration);
   function valid(t: number) {
     const other = marks[beat ? index - 1 : index + 1];
-    return other === undefined || (spacing > 0 && (beat ? t - other : other - t) >= spacing);
+    const least = isVideo ? spacing : spacing - FILE_SLACK - 1e-9;
+    if (other !== undefined) return spacing > 0 && (beat ? t - other : other - t) >= least;
+    // A first beat must leave room for the second one.
+    const end = isVideo ? duration : to.audio.frames / 44100;
+    return !!beat || !(spacing > 0) || end - t >= least;
   }
 
   useEffect(() => {
@@ -206,6 +211,8 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, marks,
   const ending = result ? marks[1] + marks[2] - marks[0] : 0;
   const previewStart = Math.max(0, ending - 2 * rate);
   const changeSpeed = to.lastPercent !== from.lastPercent;
+  const nothingNew = !!preview && !changeSpeed && preview.loop === to.loop &&
+    preview.sections.length === to.sections.length;
   const title = failed ? (isVideo ? 'The video can’t play.' : 'The recording can’t play.')
     : result?.drift ? 'These versions don’t stay together.'
     : preview ? 'Preview · ' + to.title
@@ -254,12 +261,21 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, marks,
         {marks.map((t, i) => <div key={labels[i]}>
           <span>{labels[i]} · {preciseTime(t)}</span>
           <button type="button" className="text-button" aria-label={'Mark again · ' + labels[i]}
-            onClick={() => { player?.pause(); edit(i); }}>Mark again</button>
+            onClick={() => {
+              player?.pause();
+              if (failed) {
+                setFailed(false);
+                setPlayer(undefined);
+                setPlaying(false);
+                setAttempt(attempt + 1);
+              }
+              edit(i);
+            }}>Mark again</button>
         </div>)}
       </div>}
       {changeSpeed && <p>Speed {to.lastPercent} % → <strong>{from.lastPercent} %</strong>?</p>}
       {!failed && preview && !result.drift
-        ? <button type="button" className="song-name-save" onClick={() => onCopy(preview)}>Copy practice</button>
+        ? nothingNew ? <p role="status">Nothing new to copy.</p> : <button type="button" className="song-name-save" onClick={() => onCopy(preview)}>Copy practice</button>
         : changeSpeed && <button type="button" className="text-button"
           onClick={() => onCopy({ ...to, lastPercent: from.lastPercent })}>Copy speed only</button>}
     </div>
