@@ -21,6 +21,8 @@
 
 **Base** — `feat/own-audio-files`, from `master` at `ace83ca`, which has the drum sheets and the rename. Every step branches off it and is merged back into it. Nothing reaches `master` before the owner says yes.
 
+**From step 3** — `save` rejects with `DuplicateAudioError` (`songId`) when another song has the same content, also when that song's file is missing here. Saving with a song's own ID reconnects it. Step 8a holds the lock `tempodojo:<db name>:audio:<session>` while it stages, and reads originals through `audio.open`, because blocks can lie under another key (`blockId`). Step 10 also checks on the iPhone that stored files still play after closing Safari and after a restart, and what happens when space runs out.
+
 ## Order
 
 ### Release A · Practice on this device
