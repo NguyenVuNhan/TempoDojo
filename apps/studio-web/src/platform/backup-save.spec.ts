@@ -1,4 +1,4 @@
-import { browserEnv, type TempDisk } from './backup-save';
+import { assemble, browserEnv, partSet, type TempDisk } from './backup-save';
 
 /** The private disk as the browser behaves: an open file cannot be removed. */
 const files = new Map<string, { data: number[]; open: boolean }>();
@@ -132,4 +132,17 @@ it('remembers when the copy was made and what it holds', async () => {
   await finished([1], { missing: 2, withoutSongs: true });
   vi.useRealTimers();
   expect(await disk().saved()).toMatchObject([{ missing: 2, withoutSongs: true, madeAt: 1_000 }]);
+});
+
+it('requires every part even when two parts contain identical bytes', async () => {
+  const saved: File[] = [];
+  const set = partSet(crypto.randomUUID(), async (file) => { saved.push(file); });
+  const bytes = new Blob(['Same bytes']);
+  await set.add(bytes);
+  await set.add(bytes);
+  await set.finish();
+  const [first, second, last] = saved;
+  const signal = new AbortController().signal;
+  await expect(assemble([first, last], signal)).rejects.toMatchObject({ code: 'missing-part' });
+  await expect(assemble([second, first, last], signal)).resolves.toHaveLength(2);
 });
