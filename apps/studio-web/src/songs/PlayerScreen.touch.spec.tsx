@@ -83,6 +83,7 @@ async function setup(kind: 'youtube' | 'audio', countIn = false) {
     bars: [{ number: 1, from: 0, to: 2, steady: true, beats: [{ t: 0, places: [{ notes: [] }] }] }],
   };
   const tools = {
+    writes: true,
     state: 'ready' as const,
     doubt: null,
     sheet,
@@ -226,7 +227,7 @@ describe.each(['audio', 'youtube'] as const)('%s fullscreen', (kind) => {
       expect(engine.start).toHaveBeenCalled();
       act(() => engine.emit({ pulse: 1 }));
     } else count();
-    const digit = () => document.querySelector('.fill-count, .audio-clock [aria-label="Count in"]');
+    const digit = () => document.querySelector('.fill-count, .audio-clock [aria-label="Count-in"]');
     expect(digit()?.textContent).toBe('2');
     skip();
     expect(player.time()).toBe(30);
