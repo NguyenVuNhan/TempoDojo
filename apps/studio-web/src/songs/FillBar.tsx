@@ -28,6 +28,10 @@ export interface FillBarProps {
   loopOn: boolean;
   loopDisabled?: boolean;
   onLoop: (on: boolean) => void;
+  /** Beside Loop: how to make a loop, or where it is. */
+  loopText?: ReactNode;
+  /** With it there is a loop, or its start, to remove. */
+  onRemoveLoop?: () => void;
   /** Without onDrums there is no Drums switch. */
   drums?: boolean;
   onDrums?: (on: boolean) => void;
@@ -74,6 +78,8 @@ export function FillBar({
   loopOn,
   loopDisabled,
   onLoop,
+  loopText,
+  onRemoveLoop,
   drums,
   onDrums,
   click,
@@ -95,6 +101,7 @@ export function FillBar({
   const [listOpen, setListOpen] = useState(false);
   const [keyboardList, setKeyboardList] = useState(false);
   const nameRef = useRef<HTMLButtonElement>(null);
+  const settingsRef = useRef<HTMLButtonElement>(null);
   const hasSections = sections.length > 0;
   const isLooping = (row: FillSection) =>
     loop !== null && Math.abs(loop.start - row.start) < SECTION_EPS && Math.abs(loop.end - row.end) < SECTION_EPS;
@@ -294,6 +301,7 @@ export function FillBar({
 
       <div className="fill-strip fill-left" data-dimmed={dimAttr}>
         <button
+          ref={settingsRef}
           type="button"
           className="fill-btn fill-btn--settings"
           aria-label="All settings"
@@ -341,6 +349,28 @@ export function FillBar({
           </svg>
           <span className="fill-dot" aria-hidden="true" />
         </button>
+
+        {(loopText || onRemoveLoop) && (
+          <div className="fill-loop">
+            {loopText && <p>{loopText}</p>}
+            {onRemoveLoop && (
+              <button
+                type="button"
+                className="fill-btn"
+                aria-label="Remove loop"
+                onClick={() => {
+                  onRemoveLoop();
+                  // Loop has nothing to switch now.
+                  settingsRef.current?.focus({ preventScroll: true });
+                }}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                  <path d="M6 6l12 12M18 6L6 18" />
+                </svg>
+              </button>
+            )}
+          </div>
+        )}
 
         {notice && <div className="fill-notice">{notice}</div>}
       </div>

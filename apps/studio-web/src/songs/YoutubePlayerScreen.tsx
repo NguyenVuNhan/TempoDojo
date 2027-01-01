@@ -19,6 +19,7 @@ import { useWakeLock } from '../platform/useWakeLock';
 import type { FoundTools } from '../stem/useFoundSections';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { FillBar, type YoutubeTaps } from './FillBar';
+import { loopWords } from './loop-words';
 import { MORE_MS, skipTarget } from './useFillTouch';
 import { fillSections, type FillSection } from './FillSections';
 import { SectionClean } from './SectionClean';
@@ -1476,6 +1477,8 @@ export function YoutubePlayerScreen({
           loopOn={loopOn}
           loopDisabled={!abReady}
           onLoop={handleLoop}
+          loopText={ready && !unavailable ? loopWords(pointA, pointB, draft) : undefined}
+          onRemoveLoop={pointA !== null && !unavailable ? clearLoop : undefined}
           drums={drums}
           onDrums={split ? handleDrums : undefined}
           onExit={fill.exit}

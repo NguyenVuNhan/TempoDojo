@@ -407,14 +407,49 @@ button.fill-access:focus-visible {
   pointer-events: none;
 }
 
-/* At the left above the bar, beside Loop; stays when the rest is hidden. */
+/* The loop's words and its x, beside Loop. */
+.fill-loop {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(66px + var(--fill-safe-bottom));
+  left: 52px;
+  height: 48px;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+  color: var(--fg);
+  font: 700 0.875rem/1.25 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 3px #000, 0 1px 6px #000;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fill-loop p {
+  margin: 0;
+  display: grid;
+}
+
+.fill-loop .fill-btn svg {
+  width: 22px;
+  height: 22px;
+  filter: drop-shadow(0 0 2px #000);
+}
+
+.fill-strip[data-dimmed='true'] .fill-loop {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-in;
+}
+
+/* Above the loop's words; stays when the rest is hidden. */
 .fill-notice {
   position: absolute;
   z-index: 4;
-  bottom: calc(64px + var(--fill-safe-bottom));
+  bottom: calc(118px + var(--fill-safe-bottom));
   left: 56px;
   width: 228px;
-  max-height: calc(100% - 134px - var(--fill-safe-top) - var(--fill-safe-bottom));
+  max-height: calc(100% - 188px - var(--fill-safe-top) - var(--fill-safe-bottom));
   overflow-y: auto;
   overflow-wrap: anywhere;
   padding: 10px 12px;
@@ -504,6 +539,7 @@ button.fill-access:focus-visible {
 
   .fill-btn,
   .fill-now,
+  .fill-loop,
   .fill-scrim,
   .hud-screen.song-screen[data-fill='true'] > .deck {
     transition: none !important;
@@ -540,9 +576,13 @@ button.fill-access:focus-visible {
   bottom: 50%;
 }
 
-.song-screen[data-fill='true'][data-touch='youtube'] .fill-notice {
+.song-screen[data-fill='true'][data-touch='youtube'] .fill-loop {
   bottom: 52px;
-  max-height: calc(100% - 100px);
+}
+
+.song-screen[data-fill='true'][data-touch='youtube'] .fill-notice {
+  bottom: 104px;
+  max-height: calc(100% - 152px);
 }
 
 .song-screen[data-fill='true'][data-touch='youtube'] button.fill-access:focus-visible {

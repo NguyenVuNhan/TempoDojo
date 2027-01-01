@@ -322,7 +322,12 @@
   border-left: 0;
 }
 
-/* An edge not set yet keeps its place for the finger, unseen until it is taken. */
-.loop-track[data-slim='true'] .loop-bracket[data-set='false']:not(:active):not(:focus-visible)::before {
-  opacity: 0;
+/* An edge not set yet shows too, paler: it is how a loop is made. */
+.loop-track[data-slim='true'] .loop-bracket[data-set='false'] {
+  color: rgb(200 255 0 / 0.7);
+}
+
+/* The times stand beside Loop instead; a label here would lie on YouTube's row. */
+.loop-track[data-slim='true'] .loop-drag-label {
+  display: none;
 }
