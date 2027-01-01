@@ -44,6 +44,7 @@ import { useStem } from '../stem/useStem';
 import { TodayScreen } from '../today/TodayScreen';
 import { StatusSlot } from '../hud/StatusLine';
 import { ModeBar } from './ModeBar';
+import { PanelWait } from './PanelWait';
 import { useLastTab } from './useLastTab';
 import './app.css';
 
@@ -151,10 +152,13 @@ export function App({ deps }: { deps?: AppDeps }) {
   }, [openAudioRemoved]);
   const stem = useStem(resolved.kv, resolved.stemApi ?? null);
   const splits = useSplits(library, stem, tab === 'songs' && !openSong);
+  const [playersFailed, setPlayersFailed] = useState(false);
   useEffect(() => {
     if (tab === 'songs' && !players) {
+      setPlayersFailed(false);
       // Only this import blocks the entire tab. Optional imports handle their own errors.
       void loadDefaultPlayers().then(setPlayers, () => {
+        setPlayersFailed(true);
         window.dispatchEvent(new Event('tempodojo:load-error'));
       });
     }
@@ -196,7 +200,16 @@ export function App({ deps }: { deps?: AppDeps }) {
   let screen: ReactNode = null;
   if (tab === 'songs') {
     if (!library.loaded || !players) {
-      screen = null;
+      screen = (
+        <PanelWait
+          label="Loading songs…"
+          error={
+            library.failed ? 'Your songs couldn’t be read. Please try again.'
+              : playersFailed ? 'Part of TempoDojo couldn’t load. Please try again.'
+                : undefined
+          }
+        />
+      );
     } else if (!openSong) {
       screen = (
         <SongsScreen

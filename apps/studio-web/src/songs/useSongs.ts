@@ -53,10 +53,12 @@ export function useSongs(
   now: () => number = Date.now,
   makeId: () => string = () => crypto.randomUUID(),
   inspect?: PlayerFactories['inspectAudio'],
-): StemLibrary & { watchRemoval(id: string): (() => void) | undefined } {
+): StemLibrary & { failed: boolean; watchRemoval(id: string): (() => void) | undefined } {
   const { audio } = repos;
   const [songs, setSongs] = useState<Song[]>([]);
   const [loaded, setLoaded] = useState(false);
+  // The stored songs could not be read. The library then counts as not loaded, so nothing is shown or written.
+  const [failed, setFailed] = useState(false);
 
   const songsRef = useRef(songs);
   const nowRef = useRef(now);
@@ -78,6 +80,11 @@ export function useSongs(
       if (cancelled) return;
       setSongsNow(() => sortSongs(list.filter((s) => s.kind !== 'audio' || (audio && isAudioSong(s)))));
       setLoaded(true);
+      setFailed(false);
+    }, () => {
+      if (cancelled) return;
+      setLoaded(false);
+      setFailed(true);
     });
     return () => {
       cancelled = true;
@@ -342,6 +349,7 @@ export function useSongs(
 
   return {
     loaded,
+    failed,
     songs,
     watchRemoval,
     importFile,

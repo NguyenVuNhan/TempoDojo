@@ -6,6 +6,14 @@ import { FakeEngine, MemoryRepo } from '../metronome/test-utils';
 import { fakeFactories, memorySongRepos, songRow, storedFile } from '../songs/test-utils';
 import { App, type AppDeps } from './app';
 
+// Stands in for the download of the players: the loading tests decide when, and whether, it arrives.
+const playerCode = vi.hoisted(() => ({ get: (): unknown => undefined }));
+vi.mock('../songs/default-players', () => ({
+  get defaultPlayers() {
+    return playerCode.get();
+  },
+}));
+
 class MemoryKv implements KvRepository {
   rows = new Map<string, unknown>();
   set = vi.fn(async (key: string, value: unknown) => {
@@ -160,5 +168,125 @@ describe('App shell', () => {
       ['play', { kind: 'song', songId: 'a' }],
       ['stop', { kind: 'song', songId: 'a' }],
     ]));
+  });
+});
+
+describe('Song tab while it loads', () => {
+  const deferred = <T,>() => {
+    let resolve!: (v: T) => void;
+    let reject!: (e: unknown) => void;
+    const promise = new Promise<T>((res, rej) => {
+      resolve = res;
+      reject = rej;
+    });
+    return { promise, resolve, reject };
+  };
+  const advance = (ms: number) => act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  const panel = () => screen.getByRole('tabpanel', { name: 'Song' });
+  const reload = vi.fn();
+  let gate = deferred<unknown>();
+  let asked = deferred<void>();
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    gate = deferred();
+    asked = deferred();
+    playerCode.get = () => {
+      asked.resolve();
+      return gate.promise;
+    };
+    reload.mockClear();
+    vi.stubGlobal('location', { reload });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.useRealTimers();
+  });
+
+  const done = () => fakeFactories().factories;
+  // The real loader has no deps.players; the last tab puts the app straight on Song.
+  const open = async (list?: () => Promise<never>) => {
+    const kv = new MemoryKv();
+    kv.rows.set('lastTab', 'songs');
+    const songRepos = memorySongRepos([songRow('a', { title: 'Back in Black' })]);
+    if (list) songRepos.songs.list = list;
+    const { repos } = memoryLadderRepos();
+    render(
+      <App
+        deps={{
+          engine: new FakeEngine(),
+          presets: new MemoryRepo(),
+          kv,
+          events: { add: async () => undefined, all: async () => [], since: async () => [], replaceAll: async () => undefined },
+          progress: repos.progress,
+          prefs: repos.prefs,
+          songs: songRepos.songs,
+          files: songRepos.files,
+        }}
+      />,
+    );
+    // Loading the module takes real time, which advancing the fake clock does not give it.
+    await asked.promise;
+    await advance(0);
+    return songRepos;
+  };
+
+  it('stays quiet at first, then says it is loading', async () => {
+    await open();
+    await advance(200);
+    expect(panel().textContent).toBe('');
+    await advance(200);
+    expect(screen.getByRole('status').textContent).toBe('Loading songs…');
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('offers Reload when loading takes long', async () => {
+    await open();
+    await advance(5100);
+    expect(panel().textContent).toContain('Loading songs…');
+    expect(panel().textContent).toContain('Still loading.');
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the songs once the players arrive, without a loading line', async () => {
+    await open();
+    await act(async () => gate.resolve(done()));
+    await advance(6000);
+    expect(screen.getByRole('button', { name: /^Back in Black/ })).toBeTruthy();
+    expect(panel().textContent).not.toContain('Loading');
+    expect(screen.queryByRole('button', { name: 'Reload' })).toBeNull();
+  });
+
+  it('says in the panel that loading failed, also after the message is closed', async () => {
+    const heard = vi.fn(() => undefined);
+    window.addEventListener('tempodojo:load-error', heard);
+    await open();
+    await act(async () => gate.reject(new Error('404')));
+    await advance(0);
+    window.removeEventListener('tempodojo:load-error', heard);
+    // Closing the message in index.html only hides that message; the panel does not depend on it.
+    expect(heard).toHaveBeenCalled();
+    expect(panel().textContent).toContain('Part of TempoDojo couldn’t load. Please try again.');
+    expect(panel().textContent).not.toContain('Loading songs');
+    await advance(6000);
+    expect(panel().textContent).not.toContain('Still loading.');
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('says a failed library read, never as an empty library, and writes nothing', async () => {
+    const songRepos = await open(async () => {
+      throw new Error('no database');
+    });
+    await act(async () => gate.resolve(done()));
+    await advance(0);
+    expect(panel().textContent).toContain('Your songs couldn’t be read. Please try again.');
+    expect(screen.queryByRole('button', { name: 'Add song' })).toBeNull();
+    expect(panel().textContent).not.toContain('0 songs');
+    expect(songRepos.songs.put).not.toHaveBeenCalled();
+    expect(songRepos.songs.rows.size).toBe(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
+    expect(reload).toHaveBeenCalledTimes(1);
   });
 });
