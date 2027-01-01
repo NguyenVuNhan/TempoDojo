@@ -188,7 +188,7 @@ it('rejects oversized audio before inspection and reports the actual size', asyn
   const file = recording();
   Object.defineProperty(file, 'size', { value: 300000001 });
   pick(file);
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Choose a file of 300 MB or less.*300000001/);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Choose a file of 300 MB or less\. This file is 301 MB\./);
   expect(inspectAudio).not.toHaveBeenCalled();
 });
 

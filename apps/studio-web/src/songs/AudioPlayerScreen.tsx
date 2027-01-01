@@ -292,7 +292,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         {player && <>
           {!filling && art}
           <div className="audio-clock">
-            {count !== null ? <output aria-label="Count in">{count}</output>
+            {count !== null ? <output aria-label="Count-in">{count}</output>
               : beat !== null ? <output aria-label="Beat">{beat}</output>
               : <output aria-label="Elapsed time">{formatTime(time)}</output>}
           </div>
@@ -376,7 +376,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             <label className="check">
               <input type="checkbox" disabled={!bpm} checked={countIn} onChange={(e) =>
                 persist({ audio: { ...current.audio, countIn: e.target.checked } })} />
-              <span>Count in</span>
+              <span>Count-in</span>
             </label>
             <SectionsButton found={null} own={current.sections.length} onOpen={() => setSheet('sections')} />
             {a !== null && <button type="button" className="text-button" onClick={() => {

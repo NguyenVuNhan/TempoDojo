@@ -41,7 +41,7 @@ export async function saveRecording(
 ): Promise<AudioSong> {
   signal.throwIfAborted();
   if (original && file.size !== original.audio.size) throw new SongImportError('wrong-original');
-  if (file.size > 300_000_000) throw new SongImportError('too-large', 'This file is ' + file.size + ' bytes.');
+  if (file.size > 300_000_000) throw new SongImportError('too-large', 'This file is ' + Math.ceil(file.size / 1e6) + ' MB.');
 
   const result = await inspect(file, signal).catch((error) => {
     signal.throwIfAborted();
