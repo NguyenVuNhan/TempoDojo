@@ -27,6 +27,70 @@ const code = async (p: Promise<unknown>) => {
 };
 
 describe('useSongs', () => {
+  it('ignores a previous player and a lookup already in flight across a restore', async () => {
+    const old = songRow('a', { bpm: 80 });
+    const restored = songRow('a', { title: 'Restored practice', bpm: 140 });
+    const { repos, songs } = memorySongRepos([old]);
+    const { factories } = fakeFactories();
+    const { result, rerender } = renderHook((store) => useSongs(store, factories.probeScore), { initialProps: repos });
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const player = result.current;
+    let release!: (song: Song) => void;
+    vi.spyOn(songs, 'get').mockReturnValueOnce(new Promise((resolve) => { release = resolve; }));
+    const pending = player.touch('b');
+    await songs.replaceAll([restored, songRow('b', { bpm: 140 })]);
+    rerender({ ...repos });
+    await act(async () => {
+      release(songRow('b', { bpm: 80 }));
+      await pending;
+      await player.update(old);
+      await player.remove('a');
+    });
+    expect(songs.put).not.toHaveBeenCalled();
+    expect(songs.remove).not.toHaveBeenCalled();
+    expect(result.current.songs).toContainEqual(restored);
+  });
+
+  it('lets a submitted write finish before applying the backup and blocks later edits', async () => {
+    const { hook, songs } = await setup({}, memorySongRepos([songRow('a')]));
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    vi.spyOn(songs, 'replace').mockImplementationOnce(async (song) => {
+      await held;
+      await songs.put(song);
+      return true;
+    });
+    const restored = songRow('a', { bpm: 140 });
+    const apply = vi.fn(() => songs.replaceAll([restored]));
+    await act(async () => {
+      const writing = hook.result.current.touch('a');
+      const restoring = hook.result.current.applyRestore(apply);
+      await hook.result.current.rename('a', 'Old title');
+      expect(apply).not.toHaveBeenCalled();
+      release();
+      await Promise.all([writing, restoring]);
+      await hook.result.current.touch('a');
+    });
+    expect(songs.replace).toHaveBeenCalledTimes(1);
+    expect(await songs.get('a')).toEqual(restored);
+  });
+
+  it('drops a drum sheet receipt from before restore, but saves one after a failed restore', async () => {
+    const { repos } = memorySongRepos([songRow('a')]);
+    const sheets = { get: vi.fn(), all: vi.fn(), update: vi.fn(async () => undefined) };
+    const store = { ...repos, sheets };
+    const { factories } = fakeFactories();
+    const { result } = renderHook(() => useSongs(store, factories.probeScore));
+    await waitFor(() => expect(result.current.loaded).toBe(true));
+    const library = result.current;
+    await expect(library.applyRestore(async () => { throw new Error('cancelled'); })).rejects.toThrow();
+    await library.sheets?.update('a', (row) => row);
+    expect(sheets.update).toHaveBeenCalledTimes(1);
+    await library.applyRestore(async () => undefined);
+    await library.sheets?.update('a', (row) => row);
+    expect(sheets.update).toHaveBeenCalledTimes(1);
+  });
+
   it.each<[string, (library: ReturnType<typeof useSongs>, song: Song) => Promise<void>]>([
     ['a practice change', (l, s) => l.update({ ...s, lastPercent: 60 })],
     ['a new name', (l, s) => l.rename(s.id, 'Other')],

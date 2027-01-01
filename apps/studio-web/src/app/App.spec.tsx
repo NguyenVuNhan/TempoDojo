@@ -266,13 +266,27 @@ describe('Song tab while it loads', () => {
     await advance(0);
     window.removeEventListener('tempodojo:load-error', heard);
     // Closing the message in index.html only hides that message; the panel does not depend on it.
-    expect(heard).toHaveBeenCalled();
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('status')).toBeNull();
     expect(panel().textContent).toContain('Part of TempoDojo couldn’t load. Please try again.');
     expect(panel().textContent).not.toContain('Loading songs');
     await advance(6000);
     expect(panel().textContent).not.toContain('Still loading.');
     fireEvent.click(screen.getByRole('button', { name: 'Reload' }));
     expect(reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('announces one player failure across tab changes during the same download', async () => {
+    const heard = vi.fn();
+    window.addEventListener('tempodojo:load-error', heard);
+    await open();
+    fireEvent.click(tab('Today'));
+    fireEvent.click(tab('Song'));
+    await act(async () => gate.reject(new Error('404')));
+    await advance(0);
+    window.removeEventListener('tempodojo:load-error', heard);
+    expect(heard).toHaveBeenCalledTimes(1);
+    expect(panel().textContent).toContain('Part of TempoDojo couldn’t load.');
   });
 
   it('says a failed library read, never as an empty library, and writes nothing', async () => {

@@ -5,7 +5,7 @@ const QUIET_MS = 300;
 const SLOW_MS = 5000;
 
 /** Stands in for a tab that cannot be shown yet, or at all, so that it is never empty without a word. */
-export function PanelWait({ label, error }: { label: string; error?: string }) {
+export function PanelWait({ label, error, announced }: { label: string; error?: string; announced?: boolean }) {
   const [waited, setWaited] = useState<'quiet' | 'loading' | 'slow'>('quiet');
   useEffect(() => {
     const loading = setTimeout(() => setWaited('loading'), QUIET_MS);
@@ -18,8 +18,8 @@ export function PanelWait({ label, error }: { label: string; error?: string }) {
 
   return (
     <main className="songs">
-      {/* Always there, so a screen reader hears the words when they arrive. */}
-      <p role="status" className="empty-note">{error ?? (waited === 'quiet' ? '' : label)}</p>
+      {/* The app alert already announces a failed player download. */}
+      <p role={announced ? undefined : 'status'} className="empty-note">{error ?? (waited === 'quiet' ? '' : label)}</p>
       {!error && waited === 'slow' && <p className="empty-note">Still loading.</p>}
       {(error || waited === 'slow') && (
         <button type="button" className="text-button" onClick={() => window.location.reload()}>Reload</button>
