@@ -1,6 +1,7 @@
 /// <reference types="node" />
 // The owner, 1 January 2027: Drums and the sections easy to see, the menu in the corner, a compact loop.
 import { readFileSync } from 'node:fs';
+import { useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import type { SongStem } from '@tempodojo/core-songlab';
 import { FakeEngine } from '../metronome/test-utils';
@@ -170,18 +171,24 @@ describe('after the critique', () => {
 
   it('offers a loop of your own back when a section took its place, not one section for another', () => {
     const chorus = { id: 'c', title: 'Chorus', start: 20, end: 40, own: true };
-    const all = { sections: [verse, chorus], onSection: noop, onUndoLoop: noop };
-    const { rerender } = render(<FillBar {...props({ ...all, points: { a: 5, b: 9 } })} />);
-    const choose = () => {
+    function Player(transport: Partial<FillBarProps>) {
+      const [points, setPoints] = useState({ a: 5, b: 9 });
+      return <FillBar {...props(transport)} sections={[verse, chorus]} points={points}
+        onSection={(a, b) => setPoints({ a, b })} onUndoLoop={noop} />;
+    }
+    const { rerender } = render(<Player />);
+    const choose = (title = /^Chorus/) => {
       fireEvent.click(button('All sections'));
       wait(400);
-      fireEvent.click(screen.getByRole('button', { name: /^Chorus/ }));
+      fireEvent.click(screen.getByRole('button', { name: title }));
     };
     choose();
     expect(screen.getByText('Loop replaced.')).toBeTruthy();
-    wait(6000);
-    rerender(<FillBar {...props({ ...all, points: { a: 0, b: 20 } })} />);
-    choose();
+    rerender(<Player held playing drums percent={75} />);
+    wait(5000);
+    rerender(<Player time={90} />);
+    expect(button('Undo')).toBeTruthy();
+    choose(/^Verse/);
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
   });
 

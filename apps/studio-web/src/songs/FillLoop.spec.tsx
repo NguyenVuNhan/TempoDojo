@@ -163,3 +163,95 @@ it.each(['youtube', 'audio'] as const)('makes a %s loop with the Loop button, an
   expect(saved()).toEqual({ kind: 'time', startSec: 25, endSec: 33 });
   expect(button('Loop').getAttribute('aria-pressed')).toBe('true');
 });
+
+function jumpTo(seconds: number) {
+  const rail = document.querySelector('.loop-rail') as HTMLElement;
+  rail.getBoundingClientRect = () => new DOMRect(0, 0, 240, 48);
+  fireEvent.pointerDown(rail, { pointerId: 1, clientX: seconds });
+  fireEvent.pointerUp(rail, { pointerId: 1, clientX: seconds });
+}
+
+function tapBracket(name: string) {
+  const edge = screen.getByRole('slider', { name });
+  fireEvent.pointerDown(edge, { pointerId: 2, clientX: 40 });
+  fireEvent.pointerUp(edge, { pointerId: 2, clientX: 40 });
+}
+
+it.each([
+  ['fullscreen button', true, () => click('Loop')],
+  ['fullscreen bracket', true, tapBracket],
+  ['fullscreen keyboard', true, mark],
+  ['normal bracket', false, tapBracket],
+  ['normal keyboard', false, mark],
+] as const)('marks the displayed seek while YouTube lags by %s', async (_, full, input) => {
+  const { at, video, saved } = await setup('youtube');
+  if (!full) click('Exit fill screen');
+  await at(5);
+  video.seek.mockImplementation(() => undefined);
+  jumpTo(30);
+  await tick(500);
+  input('Loop start A');
+  expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('30');
+  jumpTo(30.4);
+  await tick(500);
+  input('Loop end B');
+  expect(screen.getByText(/Too short for a loop/)).toBeTruthy();
+  expect(saved()).toBeUndefined();
+  jumpTo(60);
+  await tick(500);
+  // The iframe has just moved, but the displayed clock hasn't polled it yet.
+  video.t = 59;
+  input('Loop end B');
+  await tick(100);
+  expect(saved()).toEqual({ kind: 'time', startSec: 30, endSec: 60 });
+});
+
+it('uses the actual clock again after a missed jump and a different landing', async () => {
+  const { at, video, saved } = await setup('youtube');
+  await at(5);
+  video.seek.mockImplementation(() => undefined);
+  jumpTo(30);
+  await tick(4200);
+  click('Loop');
+  jumpTo(60);
+  await at(59);
+  click('Loop');
+  await tick(100);
+  expect(saved()).toEqual({ kind: 'time', startSec: 5, endSec: 59 });
+});
+
+describe.each(['youtube', 'audio'] as const)('%s Undo after removal', (kind) => {
+  it('survives a rail seek until its original deadline', async () => {
+    const { at } = await setup(kind);
+    await at(10);
+    click('Loop');
+    await at(22);
+    click('Loop');
+    fireEvent.click(remove() as HTMLElement);
+    await tick(1000);
+    jumpTo(90);
+    await tick(4999);
+    expect(button('Undo')).toBeTruthy();
+    await tick(1);
+    expect(screen.queryByText('Undo')).toBeNull();
+  });
+
+  it.each(['button', 'keyboard', 'tap', 'drag'])('ends on a new edit by %s', async (input) => {
+    const { at } = await setup(kind);
+    await at(10);
+    click('Loop');
+    await at(22);
+    click('Loop');
+    fireEvent.click(remove() as HTMLElement);
+    expect(button('Undo')).toBeTruthy();
+    if (input === 'button') click('Loop');
+    if (input === 'keyboard') mark('Loop end B');
+    if (input === 'tap') tapBracket('Loop start A');
+    if (input === 'drag') {
+      const edge = screen.getByRole('slider', { name: 'Loop start A' });
+      fireEvent.pointerDown(edge, { pointerId: 2, clientX: 0 });
+      fireEvent.pointerMove(edge, { pointerId: 2, clientX: 40 });
+    }
+    expect(screen.queryByText('Undo')).toBeNull();
+  });
+});

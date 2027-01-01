@@ -27,6 +27,7 @@ export interface FillBarProps {
   waiting?: boolean;
   turned?: boolean;
   held?: boolean;
+  editing?: boolean;
   /** Over a YouTube picture: filled here, called by the screen. */
   tapRef?: MutableRefObject<YoutubeTaps | null>;
   onPick?: (row: FillSection | null) => void;
@@ -85,6 +86,7 @@ export function FillBar({
   waiting = false,
   turned = false,
   held = false,
+  editing = false,
   tapRef,
   onPick = ignore,
   onSkip,
@@ -135,10 +137,13 @@ export function FillBar({
     loop !== null && Math.abs(loop.start - row.start) < SECTION_EPS && Math.abs(loop.end - row.end) < SECTION_EPS;
   // The chosen name can be an own section inside a longer found one.
   const current = sections.find((row) => row.id === chosen && isLooping(row)) ?? sectionNow(sections, time);
-  // A bracket in hand is a newer wish than the loop before it.
+  // Removal and section selection change the points and issue a new Undo together.
+  // Only a subsequent edit invalidates that offer. Seeking also holds the rail.
+  const previousUndo = useRef(undo);
   useEffect(() => {
-    if (held) setUndo(null);
-  }, [held, setUndo]);
+    if (undo && (editing || undo === previousUndo.current)) setUndo(null);
+    previousUndo.current = undo;
+  }, [points?.a, points?.b, editing, undo, setUndo]);
 
   const step = !points ? undefined : (next ?? 'set');
   const lastStep = useRef(step);
@@ -235,7 +240,7 @@ export function FillBar({
     const own =
       whole &&
       !sections.some((s) => Math.abs(s.start - whole.start) < SECTION_EPS && Math.abs(s.end - whole.end) < SECTION_EPS);
-    if (!looping && own && onUndoLoop) setUndo({ text: 'Loop replaced.', was: whole });
+    setUndo(!looping && own && onUndoLoop ? { text: 'Loop replaced.', was: whole } : null);
     onSection?.(row.start, row.end, looping);
     setAnnouncement(looping ? row.title : `${row.title}, looping`);
     show();

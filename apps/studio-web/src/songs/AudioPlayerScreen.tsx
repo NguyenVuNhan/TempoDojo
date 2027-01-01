@@ -356,7 +356,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         </section>
         {filling ? <FillBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
           loopText={player ? loopWords(a, b, draft) : undefined} onRemoveLoop={a !== null ? clearLoop : undefined}
-          touch="ours" turned={fill.turned} held={trackHeld} onPick={setLit} onSkip={duration > 0 ? skip : undefined}
+          touch="ours" turned={fill.turned} held={trackHeld} editing={draft !== null} onPick={setLit} onSkip={duration > 0 ? skip : undefined}
           click={click} onClickTrack={onClickTrack} onExit={fill.exit} onSettings={() => setSheet('all')}
           points={{ a, b }} onMark={player ? mark : undefined} onUndoLoop={undoLoop} percent={percent}
           notice={failure || short || undefined} sections={fillSections(null, current.sections, duration)} time={time} duration={duration}

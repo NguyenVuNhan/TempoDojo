@@ -47,7 +47,8 @@ const openSheet = (name: 'Speed' | 'Song options') =>
   fireEvent.click(screen.getByRole('button', { name: name === 'Speed' ? /^Speed/ : name }));
 
 /** A tap on a bracket, without a drag, puts it at the current time. */
-const mark = (edge: 'A' | 'B') => {
+const mark = async (edge: 'A' | 'B') => {
+  await looks();
   const bracket = screen.getByRole('slider', { name: edge === 'A' ? 'Loop start A' : 'Loop end B' });
   fireEvent.pointerDown(bracket, { pointerId: 1, clientX: 40 });
   fireEvent.pointerUp(bracket, { pointerId: 1, clientX: 40 });
@@ -85,9 +86,9 @@ describe('YoutubePlayerScreen', () => {
   it('shifts a held loop without changing its duration or seeking', async () => {
     const { video } = await setup();
     video.t = 20;
-    mark('A');
+    await mark('A');
     video.t = 80;
-    mark('B');
+    await mark('B');
     const rail = screen.getByRole('slider', { name: 'Loop start A' }).parentElement!;
     vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 240, 52));
     fireEvent.pointerDown(rail, { clientX: 40 });
@@ -102,9 +103,9 @@ describe('YoutubePlayerScreen', () => {
   it('a slow swipe scrubs and leaves the loop alone, wherever it starts', async () => {
     const { video } = await setup();
     video.t = 20;
-    mark('A');
+    await mark('A');
     video.t = 80;
-    mark('B');
+    await mark('B');
     const rail = screen.getByRole('slider', { name: 'Loop start A' }).parentElement!;
     vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 240, 52));
     for (const [from, to] of [[40, 60], [200, 180]]) {
@@ -137,9 +138,9 @@ describe('YoutubePlayerScreen', () => {
   it('sets A and B from the video time, in order', async () => {
     const { video } = await setup();
     video.t = 92.4;
-    mark('A');
+    await mark('A');
     video.t = 65;
-    mark('B');
+    await mark('B');
     expect(screen.getByText('A 1:05 · B 1:32')).toBeTruthy();
   });
 
@@ -147,9 +148,9 @@ describe('YoutubePlayerScreen', () => {
     const { video } = await setup();
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     video.t = 65;
-    mark('A');
+    await mark('A');
     video.t = 68;
-    mark('B');
+    await mark('B');
     await waitFor(() => expect(video.seek).toHaveBeenLastCalledWith(65));
     await looks();
     // Setting B only starts the loop: nothing has been played through yet.
@@ -166,9 +167,9 @@ describe('YoutubePlayerScreen', () => {
   it('a late jump back to A is one pass, not one per look', async () => {
     const { video } = await setup();
     video.t = 10;
-    mark('A');
+    await mark('A');
     video.t = 12;
-    mark('B');
+    await mark('B');
     video.t = 10;
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     await looks();
@@ -184,9 +185,9 @@ describe('YoutubePlayerScreen', () => {
   it('jumping past the end of the loop is not a pass, and another loop counts from 1', async () => {
     const { video } = await setup();
     video.t = 10;
-    mark('A');
+    await mark('A');
     video.t = 12;
-    mark('B');
+    await mark('B');
     video.t = 10;
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     await looks();
@@ -203,7 +204,7 @@ describe('YoutubePlayerScreen', () => {
   it('a loop to the end of the video repeats, and the log sees one unbroken stretch', async () => {
     const { video, onTransport } = await setup();
     video.t = 238;
-    mark('A');
+    await mark('A');
     fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop start A' }), { key: 'ArrowLeft' });
     fireEvent.click(screen.getByRole('button', { name: 'Play' }));
     await looks();
@@ -245,9 +246,9 @@ describe('YoutubePlayerScreen', () => {
   it('with a BPM, each pass counts in one bar on the click before the video plays', async () => {
     const { video, engine } = await setup({ bpm: 100, lastPercent: 50 });
     video.t = 10;
-    mark('A');
+    await mark('A');
     video.t = 12;
-    mark('B');
+    await mark('B');
     openSheet('Song options');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Count-in' }));
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
@@ -275,9 +276,9 @@ describe('YoutubePlayerScreen', () => {
     openSheet('Speed');
     expect(screen.getByText('Set A and B on the timeline to start the trainer.')).toBeTruthy();
     video.t = 1;
-    mark('A');
+    await mark('A');
     video.t = 3;
-    mark('B');
+    await mark('B');
     expect(video.setRate).toHaveBeenLastCalledWith(0.5);
     video.t = 1;
     act(() => video.emitPlaying(true));
@@ -375,13 +376,13 @@ describe('YoutubePlayerScreen loop brackets and tap', () => {
     expect(screen.getByText('Tap or drag A to loop')).toBeTruthy();
     expect(screen.getByRole('checkbox', { name: 'Loop' })).toHaveProperty('disabled', true);
     video.t = 10;
-    mark('A');
+    await mark('A');
     expect(screen.getByText('Now tap or drag B')).toBeTruthy();
     video.t = 10.4;
-    mark('B');
+    await mark('B');
     expect(screen.getByText('A 0:10 · B –')).toBeTruthy();
     video.t = 20;
-    mark('B');
+    await mark('B');
     expect(screen.getByRole('checkbox', { name: 'Loop' })).toHaveProperty('checked', true);
     expect(screen.queryByText('Now tap or drag B')).toBeNull();
   });

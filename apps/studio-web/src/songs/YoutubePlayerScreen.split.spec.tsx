@@ -93,7 +93,8 @@ const setup = async (opts: SetupOptions = {}) => {
 const openSheet = (name: 'Speed' | 'Song options') =>
   fireEvent.click(screen.getByRole('button', { name: name === 'Speed' ? /^Speed/ : name }));
 
-const mark = (edge: 'A' | 'B') => {
+const mark = async (edge: 'A' | 'B') => {
+  await looks();
   const bracket = screen.getByRole('slider', { name: edge === 'A' ? 'Loop start A' : 'Loop end B' });
   fireEvent.pointerDown(bracket, { pointerId: 1, clientX: 40 });
   fireEvent.pointerUp(bracket, { pointerId: 1, clientX: 40 });
@@ -208,9 +209,9 @@ describe('YoutubePlayerScreen with split', () => {
   it('hands A and B to the player, updates when B moves, and clears to null when switched off', async () => {
     const { player } = await setup();
     player.t = 20;
-    mark('A');
+    await mark('A');
     player.t = 80;
-    mark('B');
+    await mark('B');
     expect(player.setLoop).toHaveBeenLastCalledWith({ a: 20, b: 80 });
 
     fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop end B' }), { key: 'ArrowRight' });

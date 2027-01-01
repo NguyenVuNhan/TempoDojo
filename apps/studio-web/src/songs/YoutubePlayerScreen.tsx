@@ -818,10 +818,8 @@ export function YoutubePlayerScreen({
   }, [pollMs]);
 
   const sendTo = (time: number) => {
-    if (filling) {
-      requested.current = { time, at: performance.now() };
-      setClock((c) => ({ ...c, time }));
-    } else requested.current = null;
+    requested.current = { time, at: performance.now() };
+    setClock((c) => ({ ...c, time: roundTenth(time) }));
     ask(videoRef.current, time);
   };
 
@@ -929,7 +927,8 @@ export function YoutubePlayerScreen({
 
   /** Puts one edge at the current time. A mark past the other edge swaps them; B completes the loop. */
   const handleMark = (edge: 'a' | 'b') => {
-    const t = roundTenth(videoRef.current?.time() ?? 0);
+    // Capture the displayed position. A late or failed seek must never move a mark.
+    const t = clock.time;
     const other = edge === 'a' ? pointB : (pointA ?? 0);
     if (other === null) {
       setPointA(t);
@@ -1510,6 +1509,7 @@ export function YoutubePlayerScreen({
           waiting={waiting}
           turned={fill.turned}
           held={trackHeld}
+          editing={draft !== null}
           onPick={setLit}
           onSkip={ready && !unavailable && clock.duration > 0 ? skip : undefined}
           playing={playing}

@@ -71,7 +71,8 @@ const setup = async ({ song: patch = {}, withSplit = false }: SetupOptions = {})
   return { ...f, song, library, engine, splitPlayer, split, unmount: r.unmount };
 };
 
-const mark = (edge: 'A' | 'B') => {
+const mark = async (edge: 'A' | 'B') => {
+  await looks();
   const bracket = screen.getByRole('slider', { name: edge === 'A' ? 'Loop start A' : 'Loop end B' });
   fireEvent.pointerDown(bracket, { pointerId: 1, clientX: 40 });
   fireEvent.pointerUp(bracket, { pointerId: 1, clientX: 40 });
@@ -95,7 +96,7 @@ describe('YoutubePlayerScreen remove loop ✕', () => {
   it('shows ✕ after B in the readout and in the head line when only A is set, clears it, and focuses Play', async () => {
     const { video, library } = await setup();
     video.t = 12;
-    mark('A');
+    await mark('A');
 
     const readout = document.querySelector('.yt-readout') as HTMLElement;
     const head = document.querySelector('.song-head') as HTMLElement;
