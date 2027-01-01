@@ -101,6 +101,32 @@ button {
   user-select: none;
 }
 
+#load-error {
+  position: fixed;
+  z-index: 1000;
+  top: 40%;
+  inset-inline: 16px;
+  margin: auto;
+  max-width: 24rem;
+  padding: 16px;
+  background: var(--panel);
+  color: var(--fg);
+  border: 1px solid var(--amber-edge);
+  border-radius: var(--radius);
+}
+
+#load-error p {
+  margin: 0 0 12px;
+}
+
+#load-error button {
+  min-height: 48px;
+  padding: 0 16px;
+  background: var(--amber-fill);
+  color: var(--amber);
+  border: 1px solid var(--amber-edge);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
