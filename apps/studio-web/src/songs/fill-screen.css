@@ -510,6 +510,44 @@ button.fill-access:focus-visible {
   }
 }
 
+/*
+ * With YouTube's button: its title and its bottom row stay free, our bar lies just above that row,
+ * and nothing of ours takes a touch in the middle of the picture.
+ */
+.song-screen[data-fill='true'][data-touch='youtube'] .fill-strip {
+  top: calc(60px + var(--fill-safe-top));
+  bottom: calc(58px + var(--fill-safe-bottom));
+  padding-block: 0;
+}
+
+.song-screen[data-fill='true'][data-touch='youtube'] .fill-left {
+  padding-bottom: 52px;
+}
+
+.hud-screen.song-screen[data-fill='true'][data-touch='youtube'] > .deck {
+  bottom: calc(58px + var(--fill-safe-bottom));
+}
+
+.song-screen[data-fill='true'][data-touch='youtube'] .fill-scrim {
+  background:
+    linear-gradient(to right, rgb(0 0 0 / 0.78), transparent 24%),
+    linear-gradient(to left, rgb(0 0 0 / 0.78), transparent 18%);
+}
+
+.song-screen[data-fill='true'][data-touch='youtube'] .fill-count {
+  top: 0;
+  bottom: 50%;
+}
+
+.song-screen[data-fill='true'][data-touch='youtube'] .fill-notice {
+  bottom: 52px;
+  max-height: calc(100% - 100px);
+}
+
+.song-screen[data-fill='true'][data-touch='youtube'] button.fill-access:focus-visible {
+  top: calc(60px + var(--fill-safe-top));
+}
+
 .fill-settings {
   display: grid;
   gap: 8px;

@@ -12,6 +12,7 @@ interface YTPlayer {
   mute(): void;
   unMute(): void;
   isMuted(): boolean;
+  getIframe(): unknown;
   destroy(): void;
 }
 
@@ -47,6 +48,12 @@ let apiPromise: Promise<void> | null = null;
 
 /** Without an answer from YouTube by now, the video is not coming. */
 const LOAD_TIMEOUT_MS = 15_000;
+/** How often to look whether a finger took the focus into the video's frame. */
+const TAP_LOOK_MS = 50;
+/** Right after a key, the focus in the frame is the keyboard's and stays there. */
+const KEY_MS = 800;
+/** How soon buffering follows the pause that YouTube's own skip begins with. */
+const SKIP_PAUSE_MS = 150;
 
 /** YouTube's loader refuses to run twice, so a stuck one has to go before a second try can work. */
 function forgetApi(): void {
@@ -100,6 +107,46 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
   let quiet = false;
   let unmuteAfter = false;
   let silent = false;
+  /** YouTube does not tell about taps; one moves the focus into its frame, which we can see. */
+  const tapListeners = new Set<() => void>();
+  /** A pause not yet passed on, in case it is only the start of a skip. */
+  let stopping: ReturnType<typeof setTimeout> | undefined;
+  const stopped = () => {
+    for (const cb of listeners) cb(false);
+  };
+  let looking: ReturnType<typeof setInterval> | undefined;
+  let catcher: HTMLElement | null = null;
+  let keyAt = -Infinity;
+  const onKey = () => {
+    keyAt = performance.now();
+  };
+  const look = () => {
+    const frame = isReady ? player?.getIframe() : null;
+    if (!catcher || !frame || document.activeElement !== frame || performance.now() - keyAt < KEY_MS) return;
+    catcher.focus({ preventScroll: true });
+    if (document.activeElement === frame) return;
+    for (const cb of tapListeners) cb();
+  };
+  const stopLooking = () => {
+    if (looking === undefined) return;
+    clearInterval(looking);
+    looking = undefined;
+    window.removeEventListener('keydown', onKey, true);
+    catcher?.remove();
+    catcher = null;
+  };
+  const startLooking = () => {
+    if (looking !== undefined || destroyed) return;
+    // Focusable by script only, so it never counts as a control reached by keyboard.
+    catcher = document.createElement('span');
+    catcher.tabIndex = -1;
+    catcher.style.position = 'absolute';
+    catcher.style.outline = 'none';
+    el.appendChild(catcher);
+    window.addEventListener('keydown', onKey, true);
+    looking = setInterval(look, TAP_LOOK_MS);
+  };
+
   const endQuiet = () => {
     if (!quiet) return;
     quiet = false;
@@ -139,12 +186,16 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
                 }
                 return;
               }
+              clearTimeout(stopping);
               if (event.data === 1) {
                 started = true;
                 for (const cb of listeners) cb(true);
+              } else if (event.data === 2 && tapListeners.size) {
+                // YouTube's double tap says paused, buffering, playing: the video never stopped.
+                stopping = setTimeout(stopped, SKIP_PAUSE_MS);
               } else if (event.data === 2 || event.data === 0) {
                 if (event.data === 0) for (const cb of endedListeners) cb();
-                for (const cb of listeners) cb(false);
+                stopped();
               }
             },
             onPlaybackRateChange: (event) => {
@@ -236,6 +287,14 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
         errorListeners.delete(cb);
       };
     },
+    onTap(cb: () => void): () => void {
+      tapListeners.add(cb);
+      startLooking();
+      return () => {
+        tapListeners.delete(cb);
+        if (!tapListeners.size) stopLooking();
+      };
+    },
     destroy() {
       destroyed = true;
       isReady = false;
@@ -243,6 +302,9 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
       errorListeners.clear();
       endedListeners.clear();
       rateListeners.clear();
+      tapListeners.clear();
+      stopLooking();
+      clearTimeout(stopping);
       clearTimeout(timer);
       player?.destroy();
       player = null;

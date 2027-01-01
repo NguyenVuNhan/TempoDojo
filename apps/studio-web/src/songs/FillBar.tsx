@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { FillSections, SECTION_EPS, sectionNow, type FillSection } from './FillSections';
 import { SectionDock } from './SectionDock';
 import { useFillTouch } from './useFillTouch';
@@ -9,6 +9,8 @@ export interface FillBarProps {
   touch?: 'ours' | 'youtube' | 'sheet';
   turned?: boolean;
   held?: boolean;
+  /** With YouTube's button: filled here, called for each tap in its picture. */
+  tapRef?: MutableRefObject<(() => void) | null>;
   onPick?: (row: FillSection | null) => void;
   onSkip?: (seconds: number) => void;
   onToggle: () => void;
@@ -42,6 +44,8 @@ export interface FillBarProps {
 }
 
 const ignore = () => undefined;
+/** A play or pause this close to a tap came from that tap. */
+const PLAY_TAP_MS = 700;
 
 /** Fullscreen controls shared by the picture, recordings and drum sheet. */
 export function FillBar({
@@ -49,6 +53,7 @@ export function FillBar({
   touch = 'ours',
   turned = false,
   held = false,
+  tapRef,
   onPick = ignore,
   onSkip,
   onToggle,
@@ -86,7 +91,7 @@ export function FillBar({
   if (listOpen && !showList) setListOpen(false);
 
   const sheet = touch === 'sheet';
-  const { shown, show, layer, skipped, skip } = useFillTouch({
+  const { shown, show, toggle, layer, skipped, skip } = useFillTouch({
     playing,
     turned,
     sheet,
@@ -97,6 +102,19 @@ export function FillBar({
   useEffect(() => {
     if (showList || sheetOpen || held) show();
   }, [showList, sheetOpen, held, show]);
+
+  // YouTube's button plays and pauses by itself; the tap on it must not hide what that change showed.
+  const played = useRef({ playing, at: -Infinity });
+  useEffect(() => {
+    if (played.current.playing !== playing) played.current = { playing, at: performance.now() };
+  }, [playing]);
+  useEffect(() => {
+    if (touch !== 'youtube' || !tapRef) return;
+    tapRef.current = () => (performance.now() - played.current.at < PLAY_TAP_MS ? show() : toggle());
+    return () => {
+      tapRef.current = null;
+    };
+  }, [touch, tapRef, show, toggle, playing]);
 
   useEffect(() => {
     if (sheet || sheetOpen || !onSkip) return;

@@ -22,6 +22,8 @@ export interface VideoPlayer {
   onEnded?(cb: () => void): () => void;
   /** Fires when the video fails after it was ready, for example because embedding is not allowed. */
   onError?(cb: () => void): () => void;
+  /** A finger went into the picture. Where is not known. */
+  onTap?(cb: () => void): () => void;
   destroy(): void;
 }
 
