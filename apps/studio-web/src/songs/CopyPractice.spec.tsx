@@ -53,6 +53,22 @@ async function mark(player: FakeVideoPlayer, a: number, b: number) {
   press('Mark this beat');
 }
 
+// Clicks outside act and answers at the first sight of the button: before any effect that still waits.
+async function atFirstSight(click: () => void, name: string) {
+  const flags = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean };
+  flags.IS_REACT_ACT_ENVIRONMENT = false;
+  const shown = new Promise<void>((done) => {
+    new MutationObserver((_, observer) => {
+      if (!screen.queryByRole('button', { name })) return;
+      observer.disconnect();
+      done();
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  click();
+  await shown;
+  flags.IS_REACT_ACT_ENVIRONMENT = true;
+}
+
 it('skipKeepsBoth', async () => {
   const { songs, video, openLocal, opened } = await setup();
   await mark(video, 12, 112);
@@ -238,4 +254,22 @@ it('says when there is nothing new to copy', async () => {
   await mark(openLocal.mock.results[1].value, 9, 109);
   expect(screen.getByText('Nothing new to copy.')).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Copy practice' })).toBeNull();
+});
+
+it('keeps a position chosen as soon as the reopened video shows its controls', async () => {
+  const { video, openLocal } = await setup();
+  await mark(video, 12, 112);
+  await waitFor(() => expect(openLocal).toHaveBeenCalledTimes(2));
+  await mark(openLocal.mock.results[1].value, 9, 110);
+  await atFirstSight(() => screen.getAllByRole('button', { name: /Mark again/ })[1].click(), 'Mark this beat');
+  fireEvent.change(screen.getByLabelText('Position'), { target: { value: '113' } });
+  expect(video.t).toBe(113);
+  press('Mark this beat');
+  expect(await screen.findByRole('heading', { name: /Preview/ })).toBeTruthy();
+});
+
+it('has the focus on Song options as soon as that button is back', async () => {
+  await setup();
+  await atFirstSight(() => screen.getByRole('button', { name: 'Cancel' }).click(), 'Song options');
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Song options' }));
 });

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { audioBeats, DEFAULT_MIX, nextSpeed, SPEED_MAX, SPEED_MIN, trainerFor, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
@@ -94,7 +94,8 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   }, [filling]);
 
   const restoreOptions = useRef(false);
-  useEffect(() => {
+  // In the same step as the button comes back: run late, the focus would lag behind what is on screen.
+  useLayoutEffect(() => {
     if (copying) restoreOptions.current = true;
     else if (restoreOptions.current && player) {
       restoreOptions.current = false;

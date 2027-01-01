@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { copyPractice, FILE_SLACK, markSpacing, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioRepository } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
@@ -145,7 +145,8 @@ function Marker({ from, to, players: { video, openLocal }, audio, onCopy, marks,
 
   const previous = marks[index];
   const rate = result && !result.drift ? from.lastPercent / 100 : 1;
-  useEffect(() => {
+  // Before anyone can touch the new controls: run late, it would take back what they chose.
+  useLayoutEffect(() => {
     heading.current?.focus();
     chosen.current = previous;
     setInvalid(false);
