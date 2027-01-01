@@ -64,6 +64,8 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 
 **The bar** lies at the lowest edge: the line 6 px above it, a 10 px dot, 12 px brackets, 48 px for the finger from the edge up, the full width, and a dark edge 13 px high. Loop and Exit stand 60 px up. The video is never made smaller. With an inset at the bottom and a YouTube picture, the bar keeps its earlier place, 60 px up and ending before Exit; with no picture it is the edge plus the inset.
 
+**On the drum sheet** the loop’s words and × lie over the notes while the controls show, and go with them; the top buttons stay 14 px down. **Split songs** have our layer and Play from the start, because only our Play can start their sound.
+
 **A loop** is made as on the normal page: both brackets show from the start, paler until set; tap one to put it where the song is, or drag it; B starts the loop. Beside Loop stand “Tap or drag A to loop”, then “A 0:25” with “Now tap or drag B”, then “A 0:25 · B 0:33”, with × (“Remove loop”). The times move along while a bracket is dragged. During a count-in × does what the page’s does. The label above a dragged bracket does not show.
 
 **Over a YouTube picture:** our layer leaves the top and bottom 60 px to YouTube, so its title and links work once our controls are gone. None of our buttons lies on one of YouTube’s. Adverts must stay usable, so for a song with YouTube’s sound our layer and Play come only once the song’s own clock has moved, and go while YouTube says it plays but the clock stands for 1 s.

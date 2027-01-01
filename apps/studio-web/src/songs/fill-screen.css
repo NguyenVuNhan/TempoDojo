@@ -219,6 +219,11 @@ button.fill-access:focus-visible {
 }
 
 /* The two sides. Only their buttons and the notice take touches. */
+/* The drum sheet has no YouTube title to keep free; lower down, Play would lie on Drums. */
+.song-screen[data-fill='true'][data-sheet='true'] .fill-strip {
+  top: calc(14px + var(--fill-safe-top));
+}
+
 /* Over YouTube with an inset the bar stands 60 px up: Loop goes above it. */
 .song-screen[data-fill='true'][data-picture='youtube'] .fill-strip {
   --fill-lift: min(calc(var(--fill-safe-bottom) * 1000), 52px);
