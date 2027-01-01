@@ -15,6 +15,21 @@
   </head>
   <body>
     <div id="root"></div>
+    <div id="load-error" role="alert" hidden>
+      <p>Part of TempoDojo couldn’t load. Please try again.</p>
+      <button type="button">Reload</button>
+    </div>
+    <script>
+      // Stay available even if the entry module fails or React unmounts.
+      const loadError = document.getElementById('load-error');
+      loadError.querySelector('button').onclick = () => location.reload();
+      window.addEventListener('vite:preloadError', () => { loadError.hidden = false; });
+      window.addEventListener('error', (event) => {
+        if (event.target instanceof HTMLScriptElement && event.target.type === 'module') {
+          loadError.hidden = false;
+        }
+      }, true);
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
