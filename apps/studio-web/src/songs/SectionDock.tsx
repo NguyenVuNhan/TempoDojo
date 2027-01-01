@@ -232,13 +232,19 @@ export function SectionDock(props: SectionDockProps) {
     const nameScale =
       (parseFloat(style?.fontSize ?? '') || NAME_PX) / layout.font;
     const nameLeft = rect ? (turned ? rect.top : rect.left) : 0;
+    // The name is not always halfway up: with YouTube's button an inset moves it.
+    const nameMid = rect?.height
+      ? turned
+        ? window.innerWidth - (rect.left + rect.right) / 2
+        : (rect.top + rect.bottom) / 2
+      : height / 2;
     const nameWidth = text?.offsetWidth ?? 0;
     const focus = dockRow(layout, Math.max(held.now, 0), 0, 0).y;
     const r: Run = {
       rows: held.rows,
       els,
       layout,
-      mid: height / 2,
+      mid: nameMid,
       left: 30 + safe('left'),
       width: turned ? window.innerHeight : window.innerWidth,
       start: held.start,

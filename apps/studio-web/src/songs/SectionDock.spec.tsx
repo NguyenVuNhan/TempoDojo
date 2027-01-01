@@ -307,3 +307,16 @@ describe('SectionDock', () => {
     expect(props.onOpen).not.toHaveBeenCalledWith(true);
   });
 });
+
+it('opens the names out of where the name stands, also off the middle', () => {
+  setup();
+  const label = name().querySelector('span')!;
+  vi.spyOn(label, 'getBoundingClientRect').mockReturnValue({ left: 40, right: 140, top: 140, bottom: 160, width: 100, height: 20 } as DOMRect);
+  hold();
+  wait(16);
+  // The first picture: every name is still close to the name button, at 150.
+  for (const el of names()) {
+    const y = Number(/translate3d\([^,]+, ([-\d.]+)px/.exec(el.style.transform)?.[1]);
+    expect(Math.abs(y - 150)).toBeLessThan(55);
+  }
+});
