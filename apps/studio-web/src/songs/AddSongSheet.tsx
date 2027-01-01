@@ -2,7 +2,6 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { parseYoutubeId } from '@tempodojo/core-songlab';
 import { Sheet } from '@tempodojo/ui-kit';
 import { DuplicateAudioError } from '@tempodojo/storage';
-import { audioEnabled } from './audio-import';
 import { IMPORT_MESSAGES, SongImportError } from './types';
 import { videoTitle } from './video-title';
 
@@ -22,7 +21,6 @@ export function AddSongSheet(props: AddSongSheetProps) {
 }
 
 function AddSongForm({ onClose, onAdd, importFile, onExisting, fetchTitle = defaultFetchTitle }: AddSongSheetProps) {
-  const audio = audioEnabled();
   const [duplicate, setDuplicate] = useState<string | null>(null);
   const [url, setUrl] = useState('');
   const [title, setTitle] = useState('');
@@ -142,12 +140,12 @@ function AddSongForm({ onClose, onAdd, importFile, onExisting, fetchTitle = defa
               onChange={(event) => {
                 const file = event.target.files?.[0];
                 event.target.value = '';
-                if (file && !busy) void save((signal) => audio ? importFile(file, signal) : importFile(file), audio);
+                if (file && !busy) void save((signal) => importFile(file, signal), true);
               }}
             />
             <span>Choose a file</span>
           </label>
-          <p className="songs-hint">{audio ? 'MP3, WAV, Guitar Pro, MusicXML or PDF' : 'Guitar Pro, MusicXML or PDF'}</p>
+          <p className="songs-hint">MP3, WAV, Guitar Pro, MusicXML or PDF</p>
         </div>
       </form>
     </Sheet>

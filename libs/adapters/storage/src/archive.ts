@@ -27,6 +27,7 @@ export type Job = {
 export type Restore = {
   exportedAt: number;
   missing: number;
+  withoutMusic: number;
   apply(): Promise<void>;
   discard(): Promise<void>;
 };
@@ -41,7 +42,7 @@ export interface ArchivePort {
     mode: BackupMode,
     sink: WritableStream<Uint8Array>,
     job: Job,
-  ): Promise<void>;
+  ): Promise<{ /** Songs that went without their music although it was wanted. */ missing: number }>;
   stage(parts: File[], job: Job): Promise<Restore>;
 }
 
@@ -101,6 +102,8 @@ async function plan(r: Repositories, mode: BackupMode, signal: AbortSignal) {
   const counts = emptyCounts();
   const payloads: Payload[] = [];
   const originals = new Set<string>();
+  // The stored file each song plays, when its music is wanted.
+  const music: string[] = [];
   let bytes = 0,
     total = 0;
   for await (const [kind, value] of metadata(r)) {
@@ -132,6 +135,7 @@ async function plan(r: Repositories, mode: BackupMode, signal: AbortSignal) {
         check(song.fileId && song.audio);
         const key = song.fileId;
         const { sha256, size } = song.audio;
+        music.push(key);
         if (!originals.has(key) && (await r.audio.open(key))) {
           originals.add(key);
           payloads.push({
@@ -149,7 +153,7 @@ async function plan(r: Repositories, mode: BackupMode, signal: AbortSignal) {
     }
     limit(payloads.length + 2 <= limits.entries);
   }
-  return { mode, counts, bytes, payloads };
+  return { mode, counts, bytes, payloads, music };
 }
 function layout(
   { mode, counts, bytes }: Awaited<ReturnType<typeof plan>>,
@@ -288,6 +292,10 @@ export function createArchive(r: Repositories, reindex: Reindex): ArchivePort {
         job.progress(done, done);
         signal.throwIfAborted();
         await output.close();
+        const packed = new Set(payloads.map((p) => p.name));
+        return {
+          missing: found.music.filter((key) => !packed.has('audio/' + key)).length,
+        };
       } catch (error) {
         await output.abort(error).catch(() => undefined);
         signal.throwIfAborted();

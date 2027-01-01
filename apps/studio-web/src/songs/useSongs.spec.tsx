@@ -27,6 +27,22 @@ const code = async (p: Promise<unknown>) => {
 };
 
 describe('useSongs', () => {
+  it.each<[string, (library: ReturnType<typeof useSongs>, song: Song) => Promise<void>]>([
+    ['a practice change', (l, s) => l.update({ ...s, lastPercent: 60 })],
+    ['a new name', (l, s) => l.rename(s.id, 'Other')],
+    ['opening it', (l, s) => l.touch(s.id)],
+    ['found facts', (l, s) => l.fill(s.id, { bpm: 90 })],
+    ['a split', (l, s) => l.setStem(s.id, null)],
+    ['found sections', (l, s) => l.setFound(s.id, () => null)],
+  ])('does not bring back a song removed elsewhere through %s', async (_, edit) => {
+    const song = songRow('a', { found: { sections: [] } as never });
+    const { hook, repos } = await setup({}, memorySongRepos([song]));
+    await repos.songs.remove('a');
+    await act(() => edit(hook.result.current, song));
+    expect(await repos.songs.get('a')).toBeUndefined();
+    expect(hook.result.current.songs).toEqual([]);
+  });
+
   it('lists stored songs, last opened first', async () => {
     const seed = memorySongRepos([songRow('a', { lastOpenedAt: 10 }), songRow('b', { lastOpenedAt: 90 })]);
     const { hook } = await setup({}, seed);

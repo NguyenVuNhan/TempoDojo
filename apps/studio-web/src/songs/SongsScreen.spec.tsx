@@ -28,7 +28,7 @@ const pick = (label: string, name: string, content: BlobPart = new Uint8Array([1
 describe('SongsScreen', () => {
   it('empty library explains what to add', async () => {
     await setup();
-    expect(screen.getByText('Add a Guitar Pro file, a PDF or a YouTube link to practise along with a song.')).toBeTruthy();
+    expect(screen.getByText('Add an MP3, WAV, Guitar Pro file, MusicXML, PDF or YouTube link to practise along with a song.')).toBeTruthy();
     expect(screen.getByText('0 songs')).toBeTruthy();
   });
 

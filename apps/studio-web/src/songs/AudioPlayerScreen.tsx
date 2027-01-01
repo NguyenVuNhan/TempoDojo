@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { audioBeats, DEFAULT_MIX, nextSpeed, SPEED_MAX, SPEED_MIN, trainerFor, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
@@ -29,8 +29,15 @@ import type { YoutubePlayerScreenProps } from './YoutubePlayerScreen';
 import './song-player.css';
 import './audio-player.css';
 
+const CopyPractice = /* @__PURE__ */ lazy(() => import('./CopyPractice')
+  .catch(() => ({ default: NotLoaded })));
+
+function NotLoaded(_: unknown) {
+  return <p role="alert">{IMPORT_MESSAGES['not-loaded']}</p>;
+}
+
 type Props = Omit<YoutubePlayerScreenProps, 'split' | 'engine'> & { audio: AudioRepository };
-type SheetName = 'all' | 'beat' | 'options' | 'speed' | 'sections' | null;
+type SheetName = 'all' | 'copy' | 'beat' | 'options' | 'speed' | 'sections' | null;
 
 export function AudioPlayerScreen(props: Props) {
   return isAudioSong(props.song) ? <Practice key={props.song.id} {...props} song={props.song} /> : null;
@@ -49,8 +56,9 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const [count, setCount] = useState<number | null>(null);
   const [cover, setCover] = useState<string>();
   const [missing, setMissing] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<false | 'unreadable-audio' | 'not-loaded'>(false);
   const [sheet, setSheet] = useState<SheetName>(null);
+  const copying = sheet === 'copy';
   const [preview, setPreview] = useState<BeatDraft | null>(null);
   const [first, setFirst] = useState<number | null>(null);
   const range = current.loop?.kind === 'time' ? current.loop : null;
@@ -82,7 +90,16 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     if (!filling) setSheet((open) => open === 'all' ? null : open);
   }, [filling]);
 
-  // Closing the docked column in fullscreen, by Done or Escape, hands the focus back to All settings.
+  const restoreOptions = useRef(false);
+  useEffect(() => {
+    if (copying) restoreOptions.current = true;
+    else if (restoreOptions.current && player) {
+      restoreOptions.current = false;
+      screenRef.current?.querySelector<HTMLButtonElement>('.song-dock-options, .fill-btn--settings')?.focus({ preventScroll: true });
+    }
+  }, [copying, player]);
+
+  // Closing the docked column in fullscreen hands the focus back to All settings.
   const wasDocked = useRef(false);
   useEffect(() => {
     if (wasDocked.current && filling && sheet === null) {
@@ -106,7 +123,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   useEffect(() => { void touch(opened.id); }, [touch, opened]);
 
   useEffect(() => {
-    if (missing) return;
+    if (missing || copying) return;
     let left = false;
     let local: AudioPlayer | undefined;
     let url: string | undefined;
@@ -114,13 +131,13 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     void audio.open(opened.fileId).then((file) => {
       if (left) return;
       if (!file) return setMissing(true);
-      if (!openLocal) return setFailed(true);
+      if (!openLocal) return setFailed('unreadable-audio');
       local = openLocal(opened, file.source, file.index);
       subscriptions.push(local.onPlaying((on) => {
         setPlaying(on);
         if (!on) setCount(null);
       }), local.onCount(setCount), local.onLoopPass(onPass));
-      if (local.onError) subscriptions.push(local.onError(() => setFailed(true)));
+      if (local.onError) subscriptions.push(local.onError((notLoaded) => setFailed(notLoaded ? 'not-loaded' : 'unreadable-audio')));
       setPlayer(local);
       void audio.cover(opened.fileId).then((blob) => {
         if (left || !blob) return;
@@ -128,7 +145,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         setCover(url);
       }).catch(() => undefined); // Artwork is optional.
     }).catch(() => {
-      if (!left) setFailed(true);
+      if (!left) setFailed('unreadable-audio');
     });
     return () => {
       left = true;
@@ -136,7 +153,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
       local?.destroy();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [audio, opened, openLocal, missing, onPass]);
+  }, [audio, opened, openLocal, missing, onPass, copying]);
 
   useEffect(() => {
     if (!player) return;
@@ -159,14 +176,18 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   useEffect(() => player?.setGrid(grid, bpm, countIn), [player, grid, bpm, countIn]);
   useEffect(() => player?.setClick(click ? mix.clickLevel : 0), [player, click, mix.clickLevel]);
   useEffect(() => player?.setRate(rate), [player, rate]);
+  const loopEnabled = sheet !== 'beat' && loopOn;
   useEffect(() => {
-    player?.setLoop(loopOn && a !== null && b !== null ? { a, b } : null);
-  }, [player, loopOn, a, b]);
+    player?.setLoop(loopEnabled && a !== null && b !== null ? { a, b } : null);
+  }, [player, loopEnabled, a, b]);
 
   function toggle() {
     setFailed(false);
     if (playing) player?.pause();
-    else player?.play();
+    else if (player) {
+      if (loopEnabled && active && (player.time() < active.startSec || player.time() >= active.endSec)) seek(active.startSec);
+      player.play();
+    }
   }
   function choose(next: number) {
     setLive(null);
@@ -219,7 +240,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const beat = bpm && oneSec !== null && time >= oneSec ? 1 + Math.floor((time - oneSec) * bpm / 60) % 4 : null;
   const duration = player?.duration() ?? 0;
   const onClickTrack = grid.length ? (on: boolean) => persist({ mix: { ...mix, click: on } }) : undefined;
-  const failure = failed && <p role="alert">{IMPORT_MESSAGES['unreadable-audio']}</p>;
+  const failure = failed && <p role="alert">{IMPORT_MESSAGES[failed]}</p>;
   // A choice in the list does what the section's mark does: pressed again, the song goes on.
   const chooseSection = (start: number, end: number, on: boolean) => on ? enable(false) : loop(start, end, true);
   const setBeat = <button type="button" className="text-button" onClick={() => {
@@ -232,6 +253,19 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     <main ref={screenRef} className="hud-screen song-screen local-recording" data-docked={sheet === 'sections' || undefined}
       data-fill={filling || undefined} data-turned={fill.turned || undefined}>
       <StatusLine />
+      {copying &&
+        <Suspense fallback={null}>
+          <CopyPractice songs={library.songs} to={current} audio={audio} players={players} onClose={close}
+            onCopy={(next) => {
+              if (next.loop !== current.loop) {
+                setFirst(null);
+                setLoopOn(true);
+                trainer.reset();
+              }
+              persist(next);
+              close();
+            }} />
+        </Suspense>}
       <header className="song-head">
         <button type="button" className="back-button" onClick={onBack}>Back</button>
         {art}
@@ -258,7 +292,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         {player && <>
           {!filling && art}
           <div className="audio-clock">
-            {count !== null ? <output aria-label="Count in">{count}</output>
+            {count !== null ? <output aria-label="Count-in">{count}</output>
               : beat !== null ? <output aria-label="Beat">{beat}</output>
               : <output aria-label="Elapsed time">{formatTime(time)}</output>}
           </div>
@@ -331,10 +365,18 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         <Sheet open={sheet === 'options'} title="Song options" onClose={close}>
           <section className="field song-options-links song-options-links--stack">
             {setBeat}
+            {library.songs.some(s => s.kind === 'youtube' && s.youtubeId) &&
+              <button type="button" className="text-button" onClick={() => {
+                player.pause();
+                setPlaying(false);
+                setPlayer(undefined);
+                setTime(0);
+                setSheet('copy');
+              }}>Copy practice from YouTube</button>}
             <label className="check">
               <input type="checkbox" disabled={!bpm} checked={countIn} onChange={(e) =>
                 persist({ audio: { ...current.audio, countIn: e.target.checked } })} />
-              <span>Count in</span>
+              <span>Count-in</span>
             </label>
             <SectionsButton found={null} own={current.sections.length} onOpen={() => setSheet('sections')} />
             {a !== null && <button type="button" className="text-button" onClick={() => {

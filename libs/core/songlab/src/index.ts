@@ -7,3 +7,4 @@ export * from './speed';
 export * from './youtube-id';
 export * from './progress';
 export * from './felt-beats';
+export * from './copy-practice';

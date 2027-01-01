@@ -24,6 +24,8 @@ export interface SongRepository {
   list(): Promise<Song[]>;
   get(id: string): Promise<Song | undefined>;
   put(s: Song): Promise<void>;
+  /** Writes an edit; false, and nothing written, when the song has been removed. */
+  replace(s: Song): Promise<boolean>;
   remove(id: string): Promise<void>;
   replaceAll(ss: Song[]): Promise<void>;
 }
@@ -56,6 +58,14 @@ export function createSongRepositoriesFromDb(db: TempoDojoDb): {
 
     async put(s: Song): Promise<void> {
       await db.songs.put(s);
+    },
+
+    async replace(s: Song): Promise<boolean> {
+      return db.transaction('rw', db.songs, async () => {
+        if (!(await db.songs.get(s.id))) return false;
+        await db.songs.put(s);
+        return true;
+      });
     },
 
     async remove(id: string): Promise<void> {

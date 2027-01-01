@@ -1,4 +1,5 @@
 export * from './db';
+export * from './quota';
 export * from './preset-repository';
 export * from './repositories';
 export * from './song-repository';

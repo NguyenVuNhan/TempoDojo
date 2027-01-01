@@ -2,12 +2,12 @@ import { fireEvent, render, screen, waitFor, within } from '@testing-library/rea
 import type { PracticeEvent } from '@tempodojo/core-practice';
 import type { Song } from '@tempodojo/core-songlab';
 import { StemError, type StemApi } from '@tempodojo/stem-player';
-import { DEFAULT_PREFS, type BackupData, type KvRepository } from '@tempodojo/storage';
+import { type ArchivePort, type KvRepository } from '@tempodojo/storage';
 import { memoryLadderRepos } from '../ladder/test-utils';
 import { FakeEngine, MemoryRepo } from '../metronome/test-utils';
 import { fakeFactories, memorySongRepos, songRow, storedFile } from '../songs/test-utils';
 import { FakeSplitPlayer, fakeStemApi, stemSong } from '../stem/test-utils';
-import { App, type AppDeps, type BackupPort } from './app';
+import { App, type AppDeps } from './app';
 
 vi.mock('../songs/video-title', () => ({ videoTitle: async () => 'Africa' }));
 
@@ -26,7 +26,7 @@ interface SetupOptions {
   storedStem?: { name: string } | { signedOut: true };
   stemApi?: ReturnType<typeof fakeStemApi>;
   youtubeStem?: Song['stem'];
-  backup?: BackupPort;
+  archive?: ArchivePort;
   usage?: AppDeps['usage'];
 }
 
@@ -75,7 +75,7 @@ const setup = (opts: SetupOptions = {}) => {
     files: songRepos.files,
     players: players.factories,
     stemApi,
-    backup: opts.backup,
+    archive: opts.archive,
     usage: opts.usage,
   };
   render(<App deps={deps} />);
@@ -94,16 +94,15 @@ const expectNoStemRequests = (api: { [K in keyof StemApi]: ReturnType<typeof vi.
   expect(api.used).not.toHaveBeenCalled();
 };
 
-const backupData: BackupData = {
-  version: 2,
-  exportedAt: new Date(2026, 10, 2, 9, 30).getTime(),
-  presets: [],
-  lastSettings: null,
-  progress: [],
-  events: [],
-  prefs: DEFAULT_PREFS,
-  songs: [],
-  files: [],
+const fakeArchive = () => {
+  const apply = vi.fn(async () => undefined);
+  const archive: ArchivePort = {
+    estimate: vi.fn(async () => 1000),
+    write: vi.fn(async () => ({ missing: 0 })),
+    stage: vi.fn(async () => ({ exportedAt: new Date(2026, 10, 2).getTime(), missing: 0, withoutMusic: 0,
+      apply, discard: vi.fn(async () => undefined) })),
+  };
+  return { archive, apply };
 };
 
 afterEach(() => {
@@ -146,18 +145,14 @@ describe('App with STEM', () => {
   });
 
   it('shows Activation code in settings between Backup and StorageLine', async () => {
-    const backup: BackupPort = {
-      exportBackup: vi.fn(async () => new Uint8Array([1])),
-      readBackup: vi.fn(async () => backupData),
-      importBackup: vi.fn(async () => undefined),
-    };
+    const { archive } = fakeArchive();
     const usage = vi.fn(async () => ({ usedBytes: 2048, quotaBytes: 1024 * 1024 }));
-    setup({ storedStem: { name: 'Max' }, backup, usage });
+    setup({ storedStem: { name: 'Max' }, archive, usage });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Weekly target' }));
     const dialog = await screen.findByRole('dialog', { name: 'Settings' });
 
-    const backupHeading = within(dialog).getByRole('heading', { name: 'Backup' });
+    const backupHeading = await within(dialog).findByRole('heading', { name: 'Backup' });
     const codeHeading = within(dialog).getByRole('heading', { name: 'Activation code' });
     const storageLine = await within(dialog).findByText('Using 2 KB of 1 MB on this device.');
 
@@ -203,16 +198,12 @@ describe('App with STEM', () => {
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     const readySong = stemSong({ id: 'stem-1', video: 'dQw4w9WgXcQ', status: 'ready' });
     const stemApi = fakeStemApi(readySong);
-    const backup: BackupPort = {
-      exportBackup: vi.fn(async () => new Uint8Array([1])),
-      readBackup: vi.fn(async () => backupData),
-      importBackup: vi.fn(async () => undefined),
-    };
+    const { archive, apply } = fakeArchive();
     const { kv, splitFactory } = setup({
       storedStem: { name: 'Max' },
       stemApi,
       youtubeStem: { id: 'stem-1', drums: false, ready: true },
-      backup,
+      archive,
     });
 
     fireEvent.click(await screen.findByRole('button', { name: 'Weekly target' }));
@@ -220,9 +211,11 @@ describe('App with STEM', () => {
     expect(within(dialog).getByText('Active for Max.')).toBeTruthy();
 
     const file = new File([new Uint8Array([9])], 'tempodojo-backup.zip', { type: 'application/zip' });
-    fireEvent.change(within(dialog).getByLabelText('Import backup'), { target: { files: [file] } });
+    fireEvent.change(await within(dialog).findByLabelText('Import backup'), { target: { files: [file] } });
 
-    await waitFor(() => expect(backup.importBackup).toHaveBeenCalledWith(backupData));
+    await waitFor(() => expect(apply).toHaveBeenCalled());
+    const restored = await screen.findByRole('dialog', { name: 'Backup restored.' });
+    fireEvent.click(within(restored).getByRole('button', { name: 'Done' }));
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Settings' })).toBeNull());
 
     fireEvent.click(await screen.findByRole('button', { name: 'Weekly target' }));

@@ -8,10 +8,11 @@ import { strToU8, unzipSync, zipSync } from 'fflate';
 import { sha256 } from '@noble/hashes/sha2.js';
 import { bytesToHex } from '@noble/hashes/utils.js';
 import { createHash } from 'node:crypto';
-import type { AudioIndex, AudioSong } from '@tempodojo/core-songlab';
+import { copyPractice, type AudioIndex, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import {
   createDexieRepositories,
   exportBackup,
+  readBackup,
   createArchive,
   type BackupMode,
 } from './index';
@@ -673,3 +674,63 @@ it('stops a restore cancelled while it reads a local recording', async () => {
   ).rejects.toMatchObject({ name: 'AbortError' });
   expect(await b.db.restoreRows.count()).toBe(0);
 }, 20000);
+it('says how many songs went without their music', async () => {
+  await save(a);
+  // Two songs whose file is gone.
+  await a.songs.put({ ...song, id: 'gone', fileId: 'gone' });
+  await a.songs.put({ ...song, id: 'gone-too', fileId: 'gone' });
+  const run = (mode: BackupMode) =>
+    archive(a).write(mode, new WritableStream(), job);
+  expect(await run('with-songs')).toEqual({ missing: 2 });
+  // Leaving the music out was asked for.
+  expect(await run('without-songs')).toEqual({ missing: 0 });
+  // A damaged original stays out too.
+  await a.db.audioBlocks.toCollection().modify({ bytes: new Blob(['x']) });
+  expect(await run('with-songs')).toEqual({ missing: 3 });
+}, 20000);
+
+it('counts only own recordings among the songs without music', async () => {
+  await save(a);
+  await a.songs.put({ ...song, id: 'same-file' });
+  // A score that had already lost its file is not a song without music.
+  await a.songs.put({ ...song, kind: 'gp', id: 'gp', fileId: 'gone', audio: undefined });
+  const r = await archive(b).stage([await write('without-songs')], job);
+  expect(r.withoutMusic).toBe(2);
+  expect(r.missing).toBe(3);
+  await r.discard();
+}, 20000);
+
+it('videoTransferThenRestore keeps the copied practice and the recording', async () => {
+  const video: Song = {
+    id: 'video', title: 'Video', kind: 'youtube', youtubeId: 'vid', fileId: null, fileName: null,
+    bpm: null, lastPercent: 80, trainer: null, createdAt: 2, lastOpenedAt: null,
+    loop: { kind: 'time', startSec: 0.5, endSec: 1.5 },
+    sections: [{ id: 's', name: 'Intro', range: { kind: 'time', startSec: 0.2, endSec: 1.2 },
+      fromFile: false, exerciseId: null, bestCleanPercent: 70 }],
+  };
+  const long = { ...song, audio: { ...song.audio, frames: 4 * 44100 } };
+  await save(a, long);
+  await a.songs.put(video);
+  const { preview } = copyPractice(video, long, [[0, 0.5], [3, 3.5]], () => 'copied');
+  await a.songs.put(preview);
+  const staged = await archive(b).stage([await write()], job);
+  await staged.apply();
+  expect(await b.songs.get('song')).toEqual(preview);
+  expect(await b.songs.get('video')).toEqual(video);
+  const opened = await b.audio.open('track');
+  expect(await opened?.source.read(0, bytes.length, signal)).toEqual(bytes);
+}, 20000);
+
+it('the single-file reader says a streamed backup is newer, not damaged', async () => {
+  await save(a);
+  const made = new Uint8Array(await (await write()).arrayBuffer());
+  await expect(readBackup(made)).rejects.toMatchObject({ code: 'newer-version' });
+  await expect(readBackup(made.slice(0, 500))).rejects.toMatchObject({ code: 'newer-version' });
+});
+
+it('says newer, not damaged, for a later format with entries this version does not know', async () => {
+  const later = zipSync({ 'tempodojo.json': strToU8('{"version":4}'), 'covers/one': strToU8('x') });
+  await expect(archive(b).stage([file(later)], job)).rejects.toMatchObject({ code: 'newer-version' });
+  const same = zipSync({ 'tempodojo.json': strToU8(JSON.stringify(legacy)), 'covers/one': strToU8('x') });
+  await expect(archive(b).stage([file(same)], job)).rejects.toMatchObject({ code: 'corrupt' });
+});

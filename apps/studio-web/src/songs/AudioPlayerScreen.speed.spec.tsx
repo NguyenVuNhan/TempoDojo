@@ -16,7 +16,7 @@ afterEach(() => {
   cleanup();
   vi.useRealTimers();
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
+ 
 });
 
 async function setup(patch: Partial<Song> = {}, kv?: KvRepository) {
@@ -30,7 +30,6 @@ async function setup(patch: Partial<Song> = {}, kv?: KvRepository) {
     onLoopPass(cb: typeof pass) { pass = cb; return () => undefined; },
     onCount(cb: typeof count) { count = cb; return () => undefined; },
   });
-  vi.stubEnv('VITE_AUDIO_FILES', '1');
   const audio: AudioRepository = { open: vi.fn().mockResolvedValue({}), cover: vi.fn().mockResolvedValue(undefined), save: vi.fn(), find: vi.fn() };
   repos.audio = audio;
   function Practice() {

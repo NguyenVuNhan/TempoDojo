@@ -49,16 +49,32 @@ export function AudioBeatSheet({ player, rate, playing, bpm, oneSec, onToggle, o
             onPointerDown={(e) => { if (e.button === 0) mark(player.time()); }}
             onClick={(e) => { if (e.detail === 0) mark(player.time()); }}>One</button>
         </div>
-        <div className="beat-actions">
-          <button type="button" className="text-button" disabled={oneSec === null || oneSec <= 0}
-            onClick={() => oneSec !== null && mark(oneSec - 0.01)}>Earlier</button>
-          <output aria-label="One time">{oneSec === null ? '—' : oneSec.toFixed(2) + ' s'}</output>
-          <button type="button" className="text-button" disabled={oneSec === null || oneSec >= last}
-            onClick={() => oneSec !== null && mark(oneSec + 0.01)}>Later</button>
-        </div>
+        <BeatAdjustment time={oneSec} last={last} onChange={mark} label="One time">
+          {oneSec === null ? '—' : oneSec.toFixed(2) + ' s'}
+        </BeatAdjustment>
         <p className="deck-hint">The click keeps a steady beat. If the song speeds up, set One again.</p>
         <button type="button" className="song-name-save" disabled={bpm === null} onClick={onSave}>Save</button>
       </section>
     </Sheet>
+  );
+}
+
+interface AdjustmentProps {
+  time: number | null;
+  last: number;
+  label: string;
+  children: string;
+  onChange(time: number): void;
+}
+
+export function BeatAdjustment({ time, last, label, children, onChange }: AdjustmentProps) {
+  return (
+    <div className="beat-actions">
+      <button type="button" className="text-button" disabled={time === null || time <= 0}
+        onClick={() => time !== null && onChange(Math.max(0, time - 0.01))}>Earlier</button>
+      <output aria-label={label}>{children}</output>
+      <button type="button" className="text-button" disabled={time === null || time >= last}
+        onClick={() => time !== null && onChange(Math.min(last, time + 0.01))}>Later</button>
+    </div>
   );
 }

@@ -131,6 +131,60 @@ test('truncatedTail', async () => {
   }
 });
 
+test.each([
+  ['one stray byte', (b: Uint8Array) => Buffer.concat([b, Buffer.from([7])])],
+  ['2000 zeros', (b: Uint8Array) => Buffer.concat([b, Buffer.alloc(2000)])],
+  ['a cut last frame', (b: Uint8Array) => b.slice(0, -100)],
+])('plays an MP3 with a Xing header and %s after the sound', async (_, change) => {
+  const { info } = await reference(new Uint8Array(change(fixture('vbr-xing'))));
+  expect(info.frames).toBeGreaterThan(44100 * 2.4);
+  expect(info.frames).toBeLessThanOrEqual(44100 * 2.6);
+});
+
+test('refuses half of an MP3 with a Xing header', async () => {
+  const bytes = fixture('vbr-xing');
+  await expect(inspectAudio(new File([bytes.slice(0, bytes.length / 2)], 'half.mp3'), signal))
+    .rejects.toThrow(/MP3 or a PCM WAV/);
+});
+
+function sizes(riff: number | 'over', data?: number) {
+  const bytes = wav(2, 44100);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(4, riff === 'over' ? bytes.length : riff, true);
+  if (data !== undefined) view.setUint32(40, data, true);
+  return bytes;
+}
+
+test.each([
+  ['nothing filled in', sizes(0, 0)],
+  ['placeholders', sizes(0xffffffff, 0xffffffff)],
+  ['a total placeholder over an empty sound size', sizes(0xffffffff, 0)],
+  ['a total 8 bytes too large', sizes('over')],
+])('reads a WAV with %s in its header as far as the sound goes', async (_, bytes) => {
+  const { info } = await reference(bytes);
+  expect(info.frames).toBe(2 * 44100);
+});
+
+test('refuses a WAV that promises much more than is there', async () => {
+  await expect(inspectAudio(new File([sizes(1_000_000)], 'cut.wav'), signal)).rejects.toThrow(/MP3 or a PCM WAV/);
+});
+
+test('says the size of a too large file in MB', async () => {
+  await expect(reindexAudio({ size: 300000001, read: vi.fn() }, 'wav', signal)).rejects.toThrow('This file is 301 MB.');
+});
+
+test('cuts a very long title and drops control and direction characters', async () => {
+  const title = '\u0007A\u202e\nB ' + '\u{1F941}'.repeat(300);
+  const text = Buffer.concat([Buffer.from([3]), Buffer.from(title)]);
+  const frame = Buffer.alloc(10);
+  frame.write('TIT2');
+  frame.writeUInt32BE(text.length, 4);
+  const header = new Uint8Array([73, 68, 51, 3, 0, 0, 0, 0, (frame.length + text.length) >> 7, (frame.length + text.length) & 127]);
+  const file = new File([header, frame, text, fixture('vbr-noxing').slice(45)], 'test.mp3');
+  const result = await inspectAudio(file, signal);
+  expect(result.title).toBe('A B ' + '\u{1F941}'.repeat(196));
+});
+
 test('hugeCover', async () => {
   const tag = new Uint8Array(10 + 3 * 1024 * 1024);
   tag.set([73, 68, 51, 3, 0, 0, 1, 64, 0, 0, 65, 80, 73, 67, 0, 47, 255, 246]);
@@ -242,6 +296,20 @@ test('checks the duration from WAV frames without reading the payload', async ()
     block.set(header.subarray(offset, offset + length));
     return block;
   });
-  await expect(reindexAudio({ size, read }, 'wav', signal)).rejects.toThrow(/three hours.*10801/);
+  await expect(reindexAudio({ size, read }, 'wav', signal)).rejects.toThrow(/three hours.*181 minutes long/);
   expect(read.mock.calls.length).toBeLessThan(4);
+});
+
+test('says the reader did not load when its file cannot be fetched', async () => {
+  vi.stubGlobal('fetch', async () => { throw new TypeError('Failed to fetch'); });
+  await expect(inspectAudio(new File([wav(1)], 'a.wav'), signal)).rejects.toMatchObject({ name: 'PartNotLoaded' });
+});
+
+test('says the reader did not load when its worker script cannot start', async () => {
+  vi.stubGlobal('Worker', class {
+    onerror?: () => void;
+    terminate = terminated;
+    postMessage() { queueMicrotask(() => this.onerror?.()); }
+  });
+  await expect(inspectAudio(new File([wav(1)], 'a.wav'), signal)).rejects.toMatchObject({ name: 'PartNotLoaded' });
 });

@@ -13,6 +13,7 @@ import {
   source,
 } from './audio-repository';
 import { BACKUP_FILE, BackupError, type Repositories } from './backup';
+import { isQuota } from './quota';
 import type { Job, Reindex, Restore } from './archive';
 import type { RestoreRow, StoredAudio, TempoDojoDb } from './db';
 
@@ -187,7 +188,9 @@ const utf8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 async function directory(zip: ZipReader<unknown>) {
   const entries = new Map<string, FileEntry>();
   let metadata = 0,
-    total = 0;
+    total = 0,
+    // Judged after the header: a later format may bring other folders.
+    foreign = false;
   for await (const entry of zip.getEntriesGenerator()) {
     limit(entries.size < limits.entries);
     const name = entry.filename;
@@ -205,9 +208,10 @@ async function directory(zip: ZipReader<unknown>) {
       limit(metadata <= limits.metadata);
     } else {
       const [folder, key, ...rest] = name.split('/');
-      check((folder === 'files' || folder === 'audio') && !rest.length);
-      id(key);
-      limit(size <= limits.file);
+      if ((folder === 'files' || folder === 'audio') && !rest.length) {
+        id(key);
+        limit(size <= limits.file);
+      } else foreign = true;
     }
     entries.set(name, entry);
     total += size;
@@ -219,7 +223,7 @@ async function directory(zip: ZipReader<unknown>) {
   if (space?.quota !== undefined && space.usage !== undefined)
     if (total > space.quota - space.usage)
       throw noRoom(total - (space.quota - space.usage));
-  return { entries, total };
+  return { entries, total, foreign };
 }
 function object(value: unknown): asserts value is Record<string, unknown> {
   check(value && typeof value === 'object' && !Array.isArray(value));
@@ -364,7 +368,7 @@ async function prepare(
   job: Job,
 ) {
   const { db } = r;
-  const { entries, total } = await directory(zip);
+  const { entries, total, foreign } = await directory(zip);
   let done = 0;
   async function extract(
     name: string,
@@ -445,6 +449,7 @@ async function prepare(
   const header = manifest.finish();
   const { version, exportedAt } = header;
   if (typeof version !== 'number') throw new BackupError('not-a-backup');
+  check(!foreign);
   check(typeof exportedAt === 'number' && Number.isFinite(exportedAt));
   if (version === 3) {
     check(
@@ -512,6 +517,8 @@ async function prepare(
   // The counts prove what was written. A score that had already lost its file
   // must not cost the rest of the backup.
   let missing = 0;
+  // Own recordings only: songs that will ask for their original file.
+  let withoutMusic = 0;
   await eachStaged(db, session, 'reference', async (row) => {
     if (!(await get('file', row.value as string))) missing++;
   });
@@ -539,7 +546,10 @@ async function prepare(
     const shared = await get('audio', song.fileId);
     if (shared) {
       const staged = shared.value as Extract<StoredAudio, { ready: true }>;
-      if (staged.sha256 !== digest || staged.size !== size) missing++;
+      if (staged.sha256 !== digest || staged.size !== size) {
+        missing++;
+        withoutMusic++;
+      }
       return;
     }
     if (!entries.has(name)) {
@@ -584,6 +594,7 @@ async function prepare(
         return;
       }
       missing++;
+      withoutMusic++;
       return;
     }
     check(version === 3 && header.mode === 'with-songs');
@@ -635,7 +646,7 @@ async function prepare(
     });
   });
   check(!entries.size);
-  return { exportedAt, missing };
+  return { exportedAt, missing, withoutMusic };
 }
 
 // One row at a time: a file row can hold 300 MB. A plain loop, because apply()
@@ -729,12 +740,6 @@ function noRoom(needed?: number) {
     "There isn't enough room. Nothing changed.",
     needed,
   );
-}
-// Dexie wraps what a request or commit ran into.
-function isQuota(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const { name, inner } = error as { name?: unknown; inner?: unknown };
-  return name === 'QuotaExceededError' || (inner !== error && isQuota(inner));
 }
 function failure(error: unknown, job: Job): never {
   job.signal.throwIfAborted();

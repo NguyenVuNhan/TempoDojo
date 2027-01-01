@@ -6,12 +6,9 @@ import type { Song } from '@tempodojo/core-songlab';
 import { createStemApi, type StemApi } from '@tempodojo/stem-player';
 import {
   createDexieRepositories,
-  exportBackup,
-  importBackup,
-  readBackup,
   storageUsage,
+  type ArchivePort,
   type AudioRepository,
-  type BackupData,
   type EventRepository,
   type FileRepository,
   type SheetRepository,
@@ -32,6 +29,7 @@ import { useUpdate, type RegisterSW } from '../platform/useUpdate';
 import { usePracticeLog } from '../practice/usePracticeLog';
 import { BackupSection } from '../settings/BackupSection';
 import { CodeSection } from '../settings/CodeSection';
+import { lazyArchive } from '../settings/lazy-archive';
 import { StorageLine } from '../settings/StorageLine';
 import { GpPlayerScreen } from '../songs/GpPlayerScreen';
 import { PdfViewerScreen } from '../songs/PdfViewerScreen';
@@ -49,12 +47,6 @@ import { ModeBar } from './ModeBar';
 import { useLastTab } from './useLastTab';
 import './app.css';
 
-export interface BackupPort {
-  exportBackup(): Promise<Uint8Array>;
-  readBackup(zip: Uint8Array): Promise<BackupData>;
-  importBackup(data: BackupData): Promise<void>;
-}
-
 export interface AppDeps {
   engine: MetronomeEngineLike;
   presets: PresetRepository;
@@ -69,7 +61,7 @@ export interface AppDeps {
   /** Song players; when absent the real ones load on first use (alphaTab and pdf.js are large). */
   players?: PlayerFactories;
   stemApi?: StemApi;
-  backup?: BackupPort;
+  archive?: ArchivePort;
   usage?: () => Promise<{ usedBytes: number; quotaBytes: number } | null>;
   /** Service-worker registration; tests inject a fake. */
   registerSW?: RegisterSW;
@@ -94,11 +86,7 @@ function getDefaultDeps(): AppDeps {
       files: r.files,
       stemApi: createStemApi(),
       usage: storageUsage,
-      backup: {
-        exportBackup: () => exportBackup(r),
-        readBackup,
-        importBackup: (data) => importBackup(r, data),
-      },
+      archive: lazyArchive(r),
     };
   }
   return defaultDeps;
@@ -165,15 +153,11 @@ export function App({ deps }: { deps?: AppDeps }) {
     [setTabState],
   );
 
-  const backup = resolved.backup;
   const settingsExtra: ReactNode = (
     <>
-      {backup && (
+      {resolved.archive && (
         <BackupSection
-          exportBackup={backup.exportBackup}
-          readBackup={backup.readBackup}
-          importBackup={backup.importBackup}
-          hasAudio={library.songs.some((s) => s.kind === 'audio')}
+          archive={resolved.archive}
           onImported={() => {
             setOpenSong(null);
             setGeneration((g) => g + 1);

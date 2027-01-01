@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { DEFAULT_MIX, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioRepository } from '@tempodojo/storage';
 import { AudioPlayerScreen } from './AudioPlayerScreen';
@@ -18,7 +18,7 @@ const key = (key: string, label?: string) => fireEvent.keyDown(label ? screen.ge
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
-  vi.unstubAllEnvs();
+ 
 });
 
 async function setup(patch: Partial<Song> = {}) {
@@ -34,7 +34,6 @@ async function setup(patch: Partial<Song> = {}) {
     onCount(cb: typeof count) { count = cb; return unsubscribe; },
   });
   const openLocal = vi.fn(() => player);
-  vi.stubEnv('VITE_AUDIO_FILES', '1');
   const audio: AudioRepository = { open: vi.fn().mockResolvedValue({}), cover: vi.fn().mockResolvedValue(undefined), save: vi.fn(), find: vi.fn() };
   repos.audio = audio;
   const onTransport = vi.fn();
@@ -150,12 +149,12 @@ it('leaveDuringCount', async () => {
   expect(player.setGrid).toHaveBeenCalledWith([], 120, true);
   press('Play');
   count(4);
-  expect(screen.getByLabelText('Count in').textContent).toBe('4');
+  expect(screen.getByLabelText('Count-in').textContent).toBe('4');
   key('ArrowRight', 'Position');
-  expect(screen.queryByLabelText('Count in')).toBeNull();
+  expect(screen.queryByLabelText('Count-in')).toBeNull();
   count(3);
   press('Stop');
-  expect(screen.queryByLabelText('Count in')).toBeNull();
+  expect(screen.queryByLabelText('Count-in')).toBeNull();
   press('Play');
   count(2);
   unmount();
@@ -185,7 +184,7 @@ it('saves count in without an anchor and keeps click unavailable', async () => {
   fireEvent.change(screen.getByLabelText('Song BPM'), { target: { value: '110' } });
   press('Save');
   press('Song options');
-  fireEvent.click(screen.getByRole('checkbox', { name: 'Count in' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Count-in' }));
   press('Done');
   expect(player.setGrid).toHaveBeenLastCalledWith([], 110, true);
   expect(screen.queryByRole('button', { name: 'Click' })).toBeNull();
@@ -237,7 +236,7 @@ it('keeps the number and the present and next section in the middle of fullscree
   expect(middle().querySelector('.audio-pass')).toBeNull();
   press('Play');
   count(3);
-  expect(screen.getByLabelText('Count in').textContent).toBe('3');
+  expect(screen.getByLabelText('Count-in').textContent).toBe('3');
   expect(document.querySelector('.fill-count')).toBeNull();
   expect(player.play).toHaveBeenCalledOnce();
 });
@@ -311,4 +310,14 @@ it('turns the track with the page on an upright phone', async () => {
   } finally {
     vi.unstubAllGlobals();
   }
+});
+
+it('suspends a saved loop in Set beat, then restores it on the audio page', async () => {
+  const { player } = await setup({ loop });
+  press('Set beat');
+  expect(player.setLoop).toHaveBeenLastCalledWith(null);
+  fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Play' }));
+  expect(player.seek).not.toHaveBeenCalled();
+  press('Cancel');
+  expect(player.setLoop).toHaveBeenLastCalledWith({ a: 2, b: 3 });
 });

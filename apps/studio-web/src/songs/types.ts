@@ -27,7 +27,7 @@ export interface SongRepos {
 
 export type SongImportErrorCode =
   | 'unsupported' | 'unreadable-score' | 'unreadable-pdf' | 'bad-youtube-link'
-  | 'unreadable-audio' | 'wrong-original' | 'too-large' | 'too-long' | 'full';
+  | 'unreadable-audio' | 'not-loaded' | 'wrong-original' | 'too-large' | 'too-long' | 'full';
 
 export class SongImportError extends Error {
   constructor(public readonly code: SongImportErrorCode, detail = '') {
@@ -41,6 +41,7 @@ export class SongImportError extends Error {
 export const IMPORT_MESSAGES: Record<SongImportErrorCode, string> = {
   unsupported: 'TempoDojo opens Guitar Pro, MusicXML and PDF files.',
   'unreadable-audio': 'We couldn’t read this recording. Try an MP3 or a PCM WAV.',
+  'not-loaded': 'This part of TempoDojo didn’t load. Check your connection and try again.',
   'wrong-original': 'That’s a different file. Your practice is unchanged.',
   'too-large': 'Choose a file of 300 MB or less.',
   'too-long': 'Choose a recording of three hours or less.',
