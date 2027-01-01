@@ -18,8 +18,8 @@ import { useSoundState } from '../platform/useSoundState';
 import { useWakeLock } from '../platform/useWakeLock';
 import type { FoundTools } from '../stem/useFoundSections';
 import type { SheetTools } from '../stem/useDrumSheet';
-import { FillBar, type YoutubeTaps } from './FillBar';
-import { loopWords } from './loop-words';
+import { FillBar, type LoopWas, type YoutubeTaps } from './FillBar';
+import { loopWords, TOO_SHORT } from './loop-words';
 import { MORE_MS, skipTarget } from './useFillTouch';
 import { fillSections, type FillSection } from './FillSections';
 import { SectionClean } from './SectionClean';
@@ -34,6 +34,7 @@ import { SongName } from './SongName';
 import { SoundsSheet } from './SoundsSheet';
 import { SpeedPanel } from './SpeedPanel';
 import type { PlayerFactories, SongLibrary } from './types';
+import { useBrief } from './useBrief';
 import { useFillScreen } from './useFillScreen';
 import { useLoopTrainer } from './useLoopTrainer';
 import { useSpeedUse } from './useSpeedUse';
@@ -179,6 +180,7 @@ export function YoutubePlayerScreen({
   const saved = song.loop?.kind === 'time' ? song.loop : null;
   const [pointA, setPointA] = useState<number | null>(saved?.startSec ?? null);
   const [pointB, setPointB] = useState<number | null>(saved?.endSec ?? null);
+  const [tooShort, setTooShort] = useBrief<true>();
   const [draft, setDraft] = useState<{ a: number; b: number } | null>(null);
   const [count, setCount] = useState<number | null>(null);
   const [loopOn, setLoopOn] = useState(false);
@@ -417,6 +419,7 @@ export function YoutubePlayerScreen({
   };
 
   const setLoopPoints = (a: number, b: number) => {
+    setTooShort(null);
     setPointA(a);
     setPointB(b);
     persist({ loop: { kind: 'time', startSec: a, endSec: b } });
@@ -932,7 +935,7 @@ export function YoutubePlayerScreen({
       setPointA(t);
       return;
     }
-    if (Math.abs(t - other) < MIN_LOOP_SEC) return;
+    if (Math.abs(t - other) < MIN_LOOP_SEC) return setTooShort(true);
     setLoopPoints(Math.min(t, other), Math.max(t, other));
     if (edge === 'b') setLoopOn(true);
   };
@@ -1056,6 +1059,13 @@ export function YoutubePlayerScreen({
     setPointA(null);
     setPointB(null);
     persist({ loop: null });
+  };
+
+  const undoLoop = ({ start, end, on }: LoopWas) => {
+    setLoopPoints(start, end);
+    setLoopOn(on);
+    const time = videoRef.current?.time() ?? 0;
+    if (on && (time < start || time >= end)) seek(start);
   };
 
   const handleRemoveLoop = () => {
@@ -1283,12 +1293,13 @@ export function YoutubePlayerScreen({
   const viewButton = canShowSheet && (
     <ViewButton sheet={showingSheet} filling={filling} onSwitch={switchView} />
   );
-  const hasNotice = Boolean(note || splitNotice || sound.blocked || stalled);
+  const hasNotice = Boolean(note || splitNotice || sound.blocked || stalled || tooShort);
   const noticeContent = hasNotice ? (
     <>
       {note}
       {splitNotice}
       <SoundBanner blocked={sound.blocked} onResume={() => void sound.resume()} />
+      {tooShort && <p role="status" className="deck-hint">{TOO_SHORT}</p>}
       {stalled && (
         <p role="alert" className="deck-hint">
           The video didn&apos;t start. Check your connection, then press Play again.
@@ -1508,6 +1519,10 @@ export function YoutubePlayerScreen({
           loopDisabled={!abReady}
           onLoop={handleLoop}
           loopText={ready && !unavailable ? loopWords(pointA, pointB, draft) : undefined}
+          points={{ a: pointA, b: pointB }}
+          onMark={ready && !unavailable && clock.duration > 0 ? handleMark : undefined}
+          onUndoLoop={undoLoop}
+          percent={Math.round(effectiveRate * 100)}
           onRemoveLoop={pointA !== null && !unavailable ? clearLoop : undefined}
           drums={drums}
           onDrums={split ? handleDrums : undefined}
@@ -1520,6 +1535,14 @@ export function YoutubePlayerScreen({
           count={showingSheet ? null : count}
           notice={noticeContent}
           sections={rows}
+          onAddSection={
+            clock.duration > 0 && !sectionsOpen
+              ? () => {
+                  setAllSettingsOpen(false);
+                  setSectionsOpen(true);
+                }
+              : undefined
+          }
           time={clock.time}
           duration={clock.duration}
           loop={markLoop}
@@ -1616,6 +1639,13 @@ export function YoutubePlayerScreen({
           >
             <span>Song options</span>
           </button>
+          {!split && !note && !current.stem && (
+            <p className="deck-hint">
+              {finding
+                ? 'To switch the drums off, choose Take out the drums in the song list.'
+                : 'The drums are part of this video and can\u2019t be switched off.'}
+            </p>
+          )}
         </div>
       </Sheet>
 

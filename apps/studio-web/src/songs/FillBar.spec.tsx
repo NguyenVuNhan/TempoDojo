@@ -55,8 +55,7 @@ describe('FillBar', () => {
     expect(loop.getAttribute('aria-pressed')).toBe('true');
     expect(play.getAttribute('aria-pressed')).toBe('false');
     expect(drums.getAttribute('aria-pressed')).toBe('false');
-    expect(loop.querySelector('.fill-dot')).not.toBeNull();
-    expect(drums.querySelector('.fill-dot')).not.toBeNull();
+    expect(drums.querySelector('.fill-off')).not.toBeNull();
 
     for (const btn of [exit, settings, loop, play, drums]) {
       const svg = btn.querySelector('svg');
@@ -111,7 +110,7 @@ describe('FillBar', () => {
     rerender(<FillBar {...baseProps({ drums: undefined, onDrums: undefined, click: true, onClickTrack })} />);
     const click = within(container.querySelector('.fill-right') as HTMLElement).getByRole('button', { name: 'Click' });
     expect(click.getAttribute('aria-pressed')).toBe('true');
-    expect(click.querySelector('.fill-dot')).not.toBeNull();
+    expect(click.querySelector('.fill-off')).toBeNull();
     fireEvent.click(click);
     expect(onClickTrack).toHaveBeenCalledWith(false);
   });
@@ -427,7 +426,7 @@ describe('fullscreen CSS rules', () => {
     expect(fillCss).toMatch(/width:\s*100dvh/);
     expect(fillCss).toMatch(/height:\s*100dvw/);
     expect(fillCss).toMatch(/rotate\(90deg\)/);
-    expect(fillCss).toMatch(/width:\s*5px/);
+    expect(fillCss).toMatch(/\.fill-face\s*\{[^}]*height:\s*32px;/s);
     expect(fillCss).toMatch(/min-width:\s*48px/);
     expect(fillCss).toMatch(/min-height:\s*48px/);
     expect(fillCss).not.toMatch(/@media[^;{]*orientation/i);

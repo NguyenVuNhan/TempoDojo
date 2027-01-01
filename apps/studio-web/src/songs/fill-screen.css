@@ -92,10 +92,8 @@
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(to right, rgb(0 0 0 / 0.78), transparent 24%),
-    linear-gradient(to left, rgb(0 0 0 / 0.78), transparent 18%),
     linear-gradient(to top, rgb(0 0 0 / 0.96) calc(48px + var(--fill-safe-bottom)),
-      rgb(0 0 0 / 0.82) calc(80px + var(--fill-safe-bottom)), transparent calc(138px + var(--fill-safe-bottom)));
+      rgb(0 0 0 / 0.92) calc(86px + var(--fill-safe-bottom)), transparent calc(138px + var(--fill-safe-bottom)));
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -215,15 +213,10 @@ button.fill-access:focus-visible {
   display: none;
 }
 
-/* The drum sheet has no YouTube title to keep free. */
-.song-screen[data-fill='true'][data-sheet='true'] .fill-strip {
-  top: calc(14px + var(--fill-safe-top));
-}
-
 .fill-strip {
   grid-area: stage;
   position: absolute;
-  top: calc(60px + var(--fill-safe-top));
+  top: calc(14px + var(--fill-safe-top));
   bottom: calc(44px + var(--fill-safe-bottom));
   display: flex;
   flex-direction: column;
@@ -237,13 +230,37 @@ button.fill-access:focus-visible {
   align-items: flex-end;
 }
 
+/* Room for Exit with Drums or Click, 100px wide, beside it. */
 .fill-left:has(+ .fill-right .fill-btn--toggle) {
-  right: calc(120px + var(--fill-safe-right));
+  right: calc(172px + var(--fill-safe-right));
 }
 
+/* Over YouTube's title, which shows for a few seconds after a start or a jump. */
 .fill-left .fill-btn--settings {
   position: absolute;
   top: 0;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 700 1rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.fill-btn--settings span {
+  padding-right: 14px;
+  color: var(--lime);
+}
+
+.fill-btn--settings:has(span) svg {
+  margin-left: 11px;
+}
+
+.fill-btn:is(.fill-btn--settings, .song-view),
+.fill-count {
+  border-radius: 24px;
+  background: rgb(0 0 0 / 0.85);
 }
 
 .fill-time {
@@ -253,7 +270,7 @@ button.fill-access:focus-visible {
   display: grid;
   align-items: center;
   color: var(--fg);
-  font: 700 0.875rem/1 var(--font);
+  font: 700 1rem/1 var(--font);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
@@ -268,13 +285,14 @@ button.fill-access:focus-visible {
 .fill-now {
   position: relative;
   z-index: 2;
-  max-width: 30%;
-  min-width: 48px;
+  flex: 0 1 auto;
+  max-width: 200px;
+  min-width: 64px;
   min-height: 48px;
   padding: 0 10px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
   align-items: center;
+  gap: 8px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
@@ -286,7 +304,31 @@ button.fill-access:focus-visible {
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
+/* What a control looks like: 32px drawn inside the 48px to press, its middle 30px above the line. */
+.fill-now::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 32px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+}
+
+.fill-now svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--lime);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
 .fill-now span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -324,14 +366,65 @@ button.fill-access:focus-visible {
   stroke-linejoin: round;
 }
 
-.fill-left .fill-btn--toggle {
-  margin-left: auto;
+/* Switches: outlined while off, solid while on. */
+.fill-btn--toggle {
+  width: auto;
+}
+
+.fill-face {
+  height: 32px;
+  min-width: 44px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  font: 700 1rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fill-face > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.fill-btn--toggle[aria-pressed='true'] .fill-face {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
 }
 
 .fill-right .fill-btn--toggle {
   position: absolute;
   right: 48px;
   bottom: 0;
+  width: 100px;
+}
+
+.fill-right .fill-face {
+  width: 96px;
+}
+
+/* Beside the section editor the icon is enough. */
+.song-screen[data-docked='true'] .fill-right .fill-btn--toggle {
+  width: 52px;
+}
+
+.song-screen[data-docked='true'] .fill-right .fill-face {
+  width: 44px;
+}
+
+.song-screen[data-docked='true'] .fill-right .fill-face span {
+  display: none;
+}
+
+.song-screen[data-docked='true'] .fill-left:has(+ .fill-right .fill-btn--toggle) {
+  right: calc(124px + var(--fill-safe-right));
 }
 
 .fill-right .fill-btn--exit {
@@ -341,7 +434,7 @@ button.fill-access:focus-visible {
 /* Lift only the hit boxes to 52–100px. Keep the artwork centred at 68px. */
 .fill-now,
 .fill-btn--toggle,
-.fill-loop .fill-btn,
+.fill-btn--remove,
 .song-screen:not([data-waiting]) .fill-btn--exit {
   translate: 0 -8px;
   padding-top: 16px;
@@ -350,7 +443,7 @@ button.fill-access:focus-visible {
 /* Leave the player clear before the song starts and during a standstill.
    Exit remains available next to the top edge, away from the advert row. */
 .song-screen[data-waiting='true'] > .deck,
-.song-screen[data-waiting='true'] .fill-left > :is(.fill-time, .fill-now, .fill-loop, .fill-btn--toggle) {
+.song-screen[data-waiting='true'] .fill-left > :is(.fill-time, .fill-now, .fill-loop) {
   visibility: hidden;
 }
 
@@ -360,7 +453,7 @@ button.fill-access:focus-visible {
 }
 
 .song-screen[data-waiting='true'] .fill-btn--exit {
-  margin-top: 0;
+  margin-top: 46px;
 }
 
 .fill-btn--play {
@@ -397,25 +490,6 @@ button.fill-access:focus-visible {
   background: rgb(0 0 0 / 0.8);
 }
 
-.fill-dot {
-  position: absolute;
-  bottom: -4px;
-  pointer-events: none;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: currentColor;
-  opacity: 0;
-}
-
-.fill-btn--toggle[aria-pressed='true'] {
-  color: var(--lime);
-}
-
-.fill-btn--toggle[aria-pressed='true'] .fill-dot {
-  opacity: 1;
-}
-
 .fill-btn:disabled {
   opacity: 0.45;
   cursor: default;
@@ -440,7 +514,8 @@ button.fill-access:focus-visible {
 .fill-count {
   position: absolute;
   z-index: 2;
-  top: 48px;
+  top: 52px;
+  min-width: 48px;
   height: 48px;
   margin: 0;
   display: grid;
@@ -452,32 +527,38 @@ button.fill-access:focus-visible {
   pointer-events: none;
 }
 
-/* The loop's words and its x, beside Loop. */
+/* Loop with its times, and the x, at the right of the row. */
 .fill-loop {
   position: relative;
   z-index: 2;
   flex: none;
   height: 48px;
+  margin-left: auto;
+  padding-left: 8px;
   display: flex;
-  align-items: center;
-  gap: 2px;
-  white-space: nowrap;
-  color: var(--fg);
-  font: 700 0.875rem/1.25 var(--font);
-  font-variant-numeric: tabular-nums;
-  text-shadow: 0 0 3px #000, 0 1px 6px #000;
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.fill-loop p {
-  margin: 0;
-  display: grid;
+/* It stays readable while the song loads. */
+.fill-loop .fill-btn--toggle:disabled {
+  opacity: 1;
 }
 
-.fill-loop .fill-btn svg {
-  width: 22px;
-  height: 22px;
-  filter: drop-shadow(0 0 2px #000);
+.fill-btn .fill-bracket {
+  width: 8px;
+  height: 14px;
+  margin: 0 1px;
+  vertical-align: -2px;
+  stroke: var(--lime);
+}
+
+.fill-btn--remove {
+  width: 48px;
+}
+
+.fill-btn--remove svg {
+  width: 20px;
+  height: 20px;
 }
 
 .fill-strip[data-dimmed='true'] .fill-loop,
@@ -522,7 +603,9 @@ button.fill-access:focus-visible {
   top: calc(14px + var(--fill-safe-top));
   bottom: calc(14px + var(--fill-safe-bottom));
   left: calc(16px + var(--fill-safe-left));
-  width: min(250px, calc(100% - 32px));
+  width: max-content;
+  min-width: 250px;
+  max-width: min(420px, 60%);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #000;
@@ -554,9 +637,39 @@ button.fill-access:focus-visible {
 }
 
 .fill-list span {
+  flex: 1;
   min-width: 0;
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fill-list svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fill-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: 600 0.875rem/1.45 var(--font);
+}
+
+.fill-undo p {
+  margin: 0;
+}
+
+.fill-undo button {
+  flex: none;
   white-space: nowrap;
 }
 

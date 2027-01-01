@@ -83,26 +83,26 @@ async function setup(kind: 'youtube' | 'audio') {
 describe.each(['youtube', 'audio'] as const)('a %s song without a loop', (kind) => {
   it('says how to make one, sets it with A and B, and removes it', async () => {
     const { at, saved } = await setup(kind);
-    expect(words()).toBe('Tap or drag A to loop');
+    expect(words()).toBe('Tap A then B');
     expect(remove()).toBeNull();
 
     await at(25);
     mark('Loop start A');
     await tick(100);
-    expect(words()).toBe('A 0:25Now tap or drag B');
+    expect(words()).toBe('0:25 – tap B');
     expect(remove()).toBeTruthy();
 
     await at(33);
     mark('Loop end B');
     await tick(100);
-    expect(words()).toBe('A 0:25 · B 0:33');
+    expect(words()).toBe('0:25–0:33');
     expect(button('Loop').getAttribute('aria-pressed')).toBe('true');
     expect(saved()).toEqual({ kind: 'time', startSec: 25, endSec: 33 });
 
     fireEvent.click(remove() as HTMLElement);
     await tick(100);
     expect(saved()).toBeNull();
-    expect(words()).toBe('Tap or drag A to loop');
+    expect(words()).toBe('Tap A then B');
     expect(remove()).toBeNull();
     expect(button('Loop').getAttribute('aria-pressed')).toBe('false');
     expect(document.activeElement).toBe(button('All settings'));
@@ -123,7 +123,7 @@ describe.each(['youtube', 'audio'] as const)('a %s song without a loop', (kind) 
     fireEvent.pointerDown(end, { pointerId: 1, clientX: x(33) });
     fireEvent.pointerMove(end, { pointerId: 1, clientX: x(50) });
     await tick(0);
-    expect(words()).toBe('A 0:25 · B 0:50');
+    expect(words()).toBe('0:25–0:50');
   });
 });
 
@@ -137,4 +137,29 @@ it('shows brackets that are not set yet, paler, and no label over the bar', () =
   expect(css).not.toMatch(/data-set='false'[^{]*::before\s*\{[^}]*opacity: 0;/s);
   expect(css).toMatch(/\[data-slim='true'\] \.loop-bracket\[data-set='false'\]\s*\{[^}]*color: rgb\(200 255 0 \/ 0\.7\)/s);
   expect(css).toMatch(/\[data-slim='true'\] \.loop-drag-label\s*\{[^}]*display: none/s);
+});
+
+it.each(['youtube', 'audio'] as const)('makes a %s loop with the Loop button, and says when it is too short', async (kind) => {
+  const { at, saved } = await setup(kind);
+  await at(25);
+  click('Loop');
+  await tick(100);
+  expect(words()).toBe('0:25 – tap B');
+  await at(25.4);
+  click('Loop');
+  await tick(100);
+  expect(screen.getByText('Too short for a loop. Let the song play a little longer.')).toBeTruthy();
+  // A tap on the line's bracket answers the same way, and a loop made elsewhere takes the words away.
+  await at(33);
+  mark('Loop end B');
+  await tick(100);
+  expect(screen.queryByText(/Too short/)).toBeNull();
+  expect(words()).toBe('0:25–0:33');
+  fireEvent.click(remove() as HTMLElement);
+  await tick(100);
+  expect(saved()).toBeNull();
+  click('Undo');
+  await tick(100);
+  expect(saved()).toEqual({ kind: 'time', startSec: 25, endSec: 33 });
+  expect(button('Loop').getAttribute('aria-pressed')).toBe('true');
 });

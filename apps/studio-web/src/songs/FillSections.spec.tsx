@@ -149,8 +149,8 @@ describe('FillBar section name and list', () => {
 describe('fill-screen.css over the picture', () => {
   it('lays the controls over the video, hides them whole, and leaves the video touchable', () => {
     expect(css).toMatch(/grid-template-areas:\s*'stage';/);
-    expect(css).toMatch(/linear-gradient\(to right, rgb\(0 0 0 \/ 0\.78\), transparent 24%\)/);
-    expect(css).toMatch(/linear-gradient\(to left, rgb\(0 0 0 \/ 0\.78\), transparent 18%\)/);
+    // No shade at the sides: it greyed a bright video. The corner buttons have their own ground.
+    expect(css).not.toMatch(/linear-gradient\(to (right|left)/);
     expect(css).toMatch(/linear-gradient\(to top, rgb\(0 0 0 \/ 0\.96\) calc\(48px \+ var\(--fill-safe-bottom\)\)[^;]*transparent calc\(138px \+ var\(--fill-safe-bottom\)\)/);
     expect(css).toMatch(/\.fill-scrim\s*\{[^}]*pointer-events:\s*none;/s);
     expect(css).toMatch(/\.fill-strip\s*\{[^}]*pointer-events:\s*none;/s);
@@ -166,7 +166,7 @@ describe('fill-screen.css over the picture', () => {
     // Over a picture Play is 72 px; the sheet's stays as above.
     expect(css).toMatch(/\.song-screen > \.fill-btn--play\s*\{[^}]*width:\s*72px;[^}]*height:\s*72px;/s);
     expect(css).toMatch(/\.song-screen > \.fill-btn--play svg\s*\{[^}]*width:\s*38px;[^}]*height:\s*38px;/s);
-    expect(css).toMatch(/\.fill-now\s*\{[^}]*max-width:\s*30%;/s);
+    expect(css).toMatch(/\.fill-now\s*\{[^}]*max-width:\s*200px;/s);
     expect(css).toMatch(/\.fill-now span\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/s);
     expect(css).toMatch(/\[data-sheet='true'\]\s+\.sheet-stage\s*\{[^}]*calc\(72px \+ var\(--fill-safe-right\)\)[^}]*calc\(72px \+ var\(--fill-safe-left\)\)/s);
     expect(css).toMatch(/\[data-sheet='true'\]\s+\.sheet-stage\s*\{[^}]*calc\(92px \+ var\(--fill-safe-bottom\)\)/s);

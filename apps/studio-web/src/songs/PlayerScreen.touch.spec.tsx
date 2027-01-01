@@ -269,7 +269,7 @@ it.each(['Remove loop', 'Loop', 'Drums', 'All sections', 'Exit fill screen'])(
     expect(dim()).toBe('true');
     tap(650);
     await tick(150);
-    const target = name === 'Remove loop' ? document.querySelector('.fill-loop button') : button(name);
+    const target = name === 'Remove loop' ? document.querySelector('.fill-btn--remove') : button(name);
     assert.isNotNull(target);
     const touch = { pointerType: 'touch', pointerId: 4 };
     fireEvent.pointerDown(target, touch);
@@ -277,7 +277,7 @@ it.each(['Remove loop', 'Loop', 'Drums', 'All sections', 'Exit fill screen'])(
     fireEvent.pointerUp(target, touch);
     fireEvent.click(target, { detail: 1 });
     expect(button('Exit fill screen')).toBeTruthy();
-    expect(document.querySelector('.fill-loop button')).toBeTruthy();
+    expect(document.querySelector('.fill-btn--remove')).toBeTruthy();
     expect(button('Loop').getAttribute('aria-pressed')).toBe('false');
     expect(button('Drums').getAttribute('aria-pressed')).toBe('false');
     expect(button('All sections').getAttribute('aria-expanded')).toBe('false');

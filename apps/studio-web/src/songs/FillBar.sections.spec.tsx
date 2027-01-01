@@ -193,7 +193,7 @@ describe('YoutubePlayerScreen fullscreen section name', () => {
     });
     await waitFor(() => expect(nameShown()).toBe('Verse 2'));
     const left = document.querySelector('.fill-left') as HTMLElement;
-    expect(left.textContent).not.toMatch(/then|Chorus|fill/);
+    expect(left.textContent).not.toMatch(/Chorus|fill/);
   });
 
   it('applies shift and shows names from mine', async () => {
@@ -271,7 +271,8 @@ describe('YoutubePlayerScreen fullscreen section name', () => {
     for (const finding of cases) {
       await setupScreen({ finding });
       fill();
-      expect(document.querySelector('.fill-now')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'All sections' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add section' })).toBeTruthy();
       cleanup();
     }
   });

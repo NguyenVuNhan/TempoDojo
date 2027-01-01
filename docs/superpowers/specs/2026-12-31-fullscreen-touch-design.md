@@ -1,6 +1,6 @@
 # Fullscreen by touch: design
 
-**State:** answered by the owner on 31 December 2026, and corrected by two answers on 1 January 2027 (see the end); those come first where they differ from the page. Page to try: `assets/2026-12-31-fullscreen-touch.html`, picture: `assets/2026-12-31-fullscreen-touch.png`. Plan: `../plans/2026-12-31-fullscreen-touch.md`.
+**State:** answered by the owner on 31 December 2026, and corrected by answers on 1 January 2027 (see the end); those come first where they differ from the page. Page to try: `assets/2026-12-31-fullscreen-touch.html`, picture: `assets/2026-12-31-fullscreen-touch.png`. Plan: `../plans/2026-12-31-fullscreen-touch.md`.
 
 The owner's words, 31 December 2026:
 
@@ -111,3 +111,16 @@ Build it as on the page.
 
 1. **After the Android trial**, keep the production bar and group the buttons as in YouTube. This replaces the earlier lowest-edge choice. Chrome with touch at 827×382, 915×412 and 390×844 put the embedded controller 74 px up with its time and Exit 30 px higher. We use the same separation at production’s 38 px height. The native phone app was not measured. The owner accepted that controls over the picture can conflict with YouTube’s rules.
 2. **Setting a loop in fullscreen:** “Same as in normal screen”.
+
+## After the second Android trial, 1 January 2027
+
+> The fullscreen: - Missing the mute/unmute drums track, and the verse selection. - The menu should go back to top left corner - Make the repeat setting more compact.
+
+**Why Drums and the sections were missing.** The live app has fullscreen only for songs split by STEM, so Drums was always there. This work added fullscreen for every YouTube song. The trial copy had no STEM: the song was not split and had no sections, so there was nothing to switch or choose, and nothing said so. For a split song with sections nothing was lost, but the plain name did not look like a button and the drum sign showed its state by colour and a dot only.
+
+**What it became**
+1. Drums carries its word: outlined with a stroke through the sign while off, solid lime while on. The section name has a frame and an arrow. A short tap opens the list, holding still unfolds the names. A song without sections shows “Add section”, which opens the Sections sheet of the normal page. A song that is not split shows no Drums, as on the normal page, and All settings says why.
+2. All settings is back in the corner, 14 px down and 16 px in, on a dark round ground. The view switch went to its corner too. Exit stays; before the start and during a standstill it is where it was, 60 px down.
+3. Loop is one button with its times in it, and × beside it. The hint is “Tap [ then ]”.
+
+**From the critique:** Loop sets the start and the end as well while there is no loop; Undo for 6 s; words for a loop that is too short; 16 px type; the speed beside the menu when it is not 100 %; no grey shade at the sides of the picture; a second tap cannot choose in a list that just opened; long names on two lines.

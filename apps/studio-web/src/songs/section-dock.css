@@ -8,6 +8,11 @@
   color: transparent;
 }
 
+.fill-now.fill-dock-name[data-dock='true']::before,
+.fill-now.fill-dock-name[data-dock='true'] svg {
+  opacity: 0;
+}
+
 /* Keep the selected chapter visible on the rail while the names use the rest of the stage. */
 .fill-dock > [data-safe='bottom'] {
   min-height: calc(44px + var(--fill-safe-bottom));
@@ -37,8 +42,8 @@
   background: linear-gradient(
     to right,
     rgb(0 0 0 / 0.94) 0,
-    rgb(0 0 0 / 0.86) 26%,
-    transparent 62%
+    rgb(0 0 0 / 0.9) 42%,
+    transparent 74%
   );
   opacity: 0;
 }
@@ -68,7 +73,7 @@
 
 .fill-dock-row time {
   flex: none;
-  color: var(--fg-soft);
+  color: var(--fg);
   font-size: 0.62em;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -97,6 +102,9 @@
   position: absolute;
   top: 22%;
   left: 46%;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: #000;
   color: var(--fg);
   font: 700 1rem/1.2 var(--font);
   opacity: 0;

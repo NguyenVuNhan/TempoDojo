@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useId,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -89,6 +90,7 @@ export function SectionDock(props: SectionDockProps) {
     start: Point;
   } | null>(null);
   const label = useRef<HTMLSpanElement>(null);
+  const nowId = useId();
   const overlay = useRef<HTMLDivElement>(null);
   const run = useRef<Run | null>(null);
   const hold = useRef<Hold | null>(null);
@@ -375,6 +377,7 @@ export function SectionDock(props: SectionDockProps) {
         type="button"
         className="fill-now fill-dock-name"
         aria-label="All sections"
+        aria-describedby={nowId}
         aria-expanded={listOpen}
         data-dock={held ? 'true' : undefined}
         onPointerDown={onPointerDown}
@@ -389,7 +392,10 @@ export function SectionDock(props: SectionDockProps) {
             latest.current.onList(e.detail === 0);
         }}
       >
-        <span ref={label}>{now?.title ?? 'Sections'}</span>
+        <span ref={label} id={nowId}>{now?.title ?? 'Sections'}</span>
+        <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+          <path d="M3 10.5l5-5 5 5" />
+        </svg>
       </button>
 
       {held && (

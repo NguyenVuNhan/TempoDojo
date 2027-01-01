@@ -352,9 +352,9 @@ it('shows the controls on a strip tap of a split song, and leaves its place to t
   expect(document.querySelector('[aria-live="polite"].fill-access')?.textContent).toBe('');
 });
 
-it('keeps the drum sheet’s top at 14 px, so Play and Drums stay apart on a screen 360 px high', () => {
+it('keeps the top at 14 px, so Play and Drums stay apart on a screen 360 px high', () => {
   const css = readFileSync('src/songs/fill-screen.css', 'utf8');
-  const rule = /\[data-sheet='true'\] \.fill-strip\s*\{[^}]*top: calc\((\d+)px \+ var\(--fill-safe-top\)\)/s.exec(css);
+  const rule = /\n\.fill-strip\s*\{[^}]*top: calc\((\d+)px \+ var\(--fill-safe-top\)\)/s.exec(css);
   expect(rule?.[1]).toBe('14');
   // Play (64 px) stays centred in the strip. Drums and Exit reach 8 px above the visible row.
   const [height, top, bottom] = [360, Number(rule?.[1]), 44];
