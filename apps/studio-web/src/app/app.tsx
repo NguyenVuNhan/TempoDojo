@@ -138,6 +138,17 @@ export function App({ deps }: { deps?: AppDeps }) {
   }, []);
   const library = useSongs(songRepos, probe, undefined, undefined, inspect);
   const [openSong, setOpenSong] = useState<Song | null>(null);
+  const [songRemoved, setSongRemoved] = useState(false);
+  const openAudioId = openSong?.kind === 'audio' ? openSong.id : undefined;
+  const { watchRemoval } = library;
+  useEffect(() => openAudioId ? watchRemoval(openAudioId) : undefined, [openAudioId, watchRemoval]);
+  const openAudioRemoved = !!openAudioId && library.loaded && !library.songs.some((song) => song.id === openAudioId);
+  useEffect(() => {
+    if (openAudioRemoved) {
+      setOpenSong(null);
+      setSongRemoved(true);
+    }
+  }, [openAudioRemoved]);
   const stem = useStem(resolved.kv, resolved.stemApi ?? null);
   const splits = useSplits(library, stem, tab === 'songs' && !openSong);
   useEffect(() => {
@@ -148,6 +159,7 @@ export function App({ deps }: { deps?: AppDeps }) {
     (next: typeof tab) => {
       setOpen(null);
       setOpenSong(null);
+      setSongRemoved(false);
       setTabState(next);
     },
     [setTabState],
@@ -181,7 +193,17 @@ export function App({ deps }: { deps?: AppDeps }) {
     if (!library.loaded || !players) {
       screen = null;
     } else if (!openSong) {
-      screen = <SongsScreen library={library} onOpen={setOpenSong} splits={stem ? splits : undefined} />;
+      screen = (
+        <SongsScreen
+          library={library}
+          onOpen={(song) => {
+            setSongRemoved(false);
+            setOpenSong(song);
+          }}
+          splits={stem ? splits : undefined}
+          notice={songRemoved ? 'This song was removed.' : undefined}
+        />
+      );
     } else {
       const common = {
         song: openSong,

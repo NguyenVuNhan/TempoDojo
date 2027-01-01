@@ -109,10 +109,11 @@ export interface SongsScreenProps {
   onOpen: (s: Song) => void;
   confirm?: (m: string) => boolean;
   splits?: Splits;
+  notice?: string;
 }
 
 /** Library screen for listing, importing, and removing practice songs. */
-export function SongsScreen({ library, onOpen, confirm = window.confirm, splits }: SongsScreenProps) {
+export function SongsScreen({ library, onOpen, confirm = window.confirm, splits, notice }: SongsScreenProps) {
   const [addOpen, setAddOpen] = useState(false);
 
   const count = library.songs.length;
@@ -134,6 +135,7 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
           Add song
         </button>
       </header>
+      {notice && <p role="status" className="empty-note">{notice}</p>}
 
       {count === 0 ? (
         <p className="empty-note">

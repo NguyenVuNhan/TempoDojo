@@ -73,6 +73,25 @@ describe('song and file repositories', () => {
     expect([...((await r.files.get('f-b'))?.bytes ?? [])]).toEqual([4, 5]);
   });
 
+  it('replace cannot bring back a song removed through another database connection', async () => {
+    const r = fresh();
+    const other = createDexieRepositories(r.db.name);
+    try {
+      const original = song('a');
+      await r.songs.put(original);
+      const edit = { ...original, title: 'An edit' };
+      expect(await r.songs.replace(edit)).toBe(true);
+      expect(await other.songs.get(original.id)).toEqual(edit);
+
+      await other.songs.remove(original.id);
+      expect(await r.songs.replace({ ...edit, title: 'A late edit' })).toBe(false);
+      expect(await r.songs.list()).toEqual([]);
+    } finally {
+      other.db.close();
+      await r.db.delete();
+    }
+  });
+
   it('a youtube song without a file removes cleanly', async () => {
     const r = fresh();
     await r.songs.put(song('y', { kind: 'youtube', fileId: null, fileName: null, youtubeId: 'dQw4w9WgXcQ' }));

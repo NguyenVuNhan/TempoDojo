@@ -51,3 +51,29 @@ it('freshOfflinePractice and noStemRequests: a new player adds, plays and return
   expect(await screen.findByRole('button', { name: 'Play' })).toBeTruthy();
   expect(network).not.toHaveBeenCalled();
 });
+
+it('returns to the song list when another tab removes the open recording', async () => {
+  const { factories, video } = fakeFactories();
+  const openLocal = () => Object.assign(video, {
+    setGrid: vi.fn(), setClick: vi.fn(), setLoop: vi.fn(), onCount: () => vi.fn(), onLoopPass: () => vi.fn(),
+  });
+  const deps = { ...repos, engine: new FakeEngine(),
+    players: { ...factories, inspectAudio: async () => probe, openLocal } };
+  render(<App deps={deps} />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Song' }));
+  fireEvent.click(await screen.findByText('Add song'));
+  fireEvent.change(screen.getByLabelText('Choose a file'), { target: { files: [new File(['RIFF....WAVEfmt '], 'a.wav')] } });
+  fireEvent.click(await screen.findByText('My recording'));
+  await screen.findByRole('button', { name: 'Play' });
+
+  const other = createDexieRepositories(repos.db.name);
+  try {
+    const [song] = await other.songs.list();
+    await other.songs.remove(song.id);
+    expect(await screen.findByRole('heading', { name: 'Songs' })).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('This song was removed.');
+    expect(screen.queryByText('My recording')).toBeNull();
+  } finally {
+    other.db.close();
+  }
+});

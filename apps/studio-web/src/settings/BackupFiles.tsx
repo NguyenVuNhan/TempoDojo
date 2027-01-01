@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { createPortal } from 'react-dom';
-import { BackupError, type ArchivePort, type BackupMode, type Job } from '@tempodojo/storage';
+import { BackupError, isQuota, type ArchivePort, type BackupMode, type Job } from '@tempodojo/storage';
 import { Sheet } from '@tempodojo/ui-kit';
 import { assemble, browserEnv, PART, partSet, partSink, splitFile, type Copy, type Offer, type SaveEnv } from '../platform/backup-save';
 import { useWakeLock } from '../platform/useWakeLock';
@@ -18,16 +18,25 @@ export interface BackupFilesProps {
 }
 
 const FAILED = "Backup didn't finish. Try again or save without the songs.";
+const BACKUP_CANCELLED = 'Backup cancelled. Nothing was saved.';
+const RESTORE_CANCELLED = 'Restore cancelled. Nothing changed.';
 const DAMAGED = "We couldn't restore this backup. Nothing changed.";
 
 const notLoaded = (error: unknown) => (error as Error | undefined)?.name === 'PartNotLoaded';
-const failedExport = (error: unknown) => (notLoaded(error) ? IMPORT_MESSAGES['not-loaded'] : FAILED);
+function failedExport(error: unknown) {
+  if (notLoaded(error)) return IMPORT_MESSAGES['not-loaded'];
+  if (isQuota(error)) return "There isn't enough room to save this backup. Free up space and try again.";
+  return FAILED;
+}
 
 function restoreMessage(error: unknown) {
   if (notLoaded(error)) return IMPORT_MESSAGES['not-loaded'];
   if (error instanceof BackupError) {
     if (error.code === 'newer-version') {
       return 'That backup comes from a newer version of TempoDojo. Update the app, then try again. Nothing was changed.';
+    }
+    if (error.code === 'missing-part') {
+      return 'A part of this backup is missing. Choose all the parts and the last file together.';
     }
     if (error.code === 'no-room') {
       const space = error.needed === undefined ? 'space' : formatBytes(error.needed);
@@ -150,7 +159,12 @@ function Backup({
   };
 
   /** One backup or restore at a time, with progress and Cancel. */
-  async function run(title: string, failure: (error: unknown) => string, task: (job: Job) => Promise<void>) {
+  async function run(
+    title: string,
+    failure: (error: unknown) => string,
+    cancelled: string,
+    task: (job: Job) => Promise<void>,
+  ) {
     const controller = new AbortController();
     running.current = controller;
     setFeedback({});
@@ -164,7 +178,7 @@ function Backup({
         },
       });
     } catch (error) {
-      if (!controller.signal.aborted) setFeedback({ alert: failure(error) });
+      setFeedback(controller.signal.aborted ? { status: cancelled } : { alert: failure(error) });
     } finally {
       setWork(null);
       setWaiting(null);
@@ -197,21 +211,34 @@ function Backup({
     const withoutSongs = mode === 'without-songs';
     // The picker opens only from the tap itself: ask before anything is awaited.
     const picked = env.picker?.(name);
-    void run('Preparing backup', failedExport, async (job) => {
+    void run('Preparing backup', failedExport, BACKUP_CANCELLED, async (job) => {
       let handle;
       try {
         handle = await picked;
       } catch (error) {
-        if ((error as Error).name === 'AbortError') return;
+        if ((error as Error).name === 'AbortError') {
+          setFeedback({ status: BACKUP_CANCELLED });
+          return;
+        }
         // The picker is there but refused: prepare the file here instead.
       }
-      job.signal.throwIfAborted();
       if (handle) {
-        const { missing } = await archive.write(mode, await handle.createWritable(), job);
-        setFeedback({ status: 'Backup saved.', missing, withoutSongs });
+        try {
+          job.signal.throwIfAborted();
+          const { missing } = await archive.write(mode, await handle.createWritable(), job);
+          setFeedback({ status: 'Backup saved.', missing, withoutSongs });
+        } catch (error) {
+          if (!job.signal.aborted) throw error;
+          // The picker gives no indication that it created this file. Leave it in place.
+          setFeedback({ status: "Backup cancelled. You can delete the unfinished file if it's empty." });
+        }
         return;
       }
-      const temp = await env.disk?.create(name).catch(() => undefined);
+      job.signal.throwIfAborted();
+      const temp = await env.disk?.create(name).catch((error: unknown) => {
+        if (isQuota(error)) throw error;
+        return undefined;
+      });
       if (temp) {
         try {
           job.signal.throwIfAborted();
@@ -226,8 +253,13 @@ function Backup({
         return;
       }
       const set = partSet(crypto.randomUUID(), offer(job.signal));
-      const { missing } = await archive.write(mode, partSink(env.partSize ?? PART.memory, set), job);
-      setFeedback({ status: 'Backup saved.', missing, withoutSongs });
+      try {
+        const { missing } = await archive.write(mode, partSink(env.partSize ?? PART.memory, set), job);
+        setFeedback({ status: 'Backup saved.', missing, withoutSongs });
+      } catch (error) {
+        if (!job.signal.aborted) throw error;
+        setFeedback({ status: 'Backup cancelled.' });
+      }
     });
   };
 
@@ -235,7 +267,7 @@ function Backup({
   const partSize = env.partSize ?? PART.disk;
 
   const saveInParts = ({ key, file }: Copy) =>
-    run('Saving in parts', failedExport, async (job) => {
+    run('Saving in parts', failedExport, 'Backup cancelled.', async (job) => {
       await splitFile(file, partSize, partSet(crypto.randomUUID(), offer(job.signal)), job.signal);
       setHandedOver(key);
       setFeedback({ status: 'All parts saved.' });
@@ -253,12 +285,13 @@ function Backup({
     const files = [...(event.target.files ?? [])];
     event.target.value = '';
     if (!files.length) return;
-    void run('Checking backup', restoreMessage, async (job) => {
+    void run('Checking backup', restoreMessage, RESTORE_CANCELLED, async (job) => {
       const staged = await archive.stage(await assemble(files, job.signal), job);
       const { exportedAt, withoutMusic } = staged;
       const question = `Replace everything on this device, including your songs, with the backup from ${written(exportedAt)}?`;
       if (!confirm(withoutMusic ? `${question} ${noMusic(withoutMusic)}` : question)) {
         await staged.discard();
+        setFeedback({ status: RESTORE_CANCELLED });
         return;
       }
       setWork({ title: 'Restoring' });
