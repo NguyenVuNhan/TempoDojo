@@ -90,6 +90,11 @@ const SKIPPED_MS = 2500;
 const ARRIVE_MS = 4000;
 /** This long after the last tap YouTube has made its last jump: it waits that long for another tap. */
 const SETTLE_MS = 700;
+/**
+ * While the video buffers, its clock repeats what we asked for; YouTube's own jump can show up late.
+ * It is watched for that this long after the last tap at most.
+ */
+const LATE_MS = 6000;
 /** Between two asks for A, so that the first one can arrive. */
 const ASK_AGAIN_MS = 500;
 /** How far beside a place the video may be and still count as there, or as having played there. */
@@ -248,6 +253,8 @@ export function YoutubePlayerScreen({
     inside: boolean;
     /** YouTube was seen to skip. */
     skipped: boolean;
+    /** Watched until then, if later than the usual time after the last tap. */
+    until: number;
   } | null>(null);
   /** FillBar's answer to a tap in YouTube's picture. */
   const tapRef = useRef<YoutubeTaps | null>(null);
@@ -849,6 +856,7 @@ export function YoutubePlayerScreen({
           from,
           inside: owed ? Boolean(before?.inside) : inLoop(from),
           skipped: owed,
+          until: 0,
         };
       }
       tapRef.current?.tap();
@@ -860,8 +868,12 @@ export function YoutubePlayerScreen({
       const jumped = last !== null && Math.abs(time - last) > SKIPPED_SEC;
       last = time;
       const taps = series.current;
-      if (!taps || performance.now() - taps.last > SKIPPED_MS) return;
-      if (taps.skipped) return putRight.current(time);
+      const now = performance.now();
+      if (!taps || now > Math.max(taps.last + SKIPPED_MS, taps.until)) return;
+      if (taps.skipped) {
+        if (time === asked.current.time) taps.until = Math.min(now + ASK_AGAIN_MS, taps.last + LATE_MS);
+        return putRight.current(time);
+      }
       if ((taps.count < 2 && !jumped) || !movedByYoutube(time, taps.from, taps.at)) return;
       taps.skipped = true;
       youtubeSkipped.current(time);

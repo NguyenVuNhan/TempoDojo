@@ -227,3 +227,25 @@ it('reads out the third tap also when it comes after the jump is seen', async ()
   await jumps(85, 300);
   expect(said()).toBe('20 seconds forward');
 });
+
+it('still answers when the clock reports YouTube’s second jump after 2.5 s', async () => {
+  const { player, taps, playLooping, jumps } = await setup();
+  await playLooping(65);
+  await taps();
+  await jumps(55, 100);
+  expect(player.t).toBe(60);
+  // The video buffers: the clock repeats what we asked for.
+  await tick(3000);
+  await jumps(55, 200);
+  expect(player.t).toBe(60);
+});
+
+it('stops watching a clock that says nothing new', async () => {
+  const { player, taps, playLooping, jumps } = await setup();
+  await playLooping(65);
+  await taps();
+  await jumps(55, 7000);
+  player.seek.mockClear();
+  await jumps(55, 500);
+  expect(player.seek).not.toHaveBeenCalled();
+});
