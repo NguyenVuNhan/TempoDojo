@@ -1,5 +1,5 @@
 /// <reference lib="webworker" />
-import { addPlugins, cleanupOutdatedCaches, createHandlerBoundToURL, precacheAndRoute } from 'workbox-precaching';
+import { addPlugins, cleanupOutdatedCaches, matchPrecache, precacheAndRoute } from 'workbox-precaching';
 import { NavigationRoute, registerRoute } from 'workbox-routing';
 import { assetGuard, startPageGuard } from './platform/asset-guard';
 
@@ -14,8 +14,13 @@ self.addEventListener('message', (event) => {
 
 const manifest = self.__WB_MANIFEST;
 addPlugins([assetGuard, startPageGuard(manifest, self.registration.scope)]);
-precacheAndRoute(manifest);
+// Let the navigation route handle "/" as well as deep links.
+precacheAndRoute(manifest, { directoryIndex: null });
 cleanupOutdatedCaches();
-registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
+registerRoute(new NavigationRoute(async ({ request }) => {
+  // On eviction, fetch the original address to avoid the Pages index redirect.
+  // Only install may write the start page into this build''s precache.
+  return (await matchPrecache('/index.html')) ?? fetch(request);
+}, {
   denylist: [/^\/(api|assets)\//],
 }));
