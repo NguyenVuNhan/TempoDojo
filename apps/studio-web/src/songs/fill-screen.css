@@ -516,7 +516,8 @@ button.fill-access:focus-visible {
  */
 .song-screen[data-fill='true'][data-touch='youtube'] .fill-strip {
   top: calc(60px + var(--fill-safe-top));
-  bottom: calc(58px + var(--fill-safe-bottom));
+  /* YouTube's row stands 60 px up and does not move with an inset. */
+  bottom: max(60px, calc(14px + var(--fill-safe-bottom)));
   padding-block: 0;
 }
 
@@ -525,7 +526,7 @@ button.fill-access:focus-visible {
 }
 
 .hud-screen.song-screen[data-fill='true'][data-touch='youtube'] > .deck {
-  bottom: calc(58px + var(--fill-safe-bottom));
+  bottom: max(60px, calc(14px + var(--fill-safe-bottom)));
 }
 
 .song-screen[data-fill='true'][data-touch='youtube'] .fill-scrim {
@@ -546,6 +547,26 @@ button.fill-access:focus-visible {
 
 .song-screen[data-fill='true'][data-touch='youtube'] button.fill-access:focus-visible {
   top: calc(60px + var(--fill-safe-top));
+}
+
+/* On a low stage the name in the middle leaves no room under it: Loop goes beside All settings. */
+@media (max-height: 370px) {
+  .song-screen[data-fill='true'][data-touch='youtube']:not([data-turned='true']) .fill-left .fill-btn--toggle {
+    position: absolute;
+    top: 0;
+    left: 56px;
+    margin: 0;
+  }
+}
+
+/* Turned, the stage is as high as the screen is wide. */
+@media (max-width: 370px) {
+  .song-screen[data-fill='true'][data-touch='youtube'][data-turned='true'] .fill-left .fill-btn--toggle {
+    position: absolute;
+    top: 0;
+    left: 56px;
+    margin: 0;
+  }
 }
 
 .fill-settings {

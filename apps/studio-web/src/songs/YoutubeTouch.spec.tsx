@@ -235,7 +235,7 @@ it('keeps YouTube’s title and bottom row free, with gradients at the sides onl
   const rules = css.split('}').filter((rule) => rule.includes("[data-touch='youtube']"));
   const text = rules.join('}');
   expect(text).toMatch(/\.fill-strip[^{]*\{[^{]*top: calc\(60px \+ var\(--fill-safe-top\)\)/);
-  expect(text).toMatch(/\.deck[^{]*\{[^{]*bottom: calc\(58px \+ var\(--fill-safe-bottom\)\)/);
+  expect(text).toMatch(/\.deck[^{]*\{[^{]*bottom: max\(60px, calc\(14px \+ var\(--fill-safe-bottom\)\)\)/);
   const scrim = rules.find((rule) => rule.includes('.fill-scrim'));
   expect(scrim).toContain('to right');
   expect(scrim).toContain('to left');
