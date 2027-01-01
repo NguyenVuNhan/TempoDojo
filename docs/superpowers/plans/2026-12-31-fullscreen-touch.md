@@ -96,14 +96,14 @@ interface SectionDockProps {
 ## Step 4: YouTube's own button
 
 - `libs/adapters/youtube/src/video-player.ts`: `onTap?(cb: () => void): () => void`, "A finger went into the picture. Where is not known."
-- `youtube-player.ts`: only while someone listens, look every 50 ms whether `document.activeElement` is our iframe. If so and no key was pressed for 800 ms, give the focus to a hidden element of ours and call back. Stop when nobody listens and on `destroy`.
+- `youtube-player.ts`: only while someone listens, look every 50 ms whether `document.activeElement` is our iframe. If so, and it did not come there with Tab (a Tab within 200 ms before it is first seen there; it then stays until it leaves), give the focus to a hidden element of ours and call back. Stop when nobody listens and on `destroy`.
 - `YoutubePlayerScreen.tsx`: fullscreen also without STEM: the button and `useFillScreen({ enabled })`. `touch` is `'youtube'` then, `'ours'` with STEM, `'sheet'` with the sheet.
-- `FillBar.tsx` with `touch="youtube"`: no `.fill-touch`, no Play of ours. A tap calls `toggle()`, but a play or pause within 700 ms before or after it calls `show()`.
-- A jump of more than 6 s that we did not ask for, within 2.5 s after a tap, is YouTube's skip: with a loop on and the place outside it, seek to A.
-- `fill-screen.css`: with YouTube, keep 60 px free at the top and 58 px at the bottom, gradients only at the sides.
+- `FillBar.tsx` with `touch="youtube"`: no `.fill-touch`, no Play of ours. A tap on hidden controls shows them at once. A tap that would hide waits 250 ms and is dropped by a play, a pause or a second tap; before the video has ever played it only shows. A play or pause within 700 ms before a tap makes it show.
+- YouTube's skip is noticed when two or more taps (650 ms apart at most) left the video where playing cannot have taken it, or, with only one tap noticed, on a jump of more than 6 s that we did not ask for within 2.5 s. It restores the controls and is read out. With a loop the video was in before the first tap: seek to A at once, and again while outside it from 700 ms to 2.5 s after the last tap (6 s at most while the clock only repeats our seek). The loop check keeps off meanwhile. A seek of the person's own ends this.
+- `fill-screen.css`: with YouTube, keep 60 px free at the top and `max(60px, 14px + inset)` at the bottom, gradients only at the sides; at 370 px high or less Loop stands beside All settings; with a mouse, 16 px strips at both edges take its movement.
 - One constant, `YOUTUBE_TOUCH`, chooses between `'youtube'` and `'ours'` for these songs. If the owner finds on the test page that a phone does not notice taps, it is set to `'ours'`; the worker does not guess which phones that are.
 
-**Tests:** adapter: one call per focus change, none within 800 ms of a key, timer gone after `destroy`. Screen: tap shows and hides; pause shows and stays, in both orders of events; a jump past B goes to A; our own seek is not taken for a skip; a song without STEM can fill the screen.
+**Tests:** adapter: one call per focus change, none for focus that came with Tab, timer gone after `destroy`. Screen: tap shows and hides; pause shows and stays, in both orders of events; a jump past B goes to A; our own seek is not taken for a skip; a song without STEM can fill the screen.
 **Done when** new tests pass, and the page's checks work in the app in real Chrome with touch.
 
 ## Step 5: old tests, browser, texts

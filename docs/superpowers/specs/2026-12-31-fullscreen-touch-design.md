@@ -48,6 +48,7 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 
 **Show and hide**
 - A tap on an empty place shows everything at once. The next tap on an empty place hides everything at once. No waiting to see whether it is a double tap; YouTube does not wait either.
+- With YouTube's button, a tap that would **hide** waits 250 ms, and is dropped if a pause, a play or a second tap comes; so pausing does not make the controls blink. Showing is at once. While the video has never played, a tap shows and does not hide.
 - While playing, everything goes 3 s after the last touch. It fades in 220 ms and out 160 ms, and is then really gone.
 - It does not go by itself while paused, while a finger holds the bar or a bracket, or while the section names, the list, a sheet or a keyboard focus is open. A tap hides it even while paused, as on YouTube.
 - Count-in number and notices stay visible, as today.
@@ -55,16 +56,17 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 **Double tap, ours**
 - Left 35 % of the picture: back. Right 35 %: on. The middle does nothing special.
 - Two taps within 300 ms: 10 s. Each further tap within 650 ms: 10 s more. The sign shows the sum: +10, +20, +30.
-- The first tap has already shown or hidden the controls; the second one puts that back. So a skip never leaves the controls different.
+- The first tap has already shown or hidden the controls; the second one puts that back (YouTube's button: once the skip is noticed). So a skip never leaves the controls different.
 - 10 s of the song, at any speed.
-- **The loop stays on.** A skip that would leave it lands on A. With YouTube's own double tap we notice the jump and do the same.
+- **The loop stays on.** A skip that would leave it lands on A.
+- **YouTube's own double tap** is judged by place, not by the size of the jump (near the start it is under 10 s). YouTube jumps twice, the second time about 0.6 s after the last tap. So after two or more taps that moved the video out of the loop it is in, A is asked for at once and again from 0.7 s to 2.5 s after the last tap while the place is outside; longer, up to 6 s, while the video buffers and its clock reports nothing new. A place chosen on our own bar is never corrected. A noticed skip puts the controls back as they were before the first tap, ignores the rest of that series of taps, and is read out.
 - A skip during the count-in ends the count-in and plays from the new place. The click follows the song by itself.
 
 **Play button, ours:** in the middle, 72 px, dark round ground, white sign. It shows and hides with the rest.
 
-**With YouTube's button:** the gradients at top and bottom go. Settings, name and Loop stand between its title and its bottom row; our bar lies just above that row. None of our buttons lies on one of YouTube's.
+**With YouTube's button:** the gradients at top and bottom go. Settings, name and Loop stand between its title and its bottom row; our bar lies just above that row. None of our buttons lies on one of YouTube's. The bottom margin is 60 px everywhere, or 14 px plus the screen's inset if that is more. On a stage 370 px high or less, Loop stands to the right of All settings. With a mouse YouTube's frame keeps the movement to itself, so a 16 px strip at the left and right edge (middle 60 % of the height) brings the controls back.
 
-**Keyboard and screen reader:** Space plays and pauses. J and L skip 10 s. Two buttons, "Back 10 seconds" and "Forward 10 seconds", exist for screen readers and show when reached by Tab. A skip is read out. We do not take the focus back out of YouTube within 800 ms of a key, so Tab can reach YouTube's button.
+**Keyboard and screen reader:** Space plays and pauses. J and L skip 10 s. Two buttons, "Back 10 seconds" and "Forward 10 seconds", exist for screen readers and show when reached by Tab. A skip is read out. Focus that came into YouTube with the Tab key is left there, so Tab can reach YouTube's button; taps are not noticed until it leaves. Other keys do not count.
 
 ## Section names as a dock
 
