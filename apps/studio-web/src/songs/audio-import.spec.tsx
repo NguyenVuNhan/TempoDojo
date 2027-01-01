@@ -143,6 +143,15 @@ it('partialQuota handles a full disk after the estimate', async () => {
   expect(await repos.songs.list()).toEqual([]);
 });
 
+it('says there is no room when the transaction reports it at its end', async () => {
+  // Chrome aborts the transaction; Dexie keeps the quota error inside.
+  vi.spyOn(repos.audio, 'save').mockRejectedValueOnce(Object.assign(new Error('aborted'),
+    { name: 'AbortError', inner: new DOMException('Full', 'QuotaExceededError') }));
+  await setup();
+  pick(recording());
+  expect((await screen.findByRole('alert')).textContent).toBe('There isn’t enough room. Free up 16 bytes and try again.');
+});
+
 it('checks remaining space before the first write', async () => {
   const { usage } = await setup();
   usage.mockResolvedValue({ usedBytes: 96, quotaBytes: 100 });

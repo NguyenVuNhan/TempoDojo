@@ -1,5 +1,5 @@
 import type { AudioSong, Song } from '@tempodojo/core-songlab';
-import { DuplicateAudioError, storageUsage, type AudioRepository } from '@tempodojo/storage';
+import { DuplicateAudioError, isQuota, storageUsage, type AudioRepository } from '@tempodojo/storage';
 import { readSlice } from '../platform/readBytes';
 import { formatBytes } from '../settings/StorageLine';
 import { IMPORT_MESSAGES, SongImportError, type PlayerFactories } from './types';
@@ -79,9 +79,7 @@ export async function saveRecording(
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof DuplicateAudioError) throw error;
-    if (error && typeof error === 'object' && 'name' in error && error.name === 'QuotaExceededError') {
-      throw full(file.size);
-    }
+    if (isQuota(error)) throw full(file.size);
     throw new SongImportError('unreadable-audio');
   }
   return song;
