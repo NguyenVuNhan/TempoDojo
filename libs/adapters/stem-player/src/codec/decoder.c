@@ -352,6 +352,14 @@ EXPORT uint32_t codec_open(uint32_t io_handle, double file_size, uint32_t format
   return (uint32_t)(uintptr_t)d;
 }
 
+/* A stream a little shorter than its Xing count still holds more sound than
+ * dr_mp3 would hand out; do not cut the end padding off such a stream. */
+static void keep_tail(drmp3* p, uint64_t found) {
+  if (p->totalPCMFrameCount != DRMP3_UINT64_MAX && found + p->paddingInPCMFrames > p->totalPCMFrameCount) {
+    p->paddingInPCMFrames = 0;
+  }
+}
+
 /* Resumable single-pass MP3 frame scan.
  * Returns >= 0 (seek point count) when complete, -2 when host must fetch window at codec_need_offset(),
  * or -1 on error. */
@@ -488,8 +496,10 @@ EXPORT int32_t codec_index_step(uint32_t dec_ptr) {
     return -1;
   }
 
-  /* A shorter stream than the Xing frame count is incomplete. */
-  if (p->totalPCMFrameCount != DRMP3_UINT64_MAX && st->running_pcm < p->totalPCMFrameCount) {
+  /* A stream well short of the Xing frame count is incomplete. Up to two frames
+   * may be missing: the last one is not recognised when unknown bytes follow it. */
+  uint64_t slack = d->sample_rate >= 32000 ? 2 * 1152 : 2 * 576;
+  if (p->totalPCMFrameCount != DRMP3_UINT64_MAX && st->running_pcm + slack < p->totalPCMFrameCount) {
     free(pts);
     g_last_error = ERR_DECODE_OPEN;
     return -1;
@@ -524,6 +534,7 @@ EXPORT int32_t codec_index_step(uint32_t dec_ptr) {
   d->total_out_frames = out_frames;
   d->delay_frames = p->delayInPCMFrames;
   d->padding_frames = p->paddingInPCMFrames;
+  keep_tail(p, st->running_pcm);
 
   if (d->seek_points) codec_release(d->seek_points, NULL);
   if (st->pt_count > 0) {
@@ -590,6 +601,7 @@ EXPORT int32_t codec_bind_index(
   }
 
   d->total_src_frames = (uint64_t)total_src_frames;
+  keep_tail(&d->mp3, d->total_src_frames + d->delay_frames);
   d->total_out_frames = scale_frames(d->total_src_frames, TARGET_RATE, d->sample_rate);
   d->src_cursor = 0;
   d->src_cursor_valid = 1;

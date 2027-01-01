@@ -131,6 +131,22 @@ test('truncatedTail', async () => {
   }
 });
 
+test.each([
+  ['one stray byte', (b: Uint8Array) => Buffer.concat([b, Buffer.from([7])])],
+  ['2000 zeros', (b: Uint8Array) => Buffer.concat([b, Buffer.alloc(2000)])],
+  ['a cut last frame', (b: Uint8Array) => b.slice(0, -100)],
+])('plays an MP3 with a Xing header and %s after the sound', async (_, change) => {
+  const { info } = await reference(new Uint8Array(change(fixture('vbr-xing'))));
+  expect(info.frames).toBeGreaterThan(44100 * 2.4);
+  expect(info.frames).toBeLessThanOrEqual(44100 * 2.6);
+});
+
+test('refuses half of an MP3 with a Xing header', async () => {
+  const bytes = fixture('vbr-xing');
+  await expect(inspectAudio(new File([bytes.slice(0, bytes.length / 2)], 'half.mp3'), signal))
+    .rejects.toThrow(/MP3 or a PCM WAV/);
+});
+
 test('hugeCover', async () => {
   const tag = new Uint8Array(10 + 3 * 1024 * 1024);
   tag.set([73, 68, 51, 3, 0, 0, 1, 64, 0, 0, 65, 80, 73, 67, 0, 47, 255, 246]);

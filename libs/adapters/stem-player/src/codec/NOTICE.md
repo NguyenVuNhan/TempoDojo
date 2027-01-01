@@ -20,7 +20,7 @@ node libs/adapters/stem-player/src/codec/build.mjs
 The build uses the vendored headers, requires no network and targets wasm32-wasi
 in reactor mode. The only host import is the bounded byte reader. The memory
 limit is 16 MiB. The Zig 0.17.1 Windows x86_64 build produces SHA-256
-`083bf80953da86abb12309f7e818958ab39631d2d75ce04eee467c5e41b7b598`.
+`5fe90405b11f1c2635281339756707875745aba1cc7cd015a8f659ed95df4200`.
 
 The MP3 test fixtures are generated tones from the phone trial.
 
