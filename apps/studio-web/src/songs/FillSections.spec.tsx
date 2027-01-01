@@ -149,20 +149,24 @@ describe('FillBar section name and list', () => {
 describe('fill-screen.css over the picture', () => {
   it('lays the controls over the video, hides them whole, and leaves the video touchable', () => {
     expect(css).toMatch(/grid-template-areas:\s*'stage';/);
-    expect(css).toMatch(/linear-gradient\(to right, rgb\(0 0 0 \/ 0\.82\), transparent 24%\)/);
-    expect(css).toMatch(/linear-gradient\(to left, rgb\(0 0 0 \/ 0\.82\), transparent 20%\)/);
-    expect(css).toMatch(/linear-gradient\(to top, rgb\(0 0 0 \/ 0\.86\), transparent 34%\)/);
+    expect(css).toMatch(/linear-gradient\(to right, rgb\(0 0 0 \/ 0\.78\), transparent 24%\)/);
+    expect(css).toMatch(/linear-gradient\(to left, rgb\(0 0 0 \/ 0\.78\), transparent 18%\)/);
+    expect(css).toMatch(/linear-gradient\(to top, rgb\(0 0 0 \/ 0\.84\), transparent 34%\)/);
     expect(css).toMatch(/\.fill-scrim\s*\{[^}]*pointer-events:\s*none;/s);
     expect(css).toMatch(/\.fill-strip\s*\{[^}]*pointer-events:\s*none;/s);
-    expect(css).toMatch(/\.fill-strip\[data-dimmed='true'\]\s+:is\(\.fill-btn, \.fill-now\)\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
-    expect(css).toMatch(/opacity 250ms/);
+    expect(css).toMatch(/\.fill-strip\[data-dimmed='true'\]\s+:is\(\.fill-btn, \.fill-now\),[^{]*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
+    expect(css).toMatch(/opacity 220ms/);
+    expect(css).toMatch(/opacity 160ms/);
     expect(css).not.toMatch(/backdrop-filter|blur\(/);
   });
 
   it('sizes Play, keeps a long name on one line, and keeps the sheet clear of the controls', () => {
     expect(css).toMatch(/\.fill-btn--play\s*\{[^}]*width:\s*64px;[^}]*height:\s*64px;/s);
     expect(css).toMatch(/\.fill-btn--play svg\s*\{[^}]*width:\s*44px;[^}]*height:\s*44px;/s);
-    expect(css).toMatch(/\.fill-left\s*\{[^}]*width:\s*40%;/s);
+    // Over a picture Play is 72 px; the sheet's stays as above.
+    expect(css).toMatch(/\.song-screen > \.fill-btn--play\s*\{[^}]*width:\s*72px;[^}]*height:\s*72px;/s);
+    expect(css).toMatch(/\.song-screen > \.fill-btn--play svg\s*\{[^}]*width:\s*38px;[^}]*height:\s*38px;/s);
+    expect(css).toMatch(/\.fill-left\s*\{[^}]*width:\s*38%;/s);
     expect(css).toMatch(/\.fill-now span\s*\{[^}]*text-overflow:\s*ellipsis;[^}]*white-space:\s*nowrap;/s);
     expect(css).toMatch(/\[data-sheet='true'\]\s+\.sheet-stage\s*\{[^}]*calc\(72px \+ var\(--fill-safe-right\)\)[^}]*calc\(72px \+ var\(--fill-safe-left\)\)/s);
     expect(css).toMatch(/\[data-sheet='true'\]\s+\.fill-now span\s*\{[^}]*-webkit-line-clamp:\s*3;/s);

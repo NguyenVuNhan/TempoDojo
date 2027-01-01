@@ -152,8 +152,10 @@ describe('FillBar section name', () => {
     act(() => vi.advanceTimersByTime(3000));
     expect(left().getAttribute('data-dimmed')).toBe('true');
 
+    const layer = container.querySelector('.fill-touch') as HTMLElement;
     act(() => {
-      fireEvent.pointerDown(window);
+      fireEvent.pointerDown(layer);
+      fireEvent.pointerUp(layer, { isPrimary: true });
     });
     expect(left().getAttribute('data-dimmed')).toBeNull();
 

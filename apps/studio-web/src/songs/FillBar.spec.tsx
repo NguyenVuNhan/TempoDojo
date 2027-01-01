@@ -30,7 +30,7 @@ describe('FillBar', () => {
     vi.useRealTimers();
   });
 
-  it('places All settings and Loop on the left and Play, Drums, Exit on the right with names, states and 24x24 icons', () => {
+  it('places All settings and Loop on the left, Play in the middle (on the right with the sheet), Drums and Exit on the right, with names, states and 24x24 icons', () => {
     const props = baseProps({ loopOn: true, drums: false, playing: false });
     const { container } = render(<FillBar {...props} />);
 
@@ -44,10 +44,12 @@ describe('FillBar', () => {
     const loop = within(left).getByRole('button', { name: 'Loop' });
     expect(settings.compareDocumentPosition(loop) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
-    const play = within(right).getByRole('button', { name: 'Play' });
+    // Over a picture Play is in the middle, in neither strip.
+    const play = screen.getByRole('button', { name: 'Play' });
+    expect(left.contains(play)).toBe(false);
+    expect(right.contains(play)).toBe(false);
     const drums = within(right).getByRole('button', { name: 'Drums' });
     const exit = within(right).getByRole('button', { name: 'Exit fill screen' });
-    expect(play.compareDocumentPosition(drums) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(drums.compareDocumentPosition(exit) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
 
     expect(loop.getAttribute('aria-pressed')).toBe('true');
@@ -61,6 +63,13 @@ describe('FillBar', () => {
       expect(svg?.getAttribute('viewBox')).toBe('0 0 24 24');
       expect(svg?.getAttribute('aria-hidden')).toBe('true');
     }
+
+    // With the drum sheet nothing lies over the notes: Play stays on the right, before Drums.
+    const sheet = render(<FillBar {...props} touch="sheet" />);
+    const strip = sheet.container.querySelector('.fill-right') as HTMLElement;
+    const onRight = within(strip).getByRole('button', { name: 'Play' });
+    const next = within(strip).getByRole('button', { name: 'Drums' });
+    expect(onRight.compareDocumentPosition(next) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('wires every button, reflects disabled Loop and playing state', () => {
@@ -132,7 +141,7 @@ describe('FillBar', () => {
     expect(notice?.textContent).toContain('Waiting for the video…');
   });
 
-  it('dims 3 s after the last touch, key or focus while playing, wakes immediately, and first click on a dimmed button works', () => {
+  it('dims 3 s after the last touch, key or focus while playing, wakes immediately, and a first tap on hidden controls only shows them', () => {
     vi.useFakeTimers();
     const onLoop = vi.fn();
     const { container, rerender } = render(<FillBar {...baseProps({ playing: false, onLoop })} />);
@@ -153,10 +162,14 @@ describe('FillBar', () => {
     expect(left().getAttribute('data-dimmed')).toBe('true');
     expect(right().getAttribute('data-dimmed')).toBe('true');
 
-    // Touch brings them back and restarts the 3 s timer.
-    act(() => {
-      fireEvent.pointerDown(window);
-    });
+    // A tap on the picture brings them back and restarts the 3 s timer.
+    const picture = container.querySelector('.fill-touch') as HTMLElement;
+    const tap = () =>
+      act(() => {
+        fireEvent.pointerDown(picture);
+        fireEvent.pointerUp(picture, { isPrimary: true });
+      });
+    tap();
     expect(left().getAttribute('data-dimmed')).toBeNull();
     act(() => vi.advanceTimersByTime(2999));
     expect(left().getAttribute('data-dimmed')).toBeNull();
@@ -171,16 +184,31 @@ describe('FillBar', () => {
     act(() => vi.advanceTimersByTime(3000));
     expect(left().getAttribute('data-dimmed')).toBe('true');
 
-    // Focus brings them back.
+    // Keyboard focus brings them back, and they stay for as long as it is there.
     const loopBtn = screen.getByRole('button', { name: 'Loop' });
+    const matches = loopBtn.matches.bind(loopBtn);
+    vi.spyOn(loopBtn, 'matches').mockImplementation((selector) => selector === ':focus-visible' || matches(selector));
     act(() => {
       fireEvent.focusIn(loopBtn);
     });
     expect(left().getAttribute('data-dimmed')).toBeNull();
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(left().getAttribute('data-dimmed')).toBeNull();
+    act(() => {
+      fireEvent.focusOut(loopBtn);
+    });
     act(() => vi.advanceTimersByTime(3000));
     expect(left().getAttribute('data-dimmed')).toBe('true');
 
-    // First touch/click on a dimmed button already works AND brings controls back.
+    // Hidden buttons take no touch: the first tap lands on the picture and shows, the second presses.
+    expect(fillCss).toMatch(
+      /\.fill-strip\[data-dimmed='true'\]\s+:is\(\.fill-btn, \.fill-now\),[^{]*\{[^}]*pointer-events:\s*none;/s,
+    );
+    // The picture was tapped a moment ago; without waiting, this would be a double tap.
+    act(() => vi.advanceTimersByTime(1000));
+    tap();
+    expect(left().getAttribute('data-dimmed')).toBeNull();
+    expect(onLoop).not.toHaveBeenCalled();
     act(() => {
       fireEvent.pointerDown(loopBtn);
       fireEvent.click(loopBtn);
@@ -392,9 +420,10 @@ describe('fullscreen CSS rules', () => {
     expect(fillCss).toMatch(/data-turned='true'/);
   });
 
-  it('has 250ms fading with reduced-motion override, 100dvh x 100dvw turn, 48px touch sizes, and no orientation media queries', () => {
-    expect(fillCss).toMatch(/250ms/);
-    expect(fillCss).toMatch(/prefers-reduced-motion:\s*reduce[^}]*transition:\s*none/s);
+  it('has 220ms fading in and 160ms out with reduced-motion override, 100dvh x 100dvw turn, 48px touch sizes, and no orientation media queries', () => {
+    expect(fillCss).toMatch(/opacity 220ms/);
+    expect(fillCss).toMatch(/opacity 160ms/);
+    expect(fillCss).toMatch(/prefers-reduced-motion:\s*reduce[^@]*transition:\s*none/s);
     expect(fillCss).toMatch(/width:\s*100dvh/);
     expect(fillCss).toMatch(/height:\s*100dvw/);
     expect(fillCss).toMatch(/rotate\(90deg\)/);
