@@ -1478,7 +1478,7 @@ export function YoutubePlayerScreen({
         <FillBar
           touch={touch}
           tapRef={tapRef}
-          waiting={!split && !showingSheet && !clockMoves}
+          waiting={!split && !showingSheet && (unavailable || !clockMoves)}
           turned={fill.turned}
           held={trackHeld}
           onPick={setLit}

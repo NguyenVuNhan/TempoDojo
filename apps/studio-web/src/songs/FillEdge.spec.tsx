@@ -119,6 +119,15 @@ it('stays while paused', async () => {
   expect(button('Play')).toBeTruthy();
 });
 
+it('takes the layer off a video that failed, so that Try again can be pressed', async () => {
+  const { player, runs } = await setup();
+  act(() => void player.play());
+  await runs(600);
+  act(() => player.emitError());
+  expect(layer()).toBeNull();
+  expect(button('Try again')).toBeTruthy();
+});
+
 it('shows the controls on a tap YouTube got, and never hides them', async () => {
   const { player, tap, runs } = await setup();
   tap();

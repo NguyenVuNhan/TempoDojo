@@ -118,3 +118,13 @@ interface SectionDockProps {
 ## Going back
 
 Step 4 is one commit of its own. Taken out, YouTube songs without STEM have no fullscreen, as today, and the rest keeps working.
+
+## Step 6: the owner’s answers of 1 January 2027
+
+These replace step 4 where they differ. Done on `feat/fill-touch-youtube`, two commits.
+
+- **Loop.** `loop-track.css`: unset brackets show, paler; no drag label in fullscreen. `FillBar` takes `loopText` and `onRemoveLoop`; `loop-words.tsx` holds the page’s words for both screens.
+- **Bar.** `YOUTUBE_TOUCH` is gone: `touch` is `'ours'` or `'sheet'`. `data-picture="youtube"` marks a YouTube picture: our layer ends 60 px from top and bottom, and an inset keeps the bar 60 px up. `FillBar` takes `waiting`: no layer and no Play while the screen has not seen the song’s clock move, or sees it stand for 1 s.
+- **Kept from step 4,** because the strips still give YouTube taps: the adapter’s `onTap`, the series of taps, the correction of YouTube’s double tap for the loop, and the read-out. A tap only shows the controls.
+- **Removed:** the 250 ms wait before hiding, the never-played rule, the mouse strips at the side edges, the layout that kept 60 px free for YouTube’s button, and Loop beside All settings at 370 px.
+

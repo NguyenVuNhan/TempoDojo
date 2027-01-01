@@ -1,6 +1,6 @@
 # Fullscreen by touch: design
 
-**State:** answered by the owner on 31 December 2026; build it as on the page. Page to try: `assets/2026-12-31-fullscreen-touch.html`, picture: `assets/2026-12-31-fullscreen-touch.png`. Plan: `../plans/2026-12-31-fullscreen-touch.md`.
+**State:** answered by the owner on 31 December 2026, and corrected by two answers on 1 January 2027 (see the end); those come first where they differ from the page. Page to try: `assets/2026-12-31-fullscreen-touch.html`, picture: `assets/2026-12-31-fullscreen-touch.png`. Plan: `../plans/2026-12-31-fullscreen-touch.md`.
 
 The owner's words, 31 December 2026:
 
@@ -35,12 +35,10 @@ Tried on 31 December in real Chrome with touch (844 x 390, Android profile), a r
 
 | Song | Picture | Button and double tap |
 |---|---|---|
-| YouTube, with its own sound | YouTube | **YouTube's own.** Our Play goes away here |
-| Without drums (STEM), video showing | YouTube, silent | **Ours**, same place, same behaviour |
+| YouTube, with its own sound | YouTube | **Ours** (since 1 January 2027; before, YouTube’s own) |
+| Without drums (STEM), video showing | YouTube, silent | **Ours** |
 | Own recording | none | **Ours** |
-| Drum sheet showing | notes | As today: Play on the right, a tap on a note jumps there. No double tap |
-
-Why not YouTube's button for songs without drums: the sound there is ours. YouTube's button would stop the picture first and the sound half a second later, and its 10 s jump would be pulled back by the part that keeps picture and sound together.
+| Drum sheet showing | notes | Play on the right, a tap on a note jumps there. No double tap |
 
 A YouTube song that is not split has **no fullscreen on master today**. The first row therefore adds it.
 
@@ -48,7 +46,7 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 
 **Show and hide**
 - A tap on an empty place shows everything at once. The next tap on an empty place hides everything at once. No waiting to see whether it is a double tap; YouTube does not wait either.
-- With YouTube's button, a tap that would **hide** waits 250 ms, and is dropped if a pause, a play or a second tap comes; so pausing does not make the controls blink. Showing is at once. While the video has never played, a tap shows and does not hide.
+- A tap YouTube gets itself, in the top or bottom strip or before our layer is there, shows the controls and never hides them.
 - While playing, everything goes 3 s after the last touch. It fades in 220 ms and out 160 ms, and is then really gone.
 - It does not go by itself while paused, while a finger holds the bar or a bracket, or while the section names, the list, a sheet or a keyboard focus is open. A tap hides it even while paused, as on YouTube.
 - Count-in number and notices stay visible, as today.
@@ -56,7 +54,7 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 **Double tap, ours**
 - Left 35 % of the picture: back. Right 35 %: on. The middle does nothing special.
 - Two taps within 300 ms: 10 s. Each further tap within 650 ms: 10 s more. The sign shows the sum: +10, +20, +30.
-- The first tap has already shown or hidden the controls; the second one puts that back (YouTube's button: once the skip is noticed). So a skip never leaves the controls different.
+- The first tap has already shown or hidden the controls; the second one puts that back (YouTube’s own double tap: once the skip is noticed). So a skip never leaves the controls different.
 - 10 s of the song, at any speed.
 - **The loop stays on.** A skip that would leave it lands on A.
 - **YouTube's own double tap** is judged by place, not by the size of the jump (near the start it is under 10 s). YouTube jumps twice, the second time about 0.6 s after the last tap. So after two or more taps that moved the video out of the loop it is in, A is asked for at once and again from 0.7 s to 2.5 s after the last tap while the place is outside; longer, up to 6 s, while the video buffers and its clock reports nothing new. A place chosen on our own bar is never corrected. A noticed skip puts the controls back as they were before the first tap, ignores the rest of that series of taps, and is read out.
@@ -64,7 +62,13 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 
 **Play button, ours:** in the middle, 72 px, dark round ground, white sign. It shows and hides with the rest.
 
-**With YouTube's button:** the gradients at top and bottom go. Settings, name and Loop stand between its title and its bottom row; our bar lies just above that row. None of our buttons lies on one of YouTube's. The bottom margin is 60 px everywhere, or 14 px plus the screen's inset if that is more. On a stage 370 px high or less, Loop stands to the right of All settings. With a mouse YouTube's frame keeps the movement to itself, so a 16 px strip at the left and right edge (middle 60 % of the height) brings the controls back.
+**The bar** lies at the lowest edge: the line 6 px above it, a 10 px dot, 12 px brackets, 48 px for the finger from the edge up, the full width, and a dark edge 13 px high. Loop and Exit stand 60 px up. The video is never made smaller. With an inset at the bottom and a YouTube picture, the bar keeps its earlier place, 60 px up and ending before Exit; with no picture it is the edge plus the inset.
+
+**A loop** is made as on the normal page: both brackets show from the start, paler until set; tap one to put it where the song is, or drag it; B starts the loop. Beside Loop stand “Tap or drag A to loop”, then “A 0:25” with “Now tap or drag B”, then “A 0:25 · B 0:33”, with × (“Remove loop”). The times move along while a bracket is dragged. During a count-in × does what the page’s does. The label above a dragged bracket does not show.
+
+**Over a YouTube picture:** our layer leaves the top and bottom 60 px to YouTube, so its title and links work once our controls are gone. None of our buttons lies on one of YouTube’s. Adverts must stay usable, so for a song with YouTube’s sound our layer and Play come only once the song’s own clock has moved, and go while YouTube says it plays but the clock stands for 1 s.
+
+YouTube shows its row of links by itself, about 4 s after a start, a jump, a double tap and each pass of a loop, while it buffers, and from the end until replay. We cannot stop that; the line lies under the row.
 
 **Keyboard and screen reader:** Space plays and pauses. J and L skip 10 s. Two buttons, "Back 10 seconds" and "Forward 10 seconds", exist for screen readers and show when reached by Tab. A skip is read out. Focus that came into YouTube with the Tab key is left there, so Tab can reach YouTube's button; taps are not noticed until it leaves. Other keys do not count.
 
@@ -100,3 +104,8 @@ Real Chrome with touch at 844 x 390, 667 x 375, 390 x 844 (upright, picture turn
 3. **Letting go of a section name** jumps there and loops it.
 
 Build it as on the page.
+
+## The owner’s answers, 1 January 2027
+
+1. **The bar:** “A: full-size video, our own play button, bar at the lowest edge”. This replaces answer 1 of 31 December. Given up with it: holding the picture for double speed, and YouTube’s links while our controls lie over them. Read strictly, YouTube’s rules forbid any button of ours over its picture, and blocking part of its player; the owner takes that.
+2. **Setting a loop in fullscreen:** “Same as in normal screen”.
