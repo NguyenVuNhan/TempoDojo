@@ -1,5 +1,5 @@
 /// <reference types="node" />
-// The owner, 1 January 2027: full-size video, our own play button, the bar at the lowest edge.
+// The owner, 1 January 2027: full-size video, our own play button, the production bar.
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { FakeEngine } from '../metronome/test-utils';
@@ -83,7 +83,11 @@ it('leaves the picture to YouTube until the song’s clock has moved', async () 
   await tick(3000);
   expect(layer()).toBeNull();
   expect(play()).toBeNull();
+  const main = screen.getByRole('main');
+  expect(main.getAttribute('data-waiting')).toBe('true');
   await runs(400);
+  expect(main.hasAttribute('data-waiting')).toBe(false);
+  expect(main.querySelector('.fill-time')?.textContent).toMatch(/^0:\d\d \/ \d+:\d\d$/);
   expect(layer()).not.toBeNull();
   expect(button('Stop')).toBeTruthy();
 });
@@ -106,7 +110,11 @@ it('goes when the clock stands for 1 s while YouTube says it plays, and comes ba
   await tick(500);
   expect(layer()).toBeNull();
   expect(play()).toBeNull();
+  const main = screen.getByRole('main');
+  expect(main.getAttribute('data-waiting')).toBe('true');
   await runs(400);
+  expect(main.hasAttribute('data-waiting')).toBe(false);
+  expect(main.querySelector('.fill-time')?.textContent).toMatch(/^0:\d\d \/ \d+:\d\d$/);
   expect(layer()).not.toBeNull();
 });
 
@@ -145,23 +153,34 @@ it('shows the controls on a tap YouTube got, and never hides them', async () => 
   expect(dim()).toBeNull();
 });
 
-it('puts the bar at the lowest edge, and keeps 60 px at top and bottom for YouTube', () => {
-  const css = readFileSync('src/songs/fill-screen.css', 'utf8');
-  expect(css).toMatch(/\[data-picture='youtube'\] \.fill-touch\s*\{[^}]*top: 60px;\s*bottom: 60px;/s);
-  expect(css).toMatch(/> \.deck\s*\{[^}]*bottom: var\(--fill-safe-bottom\);/s);
-  expect(css).toMatch(/linear-gradient\(to top, rgb\(0 0 0 \/ 0\.82\) 9px, transparent 13px\)/);
-  // With an inset over YouTube, the place of before: 60 px up.
-  expect(css).toMatch(/\[data-picture='youtube'\] > \.deck\s*\{[^}]*bottom: min\(calc\(var\(--fill-safe-bottom\) \* 1000\), max\(60px, calc\(14px \+ var\(--fill-safe-bottom\)\)\)\);/s);
-  // YouTube's button is gone, and with it what only served it.
-  expect(css).not.toContain("data-touch='youtube'");
-  expect(css).not.toContain('fill-edge');
+it('does not let a second tap on the newly revealed bar seek', async () => {
+  const { player, tap, runs } = await setup();
+  act(() => void player.play());
+  await runs(4000);
+  expect(dim()).toBe('true');
+  tap();
+  await tick(140);
+  const rail = document.querySelector('.loop-rail') as HTMLElement;
+  rail.getBoundingClientRect = () => new DOMRect(26, 338, 775, 44);
+  const press = () => {
+    const touch = { pointerId: 2, pointerType: 'touch', clientX: 580, clientY: 362 };
+    fireEvent.pointerDown(rail, touch);
+    fireEvent.pointerUp(rail, touch);
+  };
+  player.seek.mockClear();
+  press();
+  expect(player.seek).not.toHaveBeenCalled();
+  await tick(200);
+  press();
+  expect(player.seek).toHaveBeenCalledOnce();
 });
 
-it('draws the line 6 px above the edge, with a 10 px dot and 12 px brackets', () => {
-  const css = readFileSync('src/hud/loop-track.css', 'utf8');
-  expect(css).toMatch(/\[data-slim='true'\] \.loop-segments\s*\{[^}]*top: 36px;/s);
-  expect(css).toMatch(/\[data-slim='true'\] \.loop-playhead\s*\{[^}]*top: 42px;[^}]*width: 10px;[^}]*height: 10px;/s);
-  expect(css).toMatch(/\[data-slim='true'\] \.loop-bracket::before\s*\{[^}]*top: 42px;[^}]*height: 12px;/s);
+it('keeps YouTube links free when hidden and separates the row from the seek area', () => {
+  const css = readFileSync('src/songs/fill-screen.css', 'utf8');
+  expect(css).toMatch(/\[data-picture='youtube'\] \.fill-touch\s*\{[^}]*top: 60px;\s*bottom: 60px;/s);
+  expect(css).toMatch(/> \.deck\s*\{[^}]*bottom: var\(--fill-safe-bottom\);[^}]*height: 44px;/s);
+  expect(css).toContain('bottom: calc(44px + var(--fill-safe-bottom))');
+  expect(css).toMatch(/\[data-waiting='true'\] > \.deck[^{]*\{[^}]*visibility: hidden;/s);
 });
 
 it('shows the controls on a strip tap of a split song, and leaves its place to the split player', async () => {
@@ -233,9 +252,9 @@ it('keeps the drum sheet’s top at 14 px, so Play and Drums stay apart on a scr
   const css = readFileSync('src/songs/fill-screen.css', 'utf8');
   const rule = /\[data-sheet='true'\] \.fill-strip\s*\{[^}]*top: calc\((\d+)px \+ var\(--fill-safe-top\)\)/s.exec(css);
   expect(rule?.[1]).toBe('14');
-  // Play (64 px) stands in the middle of the strip; Drums and Exit are stacked at its lower end, 60 px up.
-  const [height, top, bottom] = [360, Number(rule?.[1]), 60];
+  // Play (64 px) stands in the middle of the strip; Drums and Exit share its lower row, 44 px up.
+  const [height, top, bottom] = [360, Number(rule?.[1]), 44];
   const playEnds = top + (height - top - bottom) / 2 + 32;
-  const drumsStart = height - bottom - 2 * 48;
+  const drumsStart = height - bottom - 48;
   expect(playEnds).toBeLessThanOrEqual(drumsStart);
 });

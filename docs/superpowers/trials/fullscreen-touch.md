@@ -6,11 +6,11 @@ On an iPhone and an Android phone, with a YouTube song that is not split, one so
 2. Pause and play with our button in the middle. Nothing jumps, and pausing does not bring up YouTube’s title and links.
 3. Make a loop and turn Loop on. Double tap the right side near B, and the left side near A: the song must go on inside the loop, and the Loop button stays on. Try it once while the video is still loading.
 4. Hold the section name: all names unfold. Slide, and let go on one: it jumps there and loops. Hold again, slide far to the right and let go: nothing changes. A short tap opens the list.
-5. On the smallest phone, sideways, with the browser bars showing: no two controls lie on each other, and none lies on YouTube's title, share or logo.
+5. At 667×375, 800×360, 827×382, 915×412, 390×844 and with a mouse at 1280×720, try 26 sections with both brackets set. Check the 38 px line and row 30 px above it, including with a bottom inset. No two controls should touch. Start and seek to see YouTube’s links behind the controls. The row must stay readable and still when the links go.
 6. Open your own recording, fill the screen: tap, double tap with the loop on, hold the name, and Play in the middle.
-7. Open the drum sheet, fill the screen: tap a note to jump, hold the name, and check that the controls do not cover notes (the loop’s words may, while the controls show).
+7. Fill the drum sheet. Tap a note, hold the name and check that the notes stay clear of the bottom group.
 8. iPhone: if step 1 does nothing on a YouTube song, say so; that phone does not report taps.
-9. On Android: hold and drag the bar at the lowest edge of the screen. The phone’s swipe from below must not take the finger.
-10. Make a loop with A and B in fullscreen: tap or drag each bracket at the lowest edge, read the words beside Loop, remove it with ×.
-11. A video with an advert: the advert and its skip button must work, and our Play comes only after it.
+9. Hide the controls. Double tap 20 px up at 70% of the width. The controls should appear without a jump or loss of the loop. Hide again and try the YouTube logo while visible. It should open YouTube.
+10. Tap or drag A and B on the line. Read their times beside Loop and remove the loop with ×. Try a seek near the top of the rail and a button near its lower edge. Each should do only its own job.
+11. During an advert and a playback stall, check that the bottom group and our Play clear the picture, Exit moves up, and the advert’s buttons work. The group returns when the song clock moves.
 12. The first start of a song in fullscreen: press YouTube’s button; our controls work afterwards.

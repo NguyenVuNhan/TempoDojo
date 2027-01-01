@@ -265,7 +265,13 @@
 }
 
 .loop-track[data-slim='true'] .loop-rail {
-  height: 48px;
+  height: 44px;
+}
+
+/* The page extends a short rail to 48px. In fullscreen the buttons start immediately above it. */
+.loop-track[data-slim='true'] .loop-rail[data-seekable='true']::before,
+.loop-track[data-slim='true'] .loop-bracket::after {
+  content: none;
 }
 
 .loop-lit {
@@ -303,26 +309,20 @@
   background: var(--lime);
 }
 
-/*
- * In the 48 px from the screen's edge up, the line lies 6 px above the edge: under YouTube's row.
- */
+/* Centre the production marks 38px above the safe edge, within a 44px hit area. */
 .loop-track[data-slim='true'] .loop-segments {
-  top: 36px;
+  bottom: 32px;
 }
 
-.loop-track[data-slim='true'] .loop-playhead {
-  top: 42px;
-  width: 10px;
-  height: 10px;
+.loop-track[data-slim='true'] .loop-playhead,
+.loop-track[data-slim='true'] .loop-bracket::before {
+  top: 6px;
 }
 
-/* 6 by 12 px brackets, just inside their edge of the loop. */
 .loop-track[data-slim='true'] .loop-bracket::before {
   box-sizing: border-box;
-  top: 42px;
-  width: 6px;
-  height: 12px;
-  border: 2.5px solid currentColor;
+  height: 14px;
+  border: 2px solid currentColor;
   border-radius: 0;
   background: transparent;
 }
@@ -342,7 +342,7 @@
   color: rgb(200 255 0 / 0.7);
 }
 
-/* The times stand beside Loop instead; a label here would lie on YouTube's row. */
+/* Dragged times already appear beside Loop. */
 .loop-track[data-slim='true'] .loop-drag-label {
   display: none;
 }

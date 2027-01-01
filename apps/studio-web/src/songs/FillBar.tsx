@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } fr
 import { FillSections, SECTION_EPS, sectionNow, type FillSection } from './FillSections';
 import { SectionDock } from './SectionDock';
 import { MORE_MS, SKIP_SEC, useFillTouch } from './useFillTouch';
+import { formatTime } from './section-marks';
 import './fill-screen.css';
 
 /** What YouTube tells the controls about the taps it got itself, beside our layer. */
@@ -49,6 +50,7 @@ export interface FillBarProps {
   sections?: FillSection[];
   /** Current video time in seconds. */
   time?: number;
+  duration?: number;
   /** The loop that is on, in video seconds. */
   loop?: { start: number; end: number } | null;
   /** A section was chosen: the same as pressing its mark. */
@@ -87,6 +89,7 @@ export function FillBar({
   notice,
   sections = [],
   time = 0,
+  duration = 0,
   loop = null,
   onSection,
   sheetOpen = false,
@@ -283,6 +286,10 @@ export function FillBar({
             <path d="M4 7h16M4 12h16M4 17h16" />
           </svg>
         </button>
+
+        {duration > 0 && (
+          <span className="fill-time">{formatTime(time)} / {formatTime(duration)}</span>
+        )}
 
         {hasSections && (
           <SectionDock

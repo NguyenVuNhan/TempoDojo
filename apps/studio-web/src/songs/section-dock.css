@@ -8,6 +8,15 @@
   color: transparent;
 }
 
+/* Keep the selected chapter visible on the rail while the names use the rest of the stage. */
+.fill-dock > [data-safe='bottom'] {
+  min-height: calc(44px + var(--fill-safe-bottom));
+}
+
+.song-screen:has(.fill-dock) :is(.fill-btn, .fill-time, .fill-loop) {
+  visibility: hidden;
+}
+
 /* Fixed to the fullscreen, which a turned phone's transform also holds it to. Takes no touch: the finger belongs to the name. */
 .fill-dock {
   position: fixed;
@@ -24,7 +33,7 @@
 
 .fill-dock-shade {
   position: absolute;
-  inset: 0;
+  inset: 0 0 calc(44px + var(--fill-safe-bottom));
   background: linear-gradient(
     to right,
     rgb(0 0 0 / 0.94) 0,

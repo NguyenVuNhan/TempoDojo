@@ -48,6 +48,7 @@ export function useFillTouch({
   const [skipped, setSkipped] = useState<FillTouch['skipped']>(null);
   // Two taps can arrive before React draws again, so they read from here.
   const shownRef = useRef(true);
+  const revealedAt = useRef(-Infinity);
   const first = useRef<{ side: -1 | 0 | 1; at: number; wasShown: boolean } | null>(null);
   const run = useRef<{ side: -1 | 1; taps: number; last: number } | null>(null);
   const signs = useRef(0);
@@ -62,6 +63,7 @@ export function useFillTouch({
   }, [playing, busy, focused]);
   const set = useCallback(
     (next: boolean) => {
+      if (next && !shownRef.current) revealedAt.current = performance.now();
       shownRef.current = next;
       setShown(next);
       rearm();
@@ -96,7 +98,16 @@ export function useFillTouch({
       if (keyboard) show();
     };
     const blur = () => setFocused(false);
-    const press = () => {
+    const press = (e: globalThis.PointerEvent) => {
+      // Tap one can land in the iframe. Tap two now hits the rail or a bracket.
+      // Ignore that press before LoopTrack captures it, including on a turned phone.
+      if (
+        e.pointerType !== 'mouse' && performance.now() - revealedAt.current < DOUBLE_MS &&
+        e.target instanceof Element && e.target.closest('.loop-track[data-slim]')
+      ) {
+        e.stopPropagation();
+        return;
+      }
       setFocused(false);
       if (sheet) show();
       else rearm();

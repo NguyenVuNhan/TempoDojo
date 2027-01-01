@@ -124,8 +124,15 @@ Step 4 is one commit of its own. Taken out, YouTube songs without STEM have no f
 These replace step 4 where they differ. Done on `feat/fill-touch-youtube`, two commits.
 
 - **Loop.** `loop-track.css`: unset brackets show, paler; no drag label in fullscreen. `FillBar` takes `loopText` and `onRemoveLoop`; `loop-words.tsx` holds the page’s words for both screens.
-- **Bar.** `YOUTUBE_TOUCH` is gone: `touch` is `'ours'` or `'sheet'`. `data-picture="youtube"` marks a YouTube picture: our layer ends 60 px from top and bottom, and an inset keeps the bar 60 px up. `FillBar` takes `waiting`: no layer and no Play while the screen has not seen the song’s clock move, or sees it stand for 1 s.
+- **Bar.** `YOUTUBE_TOUCH` is gone: `touch` is `'ours'` or `'sheet'`. `data-picture="youtube"` marks a YouTube picture: our layer ends 60 px from top and bottom, and the bottom inset now shifts the whole group. `FillBar` takes `waiting`: no layer and no Play while the screen has not seen the song’s clock move, or sees it stand for 1 s.
 - **Kept from step 4,** because the strips still give YouTube taps: the adapter’s `onTap`, the series of taps, the correction of YouTube’s double tap for the loop, and the read-out. A tap only shows the controls.
 - **Removed:** the 250 ms wait before hiding, the never-played rule, the mouse strips at the side edges, the layout that kept 60 px free for YouTube’s button, and Loop beside All settings at 370 px.
 - **Split songs:** the split player now passes on `onTap`, so a tap in a strip shows our controls; no correction runs for them. Their layer and Play are there from the start, because only our Play can start their sound.
 
+## Step 7 after the Android trial
+
+This supersedes the lowest-edge layout in step 6. Compare the embedded mobile controller and the production recording in Chrome. Test the second tap on a newly revealed rail and the start and standstill states first.
+
+- Restore the production 2 px line, 12 px dot and 14 px brackets. Put the line 38 px up and the row 30 px above it. Give the bar and buttons separate 44 and 48 px targets. Move both with the bottom inset.
+- Share the time, section, loop and exit row across video, recording and sheet. Leave the full picture in place. Darken the lower gradient while shown. Check that links receive touches while hidden and the lower group clears the player during a standstill.
+- Check 26 sections, A and B, rotation, the small phones and mouse in the trial. Compare the pictures with the owner before merging.

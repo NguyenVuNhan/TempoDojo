@@ -62,22 +62,22 @@ A YouTube song that is not split has **no fullscreen on master today**. The firs
 
 **Play button, ours:** in the middle, 72 px, dark round ground, white sign. It shows and hides with the rest.
 
-**The bar** lies at the lowest edge: the line 6 px above it, a 10 px dot, 12 px brackets, 48 px for the finger from the edge up, the full width, and a dark edge 13 px high. Loop and Exit stand 60 px up. The video is never made smaller. With an inset at the bottom and a YouTube picture, the bar keeps its earlier place, 60 px up and ending before Exit; with no picture it is the edge plus the inset.
+**The bar** follows the production line and the embedded mobile player’s spacing. The line sits 38 px above the safe bottom edge, with 26 px at either end. It is 2 px thick, white where played, 38% white ahead, with 4 px gaps at chapter boundaries, a 12 px lime dot and 14 px brackets. The bar takes the bottom 44 px. The 48 px row immediately above it puts the elapsed and total time, current section, Loop and its words, Drums or Click when present, and Exit 30 px above the line. The section editor takes the place of the time and name when docked.
 
-**On the drum sheet** the loop’s words and × lie over the notes while the controls show, and go with them; the top buttons stay 14 px down. **Split songs** have our layer and Play from the start, because only our Play can start their sound.
+**On the drum sheet** notes end above the 92 px group. Top buttons stay 14 px down. Split songs have our layer and Play from the start because only our Play can start their sound.
 
 **A loop** is made as on the normal page: both brackets show from the start, paler until set; tap one to put it where the song is, or drag it; B starts the loop. Beside Loop stand “Tap or drag A to loop”, then “A 0:25” with “Now tap or drag B”, then “A 0:25 · B 0:33”, with × (“Remove loop”). The times move along while a bracket is dragged. During a count-in × does what the page’s does. The label above a dragged bracket does not show.
 
-**Over a YouTube picture:** our layer leaves the top and bottom 60 px to YouTube, so its title and links work once our controls are gone. None of our buttons lies on one of YouTube’s. Adverts must stay usable, so for a song with YouTube’s sound our layer and Play come only once the song’s own clock has moved, and go while YouTube says it plays but the clock stands for 1 s.
+**Over a YouTube picture** the controls leave the video at full size. The tap layer leaves 60 px at the top and bottom for YouTube. While shown, our controls cross its links on a dark gradient. Once hidden they take no touches there. A tap reaching YouTube shows the controls. For 300 ms after they reappear a second touch cannot seek or set a bracket. With YouTube sound, until the song clock moves or when it stands for 1 s during playback, the tap layer, Play and bottom group step aside. Exit moves to the upper right.
 
-YouTube shows its row of links by itself, about 4 s after a start, a jump, a double tap and each pass of a loop, while it buffers, and from the end until replay. We cannot stop that; the line lies under the row.
+YouTube can show its links 12–60 px up for about four seconds after a start, jump or loop pass, during buffering and at the end. The bottom gradient fades with our controls.
 
 **Keyboard and screen reader:** Space plays and pauses. J and L skip 10 s. Two buttons, "Back 10 seconds" and "Forward 10 seconds", exist for screen readers and show when reached by Tab. A skip is read out. Focus that came into YouTube with the Tab key is left there, so Tab can reach YouTube's button; taps are not noticed until it leaves. Other keys do not count.
 
 ## Section names as a dock
 
 - **A short tap** on the name opens the list, as today.
-- **Hold it for 0.3 s:** all names unfold out of it, down the left side. All of them always fit, so there is nothing to scroll.
+- **Hold it for 0.3 s:** all names unfold out of it, down the left side. The other buttons and time step aside and the names fit above the rail without scrolling.
 - **Slide:** the name at the finger grows to full size and turns lime, its neighbours less and less. Names move to the right of the thumb so it does not cover them. The start time stands beside the name, and that chapter lights up on the bar. Android gives a tiny buzz for each name; iPhones cannot.
 - **Let go:** that section is chosen, the same as in the list: it jumps there and loops. The name slides back to its place.
 - **Slide away to the right** (150 px or more): the names go pale and "Let go: nothing changes" shows. Slide back to go on. Letting go without having moved also changes nothing.
@@ -109,5 +109,5 @@ Build it as on the page.
 
 ## The owner’s answers, 1 January 2027
 
-1. **The bar:** “A: full-size video, our own play button, bar at the lowest edge”. This replaces answer 1 of 31 December. Given up with it: holding the picture for double speed, and YouTube’s links while our controls lie over them. Read strictly, YouTube’s rules forbid any button of ours over its picture, and blocking part of its player; the owner takes that.
+1. **After the Android trial**, keep the production bar and group the buttons as in YouTube. This replaces the earlier lowest-edge choice. Chrome with touch at 827×382, 915×412 and 390×844 put the embedded controller 74 px up with its time and Exit 30 px higher. We use the same separation at production’s 38 px height. The native phone app was not measured. The owner accepted that controls over the picture can conflict with YouTube’s rules.
 2. **Setting a loop in fullscreen:** “Same as in normal screen”.

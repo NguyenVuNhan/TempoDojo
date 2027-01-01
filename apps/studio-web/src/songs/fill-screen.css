@@ -47,7 +47,7 @@
   display: none;
 }
 
-/* The progress bar, at the lowest edge. Its positioned box is the video's grid area, as for every control. */
+/* The rail takes the lower 44px. The buttons immediately above it have their own 48px. */
 .hud-screen.song-screen[data-fill='true'] > .deck {
   grid-area: stage;
   position: absolute;
@@ -55,21 +55,12 @@
   right: calc(26px + var(--fill-safe-right));
   bottom: var(--fill-safe-bottom);
   left: calc(26px + var(--fill-safe-left));
-  height: 48px;
+  height: 44px;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-
-/*
- * YouTube's row stands 12 to 60 px up and does not move with an inset: there the bar keeps its place
- * above the row, ending before Exit. min(inset * 1000, x) is x with an inset and 0 without one.
- */
-.hud-screen.song-screen[data-fill='true'][data-picture='youtube'] > .deck {
-  right: calc(26px + var(--fill-safe-right) + min(calc(var(--fill-safe-bottom) * 1000), 56px));
-  bottom: min(calc(var(--fill-safe-bottom) * 1000), max(60px, calc(14px + var(--fill-safe-bottom))));
 }
 
 .song-screen[data-fill='true'] .yt-stage {
@@ -103,7 +94,8 @@
   background:
     linear-gradient(to right, rgb(0 0 0 / 0.78), transparent 24%),
     linear-gradient(to left, rgb(0 0 0 / 0.78), transparent 18%),
-    linear-gradient(to top, rgb(0 0 0 / 0.82) 9px, transparent 13px);
+    linear-gradient(to top, rgb(0 0 0 / 0.96) calc(48px + var(--fill-safe-bottom)),
+      rgb(0 0 0 / 0.82) calc(80px + var(--fill-safe-bottom)), transparent calc(138px + var(--fill-safe-bottom)));
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -204,7 +196,7 @@ button.fill-access:focus-visible {
 
 /* Notes don't lie under the controls. */
 .song-screen[data-fill='true'][data-sheet='true'] .sheet-stage {
-  padding: var(--fill-safe-top) calc(72px + var(--fill-safe-right)) calc(62px + var(--fill-safe-bottom))
+  padding: var(--fill-safe-top) calc(72px + var(--fill-safe-right)) calc(92px + var(--fill-safe-bottom))
     calc(72px + var(--fill-safe-left));
 }
 
@@ -218,23 +210,21 @@ button.fill-access:focus-visible {
   bottom: 60px;
 }
 
-/* The two sides. Only their buttons and the notice take touches. */
-/* The drum sheet has no YouTube title to keep free; lower down, Play would lie on Drums. */
-.song-screen[data-fill='true'][data-sheet='true'] .fill-strip {
-  top: calc(14px + var(--fill-safe-top));
+/* The section editor takes 300px of the stage. Keep its transport usable on short phones. */
+.song-screen[data-docked='true'] .fill-left :is(.fill-time, .fill-now) {
+  display: none;
 }
 
-/* Over YouTube with an inset the bar stands 60 px up: Loop goes above it. */
-.song-screen[data-fill='true'][data-picture='youtube'] .fill-strip {
-  --fill-lift: min(calc(var(--fill-safe-bottom) * 1000), 52px);
-  bottom: max(60px, calc(14px + var(--fill-safe-bottom)));
+/* The drum sheet has no YouTube title to keep free. */
+.song-screen[data-fill='true'][data-sheet='true'] .fill-strip {
+  top: calc(14px + var(--fill-safe-top));
 }
 
 .fill-strip {
   grid-area: stage;
   position: absolute;
   top: calc(60px + var(--fill-safe-top));
-  bottom: calc(60px + var(--fill-safe-bottom));
+  bottom: calc(44px + var(--fill-safe-bottom));
   display: flex;
   flex-direction: column;
   pointer-events: none;
@@ -242,9 +232,31 @@ button.fill-access:focus-visible {
 
 .fill-left {
   left: calc(16px + var(--fill-safe-left));
-  width: 38%;
-  padding-bottom: var(--fill-lift, 0px);
-  align-items: flex-start;
+  right: calc(72px + var(--fill-safe-right));
+  flex-direction: row;
+  align-items: flex-end;
+}
+
+.fill-left:has(+ .fill-right .fill-btn--toggle) {
+  right: calc(120px + var(--fill-safe-right));
+}
+
+.fill-left .fill-btn--settings {
+  position: absolute;
+  top: 0;
+}
+
+.fill-time {
+  z-index: 2;
+  padding: 0 10px;
+  height: 48px;
+  display: grid;
+  align-items: center;
+  color: var(--fg);
+  font: 700 0.875rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .fill-right {
@@ -253,14 +265,10 @@ button.fill-access:focus-visible {
   align-items: center;
 }
 
-/* Name and Play share the line halfway up the screen. */
 .fill-now {
-  position: absolute;
+  position: relative;
   z-index: 2;
-  top: 50%;
-  left: 0;
-  transform: translateY(-50%);
-  max-width: 100%;
+  max-width: 30%;
   min-width: 48px;
   min-height: 48px;
   padding: 0 10px;
@@ -271,7 +279,7 @@ button.fill-access:focus-visible {
   border-radius: var(--radius);
   background: transparent;
   color: var(--fg);
-  font: 700 1.25rem/1.25 var(--font);
+  font: 700 1rem/1.25 var(--font);
   text-align: left;
   cursor: pointer;
   pointer-events: auto;
@@ -282,25 +290,6 @@ button.fill-access:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Over the sheet the name stays within its column. */
-.song-screen[data-fill='true'][data-sheet='true'] .fill-now {
-  left: -12px;
-  width: 64px;
-  min-width: 0;
-  padding: 0 2px;
-  font-size: 13px;
-  text-align: center;
-}
-
-.song-screen[data-fill='true'][data-sheet='true'] .fill-now span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .fill-btn {
@@ -336,12 +325,29 @@ button.fill-access:focus-visible {
 }
 
 .fill-left .fill-btn--toggle {
+  margin-left: auto;
+}
+
+.fill-right .fill-btn--toggle {
+  position: absolute;
+  right: 48px;
+  bottom: 0;
+}
+
+.fill-right .fill-btn--exit {
   margin-top: auto;
 }
 
-.fill-right .fill-btn--toggle,
-.fill-right:not(:has(.fill-btn--toggle)) .fill-btn--exit {
-  margin-top: auto;
+/* Leave the player clear before the song starts and during a standstill.
+   Exit remains available next to the top edge, away from the advert row. */
+.song-screen[data-waiting='true'] > .deck,
+.song-screen[data-waiting='true'] .fill-left > :is(.fill-time, .fill-now, .fill-loop, .fill-btn--toggle),
+.song-screen[data-waiting='true'] .fill-scrim {
+  visibility: hidden;
+}
+
+.song-screen[data-waiting='true'] .fill-btn--exit {
+  margin-top: 0;
 }
 
 .fill-btn--play {
@@ -416,12 +422,12 @@ button.fill-access:focus-visible {
   outline-offset: 0;
 }
 
-/* Between the view button and Play; stays when the rest is hidden. */
+/* Below the view button; stays when the rest is hidden. */
 .fill-count {
   position: absolute;
   z-index: 2;
-  top: 0;
-  bottom: 50%;
+  top: 48px;
+  height: 48px;
   margin: 0;
   display: grid;
   place-items: center;
@@ -434,10 +440,9 @@ button.fill-access:focus-visible {
 
 /* The loop's words and its x, beside Loop. */
 .fill-loop {
-  position: absolute;
+  position: relative;
   z-index: 2;
-  bottom: var(--fill-lift, 0px);
-  left: 52px;
+  flex: none;
   height: 48px;
   display: flex;
   align-items: center;
@@ -461,7 +466,8 @@ button.fill-access:focus-visible {
   filter: drop-shadow(0 0 2px #000);
 }
 
-.fill-strip[data-dimmed='true'] .fill-loop {
+.fill-strip[data-dimmed='true'] .fill-loop,
+.fill-strip[data-dimmed='true'] .fill-time {
   opacity: 0;
   pointer-events: none;
   transition: opacity 160ms ease-in;
@@ -471,10 +477,10 @@ button.fill-access:focus-visible {
 .fill-notice {
   position: absolute;
   z-index: 4;
-  bottom: calc(52px + var(--fill-lift, 0px));
+  bottom: 52px;
   left: 56px;
   width: 228px;
-  max-height: calc(100% - 100px - var(--fill-lift, 0px));
+  max-height: calc(100% - 100px);
   overflow-y: auto;
   overflow-wrap: anywhere;
   padding: 10px 12px;
@@ -565,6 +571,7 @@ button.fill-access:focus-visible {
   .fill-btn,
   .fill-now,
   .fill-loop,
+  .fill-time,
   .fill-scrim,
   .hud-screen.song-screen[data-fill='true'] > .deck {
     transition: none !important;

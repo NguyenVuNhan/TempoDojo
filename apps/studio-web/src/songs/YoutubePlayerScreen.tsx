@@ -1284,8 +1284,10 @@ export function YoutubePlayerScreen({
     </>
   ) : null;
 
+  const waiting = filling && !split && !showingSheet && (unavailable || !clockMoves);
   return (
     <main
+      data-waiting={waiting || undefined}
       ref={screenRef}
       className="hud-screen song-screen"
       data-playing={playing}
@@ -1481,7 +1483,7 @@ export function YoutubePlayerScreen({
         <FillBar
           touch={touch}
           tapRef={tapRef}
-          waiting={!split && !showingSheet && (unavailable || !clockMoves)}
+          waiting={waiting}
           turned={fill.turned}
           held={trackHeld}
           onPick={setLit}
@@ -1506,6 +1508,7 @@ export function YoutubePlayerScreen({
           notice={noticeContent}
           sections={rows}
           time={clock.time}
+          duration={clock.duration}
           loop={markLoop}
           onSection={handleSectionMark}
           sheetOpen={anySheetOpen}

@@ -345,7 +345,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           loopText={player ? loopWords(a, b, draft) : undefined} onRemoveLoop={a !== null ? clearLoop : undefined}
           touch="ours" turned={fill.turned} held={trackHeld} onPick={setLit} onSkip={duration > 0 ? skip : undefined}
           click={click} onClickTrack={onClickTrack} onExit={fill.exit} onSettings={() => setSheet('all')}
-          notice={failure || undefined} sections={fillSections(null, current.sections, duration)} time={time}
+          notice={failure || undefined} sections={fillSections(null, current.sections, duration)} time={time} duration={duration}
           loop={active && { start: active.startSec, end: active.endSec }} onSection={chooseSection}
           sheetOpen={sheet !== null} />
           : <SongBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}

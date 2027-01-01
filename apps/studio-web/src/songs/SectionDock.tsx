@@ -225,14 +225,14 @@ export function SectionDock(props: SectionDockProps) {
     );
     const els = [...box.querySelectorAll<HTMLElement>('.fill-dock-row')];
     for (const el of els) el.style.fontSize = `${layout.font}px`;
-    // The sheet's label is smaller and centred. Measure once, in the rotated stage's axes.
+    // Measure the label once in the rotated stage's axes.
     const text = label.current;
     const rect = text?.getBoundingClientRect();
     const style = text && getComputedStyle(text);
     const nameScale =
       (parseFloat(style?.fontSize ?? '') || NAME_PX) / layout.font;
     const nameLeft = rect ? (turned ? rect.top : rect.left) : 0;
-    // The name is not always halfway up: with YouTube's button an inset moves it.
+    // The names unfold from the button in the bottom row.
     const nameMid = rect?.height
       ? turned
         ? window.innerWidth - (rect.left + rect.right) / 2
