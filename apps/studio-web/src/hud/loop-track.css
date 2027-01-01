@@ -258,7 +258,7 @@
   bottom: calc(50% + 12px);
 }
 
-/* Fullscreen: a slim line over the video, with the finger still having the full 48 px. */
+/* Fullscreen: a slim line over the video. */
 .loop-track[data-slim='true'] {
   --loop-side: 0px;
   padding: 0;
@@ -268,10 +268,16 @@
   height: 44px;
 }
 
-/* The page extends a short rail to 48px. In fullscreen the buttons start immediately above it. */
+/* Chrome's touch adjustment recognises :active as a tap target. Without it
+   a finger on the line can be redirected to a nearby button. */
+.loop-track[data-slim='true'] .loop-rail[data-seekable='true']:active {
+  cursor: grabbing;
+}
+
+/* The hit area ends 52px above the safe edge, halfway to the buttons. */
 .loop-track[data-slim='true'] .loop-rail[data-seekable='true']::before,
 .loop-track[data-slim='true'] .loop-bracket::after {
-  content: none;
+  top: -8px;
 }
 
 .loop-lit {
@@ -309,7 +315,7 @@
   background: var(--lime);
 }
 
-/* Centre the production marks 38px above the safe edge, within a 44px hit area. */
+/* Centre the production marks 38px above the safe edge. */
 .loop-track[data-slim='true'] .loop-segments {
   bottom: 32px;
 }

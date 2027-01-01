@@ -260,6 +260,42 @@ it('uses the last requested time while the video clock lags and the picture wait
   expect(button('All sections').textContent).toBe('Chorus');
 });
 
+it.each(['Remove loop', 'Loop', 'Drums', 'All sections', 'Exit fill screen'])(
+  'does not activate %s on a second touch after reveal',
+  async (name) => {
+    await setup('youtube');
+    click('Play');
+    await tick(3100);
+    expect(dim()).toBe('true');
+    tap(650);
+    await tick(150);
+    const target = name === 'Remove loop' ? document.querySelector('.fill-loop button') : button(name);
+    assert.isNotNull(target);
+    const touch = { pointerType: 'touch', pointerId: 4 };
+    fireEvent.pointerDown(target, touch);
+    await tick(200); // The click can arrive after the guard has expired.
+    fireEvent.pointerUp(target, touch);
+    fireEvent.click(target, { detail: 1 });
+    expect(button('Exit fill screen')).toBeTruthy();
+    expect(document.querySelector('.fill-loop button')).toBeTruthy();
+    expect(button('Loop').getAttribute('aria-pressed')).toBe('false');
+    expect(button('Drums').getAttribute('aria-pressed')).toBe('false');
+    expect(button('All sections').getAttribute('aria-expanded')).toBe('false');
+  },
+);
+
+it('accepts mouse and keyboard activation immediately after reveal', async () => {
+  await setup('youtube');
+  tap(400);
+  tap(400);
+  const loop = button('Loop');
+  fireEvent.pointerDown(loop, { pointerType: 'mouse' });
+  fireEvent.click(loop, { detail: 1 });
+  expect(loop.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.click(loop, { detail: 0 });
+  expect(loop.getAttribute('aria-pressed')).toBe('false');
+});
+
 it('leaves notes touchable, wakes on the sheet, and never remounts the video or replays a sign', async () => {
   const { player, view, box, split } = await setup('youtube');
   click('Play');

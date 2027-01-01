@@ -47,7 +47,7 @@
   display: none;
 }
 
-/* The rail takes the lower 44px. The buttons immediately above it have their own 48px. */
+/* The rail extends its hit area 8px above the deck, up to the row's touch targets. */
 .hud-screen.song-screen[data-fill='true'] > .deck {
   grid-area: stage;
   position: absolute;
@@ -338,12 +338,25 @@ button.fill-access:focus-visible {
   margin-top: auto;
 }
 
+/* Lift only the hit boxes to 52–100px. Keep the artwork centred at 68px. */
+.fill-now,
+.fill-btn--toggle,
+.fill-loop .fill-btn,
+.song-screen:not([data-waiting]) .fill-btn--exit {
+  translate: 0 -8px;
+  padding-top: 16px;
+}
+
 /* Leave the player clear before the song starts and during a standstill.
    Exit remains available next to the top edge, away from the advert row. */
 .song-screen[data-waiting='true'] > .deck,
-.song-screen[data-waiting='true'] .fill-left > :is(.fill-time, .fill-now, .fill-loop, .fill-btn--toggle),
-.song-screen[data-waiting='true'] .fill-scrim {
+.song-screen[data-waiting='true'] .fill-left > :is(.fill-time, .fill-now, .fill-loop, .fill-btn--toggle) {
   visibility: hidden;
+}
+
+.song-screen[data-waiting='true'] .fill-scrim {
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.76) calc(74px + var(--fill-safe-top)),
+    transparent calc(144px + var(--fill-safe-top)));
 }
 
 .song-screen[data-waiting='true'] .fill-btn--exit {
@@ -386,7 +399,8 @@ button.fill-access:focus-visible {
 
 .fill-dot {
   position: absolute;
-  bottom: 4px;
+  bottom: -4px;
+  pointer-events: none;
   width: 5px;
   height: 5px;
   border-radius: 50%;

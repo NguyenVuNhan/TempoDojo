@@ -7,6 +7,7 @@ export const HIDE_MS = 3000,
 
 /** The part of the picture on each side where a double tap skips. */
 const SIDE = 0.35;
+const LOWER_BUTTONS = '.fill-now, .fill-loop button, .fill-btn--toggle, .fill-btn--exit';
 
 export interface FillTouchOptions {
   playing: boolean;
@@ -49,6 +50,7 @@ export function useFillTouch({
   // Two taps can arrive before React draws again, so they read from here.
   const shownRef = useRef(true);
   const revealedAt = useRef(-Infinity);
+  const guardClick = useRef(false);
   const first = useRef<{ side: -1 | 0 | 1; at: number; wasShown: boolean } | null>(null);
   const run = useRef<{ side: -1 | 1; taps: number; last: number } | null>(null);
   const signs = useRef(0);
@@ -99,21 +101,33 @@ export function useFillTouch({
     };
     const blur = () => setFocused(false);
     const press = (e: globalThis.PointerEvent) => {
-      // Tap one can land in the iframe. Tap two now hits the rail or a bracket.
-      // Ignore that press before LoopTrack captures it, including on a turned phone.
-      if (
-        e.pointerType !== 'mouse' && performance.now() - revealedAt.current < DOUBLE_MS &&
-        e.target instanceof Element && e.target.closest('.loop-track[data-slim]')
-      ) {
-        e.stopPropagation();
-        return;
+      // The black margins above and below the tap layer belong to neither it nor the iframe.
+      if (e.target instanceof Element && e.target.matches('.yt-stage')) show();
+      // Chrome may deliver the second touch late while redrawing the controls.
+      // Fall back to now for browsers whose event timestamps use the Unix epoch.
+      const at = Math.min(e.timeStamp, performance.now());
+      guardClick.current = e.pointerType !== 'mouse' && at - revealedAt.current < DOUBLE_MS;
+      if (guardClick.current && e.target instanceof Element) {
+        // Cancel a tap but let LoopTrack follow a deliberate drag.
+        if (e.target.closest('.loop-track[data-slim]')) e.preventDefault();
+        // Don't start the section-name hold timer.
+        if (e.target.closest(LOWER_BUTTONS)) e.stopPropagation();
       }
       setFocused(false);
       if (sheet) show();
       else rearm();
     };
+    const click = (e: MouseEvent) => {
+      // A touch click is separate from pointerdown and may arrive after the guard expires.
+      // Keyboard activation has no click count. A mouse press resets the guard above.
+      if (guardClick.current && e.detail && e.target instanceof Element && e.target.closest(LOWER_BUTTONS)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
 
     window.addEventListener('pointerdown', press, true);
+    window.addEventListener('click', click, true);
     window.addEventListener('pointermove', move);
     window.addEventListener('focusin', focus);
     window.addEventListener('focusout', blur);
@@ -121,6 +135,7 @@ export function useFillTouch({
 
     return () => {
       window.removeEventListener('pointerdown', press, true);
+      window.removeEventListener('click', click, true);
       window.removeEventListener('pointermove', move);
       window.removeEventListener('focusin', focus);
       window.removeEventListener('focusout', blur);

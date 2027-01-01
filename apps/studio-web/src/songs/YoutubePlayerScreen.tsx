@@ -77,6 +77,8 @@ const MIN_LOOP_SEC = 1;
 const MAX_STEP_SEC = 2.5;
 /** The picture is left to YouTube once its clock stands this long while it says it plays. */
 const STANDS_MS = 1000;
+/** A seek can leave YouTube buffering on a slow connection. */
+const SEEK_STALL_MS = 5000;
 /** How long YouTube gets to carry out a jump back to A before it is asked again. */
 const SEEK_WAIT_MS = 2000;
 /** Play was pressed and nothing has moved by now. */
@@ -236,8 +238,12 @@ export function YoutubePlayerScreen({
   };
   /** The last place we sent the video to. */
   const asked = useRef({ time: 0, at: -Infinity });
+  const seekUntil = useRef(0);
   const ask = (video: VideoPlayer | null, time: number) => {
-    asked.current = { time, at: performance.now() };
+    const at = performance.now();
+    // The loop check can retry the same return to A. Don't extend the wait on each retry.
+    if (!seekUntil.current || asked.current.time !== time) seekUntil.current = at + SEEK_STALL_MS;
+    asked.current = { time, at };
     video?.seek(time);
   };
   /** Taps in YouTube's picture that follow each other closely, and what came of them. */
@@ -778,7 +784,10 @@ export function YoutubePlayerScreen({
    */
   const [clockMoves, setClockMoves] = useState(false);
   const moved = useRef({ time: 0, at: 0 });
-  useEffect(() => setClockMoves(false), [attempt, hasSplit]);
+  useEffect(() => {
+    seekUntil.current = 0;
+    setClockMoves(false);
+  }, [attempt, hasSplit]);
 
   // The playhead follows the video at the same rate the loop checks it.
   useEffect(() => {
@@ -791,9 +800,13 @@ export function YoutubePlayerScreen({
       if (!logged.current) moved.current = { time: own, at: now };
       else if (own !== last.time) {
         // Only playing on counts: a jump shows nothing about what is on the screen.
-        if (own > last.time && own - last.time <= MAX_STEP_SEC) setClockMoves(true);
+        const landing = seekUntil.current > 0 && own === asked.current.time;
+        if (!landing && own > last.time && own - last.time <= MAX_STEP_SEC) {
+          seekUntil.current = 0;
+          setClockMoves(true);
+        }
         moved.current = { time: own, at: now };
-      } else if (now - last.at >= STANDS_MS) setClockMoves(false);
+      } else if (now - last.at >= STANDS_MS && now >= seekUntil.current) setClockMoves(false);
       const time = roundTenth(readTime(video));
       const duration = Math.floor(video.duration() || 0);
       setClock((c) => (c.time === time && c.duration === duration ? c : { time, duration }));

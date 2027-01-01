@@ -44,6 +44,7 @@ export interface LoopTrackProps {
 type Edge = 'a' | 'b';
 
 interface Draft {
+  ignoreTap: boolean;
   edge: Edge;
   value: number;
   pointer: number;
@@ -68,6 +69,7 @@ const keyStep = (key: string): number =>
 
 /** A press on the rail: a tap until it moves (then it scrubs) or is held still inside the loop (then it carries it). */
 interface Press {
+  ignoreTap: boolean;
   id: number;
   startAxis: number;
   mode: 'tap' | 'scrub' | 'move';
@@ -194,7 +196,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
     setCarrying(false);
     setScrub(null);
     if (p.mode === 'scrub') onPreview?.(null);
-    if (cancel) return;
+    if (cancel || (p.ignoreTap && p.mode === 'tap')) return;
     if (p.mode !== 'move') onSeek?.(timeAt(pointerAxis(e)));
     else if (p.offset && a !== null && b !== null) onChange(a + p.offset, b + p.offset);
   };
@@ -225,7 +227,10 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
         e.currentTarget.setPointerCapture?.(e.pointerId);
         captureRail();
         const startAxis = pointerAxis(e);
-        setDraft({ edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value, moved: false });
+        setDraft({
+          edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value,
+          moved: false, ignoreTap: e.defaultPrevented,
+        });
       },
       onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
         const d = draftRef.current;
@@ -242,8 +247,9 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
         setDraft(null);
         onHeld?.(false);
         if (d.moved) onPreview?.(null);
-        if (!d.moved) onMark?.(edge);
-        else if (d.value !== (edge === 'a' ? a : b)) commit(edge, d.value);
+        if (!d.moved) {
+          if (!d.ignoreTap) onMark?.(edge);
+        } else if (d.value !== (edge === 'a' ? a : b)) commit(edge, d.value);
       },
       onPointerCancel: cancel,
       onLostPointerCapture: cancel,
@@ -361,10 +367,12 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
           if (!usable || !onSeek || e.button > 0 || press.current || draftRef.current) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
           captureRail();
-          const p: Press = { id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0 };
+          const p: Press = {
+            id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0, ignoreTap: e.defaultPrevented,
+          };
           press.current = p;
           const at = valueAt(p.startAxis);
-          if (a !== null && b !== null && at >= a && at <= b) {
+          if (!p.ignoreTap && a !== null && b !== null && at >= a && at <= b) {
             p.hold = window.setTimeout(() => {
               p.mode = 'move';
               setCarrying(true);

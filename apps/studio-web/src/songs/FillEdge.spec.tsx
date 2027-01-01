@@ -1,7 +1,7 @@
 /// <reference types="node" />
 // The owner, 1 January 2027: full-size video, our own play button, the production bar.
 import { readFileSync } from 'node:fs';
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, createEvent, fireEvent, render, screen } from '@testing-library/react';
 import { FakeEngine } from '../metronome/test-utils';
 import { FakeSplitPlayer } from '../stem/test-utils';
 import { fakeFactories, memorySongRepos, songRow } from './test-utils';
@@ -128,6 +128,57 @@ it('stays while paused', async () => {
   expect(button('Play')).toBeTruthy();
 });
 
+it('gives our skip five seconds to load, then leaves a stopped picture to YouTube', async () => {
+  const { player, runs } = await setup();
+  act(() => void player.play());
+  await runs(600);
+  click('Forward 10 seconds');
+  expect(player.time()).toBeCloseTo(10.6);
+  await tick(4800);
+  expect(layer()).not.toBeNull();
+  await tick(400);
+  expect(layer()).toBeNull();
+  await runs(400);
+  expect(layer()).not.toBeNull();
+});
+
+it('returns to the one-second stall check once playback resumes after a seek', async () => {
+  const { player, runs } = await setup();
+  act(() => void player.play());
+  await runs(600);
+  click('Forward 10 seconds');
+  await tick(400);
+  await runs(600);
+  await tick(1200);
+  expect(layer()).toBeNull();
+});
+
+it('does not mistake landing on a nearby bar target for resumed playback', async () => {
+  const { player, runs } = await setup();
+  act(() => void player.play());
+  await runs(600);
+  const rail = document.querySelector('.loop-rail') as HTMLElement;
+  rail.getBoundingClientRect = () => new DOMRect(26, 338, 720, 44);
+  fireEvent.pointerDown(rail, { clientX: 32 });
+  fireEvent.pointerUp(rail, { clientX: 32 });
+  expect(player.time()).toBe(2);
+  await tick(2000);
+  expect(layer()).not.toBeNull();
+});
+
+it('wakes on the bare stage beside the iframe, even during a stall', async () => {
+  const { player, runs } = await setup();
+  act(() => void player.play());
+  await runs(4000);
+  await tick(1500);
+  expect(dim()).toBe('true');
+  const margin = document.querySelector('.yt-stage');
+  assert.isNotNull(margin);
+  fireEvent.pointerDown(margin, { pointerType: 'touch' });
+  fireEvent.pointerUp(margin, { pointerType: 'touch' });
+  expect(dim()).toBeNull();
+});
+
 it('takes the layer off a video that failed, so that Try again can be pressed', async () => {
   const { player, runs } = await setup();
   act(() => void player.play());
@@ -173,6 +224,59 @@ it('does not let a second tap on the newly revealed bar seek', async () => {
   await tick(200);
   press();
   expect(player.seek).toHaveBeenCalledOnce();
+});
+
+it('guards the time the second touch landed even if the browser delivers it late', async () => {
+  const { player, tap, runs } = await setup();
+  act(() => void player.play());
+  await runs(4000);
+  tap();
+  await tick(150);
+  const rail = document.querySelector('.loop-rail') as HTMLElement;
+  rail.getBoundingClientRect = () => new DOMRect(26, 338, 720, 44);
+  const touch = { pointerId: 3, pointerType: 'touch', clientX: 386 };
+  const down = createEvent.pointerDown(rail, touch);
+  Object.defineProperty(down, 'timeStamp', { value: performance.now() });
+  await tick(220);
+  fireEvent(rail, down);
+  fireEvent.pointerUp(rail, touch);
+  expect(player.time()).toBeCloseTo(4);
+});
+
+it('allows a drag that starts during reveal and continues past it', async () => {
+  const { player, tap, runs } = await setup();
+  act(() => void player.play());
+  await runs(4000);
+  tap();
+  await tick(150);
+  const rail = document.querySelector('.loop-rail') as HTMLElement;
+  rail.getBoundingClientRect = () => new DOMRect(26, 338, 720, 44);
+  const touch = { pointerId: 3, pointerType: 'touch', clientX: 140 };
+  fireEvent.pointerDown(rail, touch);
+  await tick(200);
+  fireEvent.pointerMove(rail, { ...touch, clientX: 386 });
+  expect(player.time()).toBe(120);
+  fireEvent.pointerUp(rail, { ...touch, clientX: 416 });
+  expect(player.time()).toBe(130);
+});
+
+it('ignores a tap on a newly revealed bracket but follows a drag', async () => {
+  const { player, tap, runs } = await setup();
+  act(() => void player.play());
+  await runs(4000);
+  tap();
+  const a = screen.getByRole('slider', { name: 'Loop start A' });
+  assert.isNotNull(a.parentElement);
+  a.parentElement.getBoundingClientRect = () => new DOMRect(26, 338, 720, 44);
+  const touch = { pointerId: 3, pointerType: 'touch', clientX: 26 };
+  fireEvent.pointerDown(a, touch);
+  fireEvent.pointerUp(a, touch);
+  expect(a.getAttribute('aria-valuetext')).toBe('Not set');
+  fireEvent.pointerDown(a, touch);
+  await tick(350);
+  fireEvent.pointerMove(a, { ...touch, clientX: 56 });
+  fireEvent.pointerUp(a, { ...touch, clientX: 56 });
+  expect(a.getAttribute('aria-valuenow')).toBe('10');
 });
 
 it('keeps YouTube links free when hidden and separates the row from the seek area', () => {
@@ -252,9 +356,9 @@ it('keeps the drum sheet’s top at 14 px, so Play and Drums stay apart on a scr
   const css = readFileSync('src/songs/fill-screen.css', 'utf8');
   const rule = /\[data-sheet='true'\] \.fill-strip\s*\{[^}]*top: calc\((\d+)px \+ var\(--fill-safe-top\)\)/s.exec(css);
   expect(rule?.[1]).toBe('14');
-  // Play (64 px) stands in the middle of the strip; Drums and Exit share its lower row, 44 px up.
+  // Play (64 px) stays centred in the strip. Drums and Exit reach 8 px above the visible row.
   const [height, top, bottom] = [360, Number(rule?.[1]), 44];
   const playEnds = top + (height - top - bottom) / 2 + 32;
-  const drumsStart = height - bottom - 48;
+  const drumsStart = height - bottom - 48 - 8;
   expect(playEnds).toBeLessThanOrEqual(drumsStart);
 });
