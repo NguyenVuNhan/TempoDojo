@@ -107,10 +107,13 @@ it('listens for taps only while the screen is filled', async () => {
 });
 
 it('hides on a tap and shows on the next, also while paused', async () => {
-  const { tap } = await setup();
+  const { tap, player } = await setup();
+  act(() => void player.play());
+  act(() => void player.pause());
   await tick(5000);
   expect(dim()).toBeNull();
   tap();
+  await tick(250);
   expect(dim()).toBe('true');
   tap();
   expect(dim()).toBeNull();
@@ -128,6 +131,7 @@ it.each([true, false])('stays shown when a pause comes 700 ms around a tap (tap 
   expect(dim()).toBeNull();
   await tick(800);
   tap();
+  await tick(250);
   expect(dim()).toBe('true');
 });
 

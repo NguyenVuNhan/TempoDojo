@@ -1,16 +1,26 @@
 import { useEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { FillSections, SECTION_EPS, sectionNow, type FillSection } from './FillSections';
 import { SectionDock } from './SectionDock';
-import { useFillTouch } from './useFillTouch';
+import { MORE_MS, SKIP_SEC, useFillTouch } from './useFillTouch';
 import './fill-screen.css';
+
+/** What YouTube's picture tells the controls, with YouTube's button. */
+export interface YoutubeTaps {
+  /** A finger went into the picture. */
+  tap(): void;
+  /** Those taps were a skip. */
+  skipped(side: -1 | 1): void;
+}
 
 export interface FillBarProps {
   playing: boolean;
   touch?: 'ours' | 'youtube' | 'sheet';
   turned?: boolean;
   held?: boolean;
-  /** With YouTube's button: filled here, called for each tap in its picture. */
-  tapRef?: MutableRefObject<(() => void) | null>;
+  /** With YouTube's button: filled here, called by the screen. */
+  tapRef?: MutableRefObject<YoutubeTaps | null>;
+  /** The video has played at some time. */
+  played?: boolean;
   onPick?: (row: FillSection | null) => void;
   onSkip?: (seconds: number) => void;
   onToggle: () => void;
@@ -46,6 +56,8 @@ export interface FillBarProps {
 const ignore = () => undefined;
 /** A play or pause this close to a tap came from that tap. */
 const PLAY_TAP_MS = 700;
+/** With YouTube's button, a tap that would hide waits this long for what else it brings. */
+const HIDE_WAIT_MS = 250;
 
 /** Fullscreen controls shared by the picture, recordings and drum sheet. */
 export function FillBar({
@@ -54,6 +66,7 @@ export function FillBar({
   turned = false,
   held = false,
   tapRef,
+  played: everPlayed = false,
   onPick = ignore,
   onSkip,
   onToggle,
@@ -91,7 +104,7 @@ export function FillBar({
   if (listOpen && !showList) setListOpen(false);
 
   const sheet = touch === 'sheet';
-  const { shown, show, toggle, layer, skipped, skip } = useFillTouch({
+  const { shown, show, set, isShown, layer, skipped, skip } = useFillTouch({
     playing,
     turned,
     sheet,
@@ -105,16 +118,63 @@ export function FillBar({
 
   // YouTube's button plays and pauses by itself; the tap on it must not hide what that change showed.
   const played = useRef({ playing, at: -Infinity });
+  const hiding = useRef<number | undefined>(undefined);
+  const stay = () => {
+    window.clearTimeout(hiding.current);
+    hiding.current = undefined;
+  };
   useEffect(() => {
-    if (played.current.playing !== playing) played.current = { playing, at: performance.now() };
+    if (played.current.playing === playing) return;
+    played.current = { playing, at: performance.now() };
+    stay();
   }, [playing]);
+  useEffect(() => stay, []);
+
+  /** Taps that follow each other closely: how the controls were before them, and the skip they made. */
+  const series = useRef({ last: -Infinity, taps: 0, shown: true, side: 0, said: 0 });
+  const saySkip = () => {
+    const now = series.current;
+    const words = `${Math.max(1, now.taps - 1) * SKIP_SEC} seconds ${now.side > 0 ? 'forward' : 'back'}`;
+    now.said += 1;
+    setAnnouncement(<span key={`youtube-${now.said}`}>{words}</span>);
+  };
+  const youtube: YoutubeTaps = {
+    tap() {
+      const at = performance.now();
+      const before = series.current;
+      const again = at - before.last < MORE_MS;
+      series.current = again
+        ? { ...before, last: at, taps: before.taps + 1 }
+        : { last: at, taps: 1, shown: isShown(), side: 0, said: before.said };
+      // After a skip the rest of the taps only add to it.
+      if (again && before.side) return saySkip();
+      const waiting = hiding.current !== undefined;
+      stay();
+      if (waiting || !isShown() || at - played.current.at < PLAY_TAP_MS || !(playing || everPlayed)) return show();
+      hiding.current = window.setTimeout(() => {
+        hiding.current = undefined;
+        set(false);
+      }, HIDE_WAIT_MS);
+    },
+    skipped(side) {
+      stay();
+      series.current.side = side;
+      set(series.current.shown);
+      saySkip();
+    },
+  };
+  const youtubeRef = useRef(youtube);
+  youtubeRef.current = youtube;
   useEffect(() => {
     if (touch !== 'youtube' || !tapRef) return;
-    tapRef.current = () => (performance.now() - played.current.at < PLAY_TAP_MS ? show() : toggle());
+    tapRef.current = {
+      tap: () => youtubeRef.current.tap(),
+      skipped: (side) => youtubeRef.current.skipped(side),
+    };
     return () => {
       tapRef.current = null;
     };
-  }, [touch, tapRef, show, toggle, playing]);
+  }, [touch, tapRef]);
 
   useEffect(() => {
     if (sheet || sheetOpen || !onSkip) return;

@@ -23,6 +23,9 @@ export interface FillTouch {
   shown: boolean;
   show: () => void;
   toggle: () => void;
+  set: (shown: boolean) => void;
+  /** As `shown`, also before React has drawn again. */
+  isShown: () => boolean;
   skip: (side: -1 | 1) => void;
   /** The sum for the sign; n changes with every tap so that the sign starts again. */
   skipped: { side: -1 | 1; seconds: number; n: number } | null;
@@ -67,6 +70,7 @@ export function useFillTouch({
   );
   const show = useCallback(() => set(true), [set]);
   const toggle = useCallback(() => set(!shownRef.current), [set]);
+  const isShown = useCallback(() => shownRef.current, []);
 
   // Play, pause and switching views show the controls. A tap cannot carry across views.
   useEffect(() => {
@@ -156,7 +160,7 @@ export function useFillTouch({
     toggle();
   };
 
-  return { shown, show, toggle, skip, skipped, layer: { onPointerUp } };
+  return { shown, show, toggle, set, isShown, skip, skipped, layer: { onPointerUp } };
 }
 
 /** Where a skip lands. Outside the loop it is A. */
