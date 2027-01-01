@@ -569,6 +569,31 @@ button.fill-access:focus-visible {
   }
 }
 
+/* With a mouse YouTube's frame keeps the movement to itself: at the two edges it is ours. */
+.fill-edge {
+  display: none;
+  grid-area: stage;
+  position: absolute;
+  z-index: 1;
+  top: 20%;
+  bottom: 20%;
+  width: 16px;
+}
+
+.fill-edge--left {
+  left: 0;
+}
+
+.fill-edge--right {
+  right: 0;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .fill-edge {
+    display: block;
+  }
+}
+
 .fill-settings {
   display: grid;
   gap: 8px;

@@ -248,6 +248,12 @@ export function FillBar({
         />
       )}
       {touch === 'ours' && play}
+      {touch === 'youtube' && (
+        <>
+          <div className="fill-edge fill-edge--left" aria-hidden="true" />
+          <div className="fill-edge fill-edge--right" aria-hidden="true" />
+        </>
+      )}
       {!sheet && (
         <>
           {skipped && (
