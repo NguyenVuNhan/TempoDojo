@@ -152,7 +152,12 @@ export function App({ deps }: { deps?: AppDeps }) {
   const stem = useStem(resolved.kv, resolved.stemApi ?? null);
   const splits = useSplits(library, stem, tab === 'songs' && !openSong);
   useEffect(() => {
-    if (tab === 'songs' && !players) void loadDefaultPlayers().then(setPlayers);
+    if (tab === 'songs' && !players) {
+      // Only this import blocks the entire tab. Optional imports handle their own errors.
+      void loadDefaultPlayers().then(setPlayers, () => {
+        window.dispatchEvent(new Event('tempodojo:load-error'));
+      });
+    }
   }, [tab, players]);
 
   const setTab = useCallback(
