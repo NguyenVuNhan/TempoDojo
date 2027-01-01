@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { FakeEngine } from '../metronome/test-utils';
+import { FakeSplitPlayer } from '../stem/test-utils';
 import { fakeFactories, memorySongRepos, songRow } from './test-utils';
 import { useSongs } from './useSongs';
 import { YoutubePlayerScreen } from './YoutubePlayerScreen';
@@ -161,4 +162,69 @@ it('draws the line 6 px above the edge, with a 10 px dot and 12 px brackets', ()
   expect(css).toMatch(/\[data-slim='true'\] \.loop-segments\s*\{[^}]*top: 36px;/s);
   expect(css).toMatch(/\[data-slim='true'\] \.loop-playhead\s*\{[^}]*top: 42px;[^}]*width: 10px;[^}]*height: 10px;/s);
   expect(css).toMatch(/\[data-slim='true'\] \.loop-bracket::before\s*\{[^}]*top: 42px;[^}]*height: 12px;/s);
+});
+
+it('shows the controls on a strip tap of a split song, and leaves its place to the split player', async () => {
+  const song = songRow('s', {
+    kind: 'youtube',
+    youtubeId: 'dQw4w9WgXcQ',
+    bpm: 120,
+    loop: { kind: 'time', startSec: 60, endSec: 100 },
+  });
+  const { repos } = memorySongRepos([song]);
+  const { factories } = fakeFactories();
+  const listeners = new Set<() => void>();
+  const player = Object.assign(new FakeSplitPlayer(), {
+    onTap: (cb: () => void) => {
+      listeners.add(cb);
+      return () => void listeners.delete(cb);
+    },
+  });
+  const split = {
+    open: () => player,
+    drums: false,
+    onDrums: vi.fn(),
+    onNormal: vi.fn(),
+    onLost: vi.fn(),
+    onEnterCode: vi.fn(),
+  };
+  function Practice() {
+    const library = useSongs(repos, factories.probeScore);
+    if (!library.loaded) return null;
+    return (
+      <YoutubePlayerScreen
+        pollMs={40}
+        song={song}
+        library={library}
+        players={factories}
+        engine={new FakeEngine()}
+        split={split}
+        exercises={[]}
+        onBack={vi.fn()}
+        onOpenExercise={vi.fn()}
+      />
+    );
+  }
+  render(<Practice />);
+  await tick(0);
+  await tick(100);
+  click('Fill screen');
+  // The sound is ours: Play is there from the start.
+  expect(button('Play')).toBeTruthy();
+  act(() => void player.play());
+  click('Loop');
+  player.t = 70;
+  await tick(4000);
+  expect(dim()).toBe('true');
+  player.seek.mockClear();
+  act(() => listeners.forEach((cb) => cb()));
+  act(() => listeners.forEach((cb) => cb()));
+  expect(dim()).toBeNull();
+  // The loop's own wrap: from near B back to A.
+  player.t = 99;
+  await tick(100);
+  player.t = 60.5;
+  await tick(100);
+  expect(player.seek).not.toHaveBeenCalled();
+  expect(document.querySelector('[aria-live="polite"].fill-access')?.textContent).toBe('');
 });

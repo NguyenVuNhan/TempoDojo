@@ -851,6 +851,9 @@ export function YoutubePlayerScreen({
   useEffect(() => {
     const video = videoRef.current;
     if (!filling || showingSheet || !video?.onTap) return;
+    // A split song's place is the sound's: a skip in its silent picture is put back by the split player,
+    // and there is nothing here to correct.
+    if (hasSplit) return video.onTap(() => tapRef.current?.tap());
     const off = video.onTap(() => {
       const now = performance.now();
       const before = series.current;

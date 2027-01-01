@@ -127,4 +127,5 @@ These replace step 4 where they differ. Done on `feat/fill-touch-youtube`, two c
 - **Bar.** `YOUTUBE_TOUCH` is gone: `touch` is `'ours'` or `'sheet'`. `data-picture="youtube"` marks a YouTube picture: our layer ends 60 px from top and bottom, and an inset keeps the bar 60 px up. `FillBar` takes `waiting`: no layer and no Play while the screen has not seen the song’s clock move, or sees it stand for 1 s.
 - **Kept from step 4,** because the strips still give YouTube taps: the adapter’s `onTap`, the series of taps, the correction of YouTube’s double tap for the loop, and the read-out. A tap only shows the controls.
 - **Removed:** the 250 ms wait before hiding, the never-played rule, the mouse strips at the side edges, the layout that kept 60 px free for YouTube’s button, and Loop beside All settings at 370 px.
+- **Split songs:** the split player now passes on `onTap`, so a tap in a strip shows our controls; no correction runs for them. Their layer and Play are there from the start, because only our Play can start their sound.
 

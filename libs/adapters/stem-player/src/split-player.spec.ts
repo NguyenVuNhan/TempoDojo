@@ -1,4 +1,4 @@
-import { VideoError } from '@tempodojo/youtube';
+import { VideoError, type VideoPlayer } from '@tempodojo/youtube';
 import type { SplitState, StemSong } from './contract';
 import { createSplitPlayer, type SplitPlayerDeps } from './split-player';
 import type { SoundEngine } from './sound-engine';
@@ -497,5 +497,16 @@ describe('createSplitPlayer', () => {
       expect(h.playing, stop).not.toContain(true);
       h.player.destroy();
     }
+  });
+
+  it('passes on a finger in the picture, for the controls over it', () => {
+    const h = setup();
+    const off = () => undefined;
+    const picture = h.picture as VideoPlayer;
+    picture.onTap = vi.fn(() => off);
+    const cb = () => undefined;
+    expect(h.player.onTap?.(cb)).toBe(off);
+    expect(picture.onTap).toHaveBeenCalledWith(cb);
+    h.player.destroy();
   });
 });
