@@ -14,7 +14,7 @@ class FakeYT {
 }
 
 let page: { activeElement: unknown };
-let keys: Set<() => void>;
+let keys: Set<(e: { key: string }) => void>;
 let made: Element[];
 let create: typeof Create;
 
@@ -48,8 +48,8 @@ beforeEach(async () => {
   page = { activeElement: null };
   vi.stubGlobal('window', {
     YT: { Player: FakeYT },
-    addEventListener: (type: string, cb: () => void) => type === 'keydown' && keys.add(cb),
-    removeEventListener: (type: string, cb: () => void) => type === 'keydown' && keys.delete(cb),
+    addEventListener: (type: string, cb: (e: { key: string }) => void) => type === 'keydown' && keys.add(cb),
+    removeEventListener: (type: string, cb: (e: { key: string }) => void) => type === 'keydown' && keys.delete(cb),
   });
   vi.stubGlobal(
     'document',
@@ -107,14 +107,39 @@ describe('onTap', () => {
     expect(taps).toHaveBeenCalledTimes(2);
   });
 
-  it('leaves the focus in the frame within 800 ms of a key', async () => {
+  const press = (key: string) => {
+    for (const cb of keys) cb({ key });
+  };
+
+  it('leaves focus that came in with Tab in the frame, for as long as it stays there', async () => {
     const { yt, taps, listen, touch } = await open();
     listen();
-    for (const key of keys) key();
-    await touch(750);
+    press('Tab');
+    await touch(5000);
     expect(taps).not.toHaveBeenCalled();
     expect(page.activeElement).toBe(yt.frame);
+    // Once it has left, a finger counts again.
+    page.activeElement = null;
     await vi.advanceTimersByTimeAsync(100);
+    await touch();
+    expect(taps).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([' ', 'l', 'ArrowRight'])('takes a finger right after another key (%j)', async (key) => {
+    const { yt, taps, listen, touch } = await open();
+    listen();
+    press(key);
+    await touch();
+    expect(taps).toHaveBeenCalledTimes(1);
+    expect(page.activeElement).not.toBe(yt.frame);
+  });
+
+  it('takes a finger a moment after Tab went somewhere else', async () => {
+    const { taps, listen, touch } = await open();
+    listen();
+    press('Tab');
+    await vi.advanceTimersByTimeAsync(400);
+    await touch();
     expect(taps).toHaveBeenCalledTimes(1);
   });
 

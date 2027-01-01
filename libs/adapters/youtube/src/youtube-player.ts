@@ -50,8 +50,8 @@ let apiPromise: Promise<void> | null = null;
 const LOAD_TIMEOUT_MS = 15_000;
 /** How often to look whether a finger took the focus into the video's frame. */
 const TAP_LOOK_MS = 50;
-/** Right after a key, the focus in the frame is the keyboard's and stays there. */
-const KEY_MS = 800;
+/** Focus that is in the frame this soon after Tab came with the keyboard, and stays there. */
+const TAB_MS = 200;
 /** How soon buffering follows the pause that YouTube's own skip begins with. */
 const SKIP_PAUSE_MS = 150;
 
@@ -116,13 +116,20 @@ export function createYouTubePlayer(el: HTMLElement, videoId: string): VideoPlay
   };
   let looking: ReturnType<typeof setInterval> | undefined;
   let catcher: HTMLElement | null = null;
-  let keyAt = -Infinity;
-  const onKey = () => {
-    keyAt = performance.now();
+  let tabAt = -Infinity;
+  /** The focus now in the frame came there by keyboard. */
+  let tabbed = false;
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Tab') tabAt = performance.now();
   };
   const look = () => {
     const frame = isReady ? player?.getIframe() : null;
-    if (!catcher || !frame || document.activeElement !== frame || performance.now() - keyAt < KEY_MS) return;
+    if (!catcher || !frame || document.activeElement !== frame) {
+      tabbed = false;
+      return;
+    }
+    tabbed ||= performance.now() - tabAt < TAB_MS;
+    if (tabbed) return;
     catcher.focus({ preventScroll: true });
     if (document.activeElement === frame) return;
     for (const cb of tapListeners) cb();
