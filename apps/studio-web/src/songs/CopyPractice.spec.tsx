@@ -14,10 +14,9 @@ const source = songRow('video', { kind: 'youtube', youtubeId: 'vid', lastPercent
   loop: { kind: 'time', startSec: 12, endSec: 112 } });
 const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 
-afterEach(() => { cleanup(); vi.unstubAllEnvs(); });
+afterEach(() => { cleanup(); });
 
 async function setup(speed = 85, from = source) {
-  vi.stubEnv('VITE_AUDIO_FILES', '1');
   const { repos, songs } = memorySongRepos([file, { ...from, lastPercent: speed }]);
   const { factories, video } = fakeFactories();
   video.length = 200;

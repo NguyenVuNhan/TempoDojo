@@ -36,7 +36,7 @@ export interface BackupData {
   files: BackupFile[];
 }
 
-export type BackupErrorCode = 'not-a-backup' | 'newer-version' | 'corrupt' | 'no-room';
+export type BackupErrorCode = 'not-a-backup' | 'newer-version' | 'corrupt' | 'no-room' | 'missing-part';
 
 export class BackupError extends Error {
   constructor(

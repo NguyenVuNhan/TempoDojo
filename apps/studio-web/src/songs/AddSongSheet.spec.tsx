@@ -84,13 +84,13 @@ describe('AddSongSheet', () => {
   it('accepts all file types and locks both controls until import completes', async () => {
     const { link, file, importFile, onClose } = setup();
     expect(file.hasAttribute('accept')).toBe(false);
-    expect(screen.getByText('Guitar Pro, MusicXML or PDF')).toBeTruthy();
+    expect(screen.getByText('MP3, WAV, Guitar Pro, MusicXML or PDF')).toBeTruthy();
     const pdf = new File(['%PDF-'], 'chart.pdf');
     fireEvent.change(file, { target: { files: [pdf] } });
     expect(link.disabled && file.disabled).toBe(true);
     fireEvent.change(file, { target: { files: [pdf] } });
     await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
-    expect(importFile).toHaveBeenCalledExactlyOnceWith(pdf);
+    expect(importFile).toHaveBeenCalledExactlyOnceWith(pdf, expect.any(AbortSignal));
   });
 
   it('shows why a file was refused and stays open for another try', async () => {

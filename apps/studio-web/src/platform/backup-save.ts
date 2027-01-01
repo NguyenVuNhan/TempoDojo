@@ -245,20 +245,35 @@ export async function splitFile(file: File, size: number, set: PartSet, signal: 
 /** The chosen files as the restore wants them: one ZIP, or its parts in order. */
 export async function assemble(files: File[], signal: AbortSignal): Promise<File[]> {
   const lists = files.filter((file) => /\.json$/i.test(file.name));
-  if (!lists.length && files.length === 1) return files;
+  if (!lists.length) {
+    const partName = /^tempodojo-backup-.+-part-\d{3,}(?: \(\d+\))?\.zip$/i;
+    if (files.length && files.every((file) => partName.test(file.name))) throw new BackupError('missing-part');
+    if (files.length === 1) return files;
+  }
   if (lists.length !== 1 || lists[0].size > MiB) throw new BackupError('corrupt');
   const { format, version, parts } = JSON.parse(new TextDecoder().decode(await readSlice(lists[0], signal)));
   if (format !== FORMAT || !Array.isArray(parts) || !parts.length) throw new BackupError('corrupt');
   if (version !== 1) throw new BackupError('newer-version');
-  // Found by content: a downloads folder may have renamed a part.
-  const found = new Map<string, File>();
-  for (const file of files) {
-    if (file === lists[0] || !(parts as Listed[]).some((p) => p.size === file.size)) continue;
-    found.set(await digest(file, signal), file);
+  const listed: Listed[] = parts;
+  if (listed.some((p) => !p || !Number.isSafeInteger(p.size) || p.size <= 0 || !/^[a-f0-9]{64}$/.test(p.sha256))) {
+    throw new BackupError('corrupt');
   }
-  return (parts as Listed[]).map((part) => {
-    const file = found.get(part.sha256);
-    if (!file || file.size !== part.size) throw new BackupError('corrupt');
-    return file;
-  });
+  // Match by content because a downloads folder may have renamed a part.
+  const sizes = new Set(listed.map((part) => part.size));
+  const found = new Map<string, File[]>();
+  for (const file of files) {
+    if (file === lists[0] || !sizes.has(file.size)) continue;
+    const key = file.size + ':' + await digest(file, signal);
+    const matches = found.get(key) ?? [];
+    matches.push(file);
+    found.set(key, matches);
+  }
+  const ordered = listed.map((part) => found.get(part.size + ':' + part.sha256)?.pop());
+  const present = ordered.filter((file) => file !== undefined);
+  if (present.length !== listed.length) {
+    // A selected file that couldn't be matched may be damaged. Only report a
+    // missing part when every selected volume matched an entry in the list.
+    throw new BackupError(present.length === files.length - 1 ? 'missing-part' : 'corrupt');
+  }
+  return present;
 }

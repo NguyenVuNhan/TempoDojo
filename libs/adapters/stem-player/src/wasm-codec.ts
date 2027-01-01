@@ -70,8 +70,27 @@ export async function openCodec(bytes: Uint8Array<ArrayBuffer>, source: AudioSou
   const head = windows.get(0);
   if (!head || head.length < 16) throw new Error(UNREADABLE);
   const header = new DataView(head.buffer, head.byteOffset, head.length);
-  if (header.getUint32(0) === 0x52494646 && header.getUint32(4, true) + 8 > source.size) {
-    throw new Error(UNREADABLE);
+  if (header.getUint32(0) === 0x52494646) {
+    const size = header.getUint32(4, true);
+    // A recorder that never finished its header leaves 0 or FFFFFFFF there.
+    // Some writers count the whole file, 8 bytes too many. Anything larger is a cut file.
+    if (size === 0 || size === 0xffffffff) readToEnd(head);
+    else if (size > source.size) throw new Error(UNREADABLE);
+  }
+  // An empty sound size in an unfinished header means "to the end of the file",
+  // which dr_wav understands as FFFFFFFF. Only the private window is changed.
+  function readToEnd(first: Uint8Array) {
+    const repaired = new Uint8Array(first);
+    const view = new DataView(repaired.buffer);
+    for (let pos = 12; pos + 8 <= repaired.length;) {
+      const size = view.getUint32(pos + 4, true);
+      if (view.getUint32(pos) === 0x64617461) {
+        if (size === 0) view.setUint32(pos + 4, 0xffffffff, true);
+        break;
+      }
+      pos += 8 + size + size % 2;
+    }
+    windows.set(0, repaired);
   }
   // A bogus ID3 length can make dr_mp3 seek beyond EOF before looking
   // for MPEG sync. Ignore the signature only in this private read window.
@@ -129,7 +148,7 @@ export async function openCodec(bytes: Uint8Array<ArrayBuffer>, source: AudioSou
   const frames = api.codec_info_out_frames(dec);
   if (api.codec_info_src_frames(dec) > rate * 10800) {
     throw new Error('Choose a recording of three hours or less. This recording is ' +
-      Math.ceil(frames / SAMPLE_RATE) + ' seconds long.');
+      Math.ceil(frames / SAMPLE_RATE / 60) + ' minutes long.');
   }
 
   async function range(start: number, length: number, seek: boolean, abort: AbortSignal) {

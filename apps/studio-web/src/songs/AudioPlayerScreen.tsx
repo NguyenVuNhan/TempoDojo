@@ -59,7 +59,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const [missing, setMissing] = useState(false);
   const [failed, setFailed] = useState<false | 'unreadable-audio' | 'not-loaded'>(false);
   const [sheet, setSheet] = useState<SheetName>(null);
-  const copying = import.meta.env.VITE_AUDIO_FILES === '1' && sheet === 'copy';
+  const copying = sheet === 'copy';
   const [preview, setPreview] = useState<BeatDraft | null>(null);
   const [first, setFirst] = useState<number | null>(null);
   const range = current.loop?.kind === 'time' ? current.loop : null;
@@ -301,7 +301,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         {player && <>
           {!filling && art}
           <div className="audio-clock">
-            {count !== null ? <output aria-label="Count in">{count}</output>
+            {count !== null ? <output aria-label="Count-in">{count}</output>
               : beat !== null ? <output aria-label="Beat">{beat}</output>
               : <output aria-label="Elapsed time">{formatTime(time)}</output>}
           </div>
@@ -375,7 +375,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         <Sheet open={sheet === 'options'} title="Song options" onClose={close}>
           <section className="field song-options-links song-options-links--stack">
             {setBeat}
-            {import.meta.env.VITE_AUDIO_FILES === '1' && library.songs.some(s => s.kind === 'youtube' && s.youtubeId) &&
+            {library.songs.some(s => s.kind === 'youtube' && s.youtubeId) &&
               <button type="button" className="text-button" onClick={() => {
                 player.pause();
                 setPlaying(false);
@@ -386,7 +386,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             <label className="check">
               <input type="checkbox" disabled={!bpm} checked={countIn} onChange={(e) =>
                 persist({ audio: { ...current.audio, countIn: e.target.checked } })} />
-              <span>Count in</span>
+              <span>Count-in</span>
             </label>
             <SectionsButton found={null} own={current.sections.length} onOpen={() => setSheet('sections')} />
             {a !== null && <button type="button" className="text-button" onClick={() => {

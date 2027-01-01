@@ -26,7 +26,7 @@ type Job = {
 
 function client(source: AudioSource) {
   if (source.size > 300_000_000) {
-    throw new Error('Choose a file of 300 MB or less. This file is ' + source.size + ' bytes.');
+    throw new Error('Choose a file of 300 MB or less. This file is ' + Math.ceil(source.size / 1e6) + ' MB.');
   }
   if (!Number.isSafeInteger(source.size) || source.size < 16) throw new Error(UNREADABLE);
   const worker = new Worker(new URL('./decode.worker.ts', import.meta.url), { type: 'module' });
@@ -165,8 +165,14 @@ export async function inspectAudio(file: File, signal: AbortSignal): Promise<Pro
   const info = { size, format, frames, sha256: bytesToHex(hash.digest()), artist: '', countIn: false, oneSec: null };
   const tags = await readTags(file, format, signal);
   signal.throwIfAborted();
-  info.artist = tags?.artist ?? '';
-  return { index, info, title: tags?.title || title || file.name, cover: tags?.cover };
+  info.artist = shortText(tags?.artist);
+  return { index, info, title: shortText(tags?.title) || title || file.name, cover: tags?.cover };
+}
+
+// Tag text is untrusted: no line breaks or direction overrides, 200 characters at most.
+function shortText(text = '') {
+  const plain = text.replace(/[\p{Cc}\u2028-\u202e\u2066-\u2069]+/gu, ' ').replace(/\s+/g, ' ').trim();
+  return Array.from(plain).slice(0, 200).join('').trim();
 }
 
 const MAX_ART = 2 * 1024 * 1024;
@@ -194,7 +200,7 @@ async function readTags(file: File, format: AudioInfo['format'], signal: AbortSi
     signal.throwIfAborted();
     const art = common.picture?.[0]?.data;
     const cover = art && await thumbnail(art).catch(() => undefined);
-    return { title: common.title?.trim(), artist: common.artist?.trim(), cover };
+    return { title: common.title, artist: common.artist, cover };
   } catch {
     // Tags are optional. The caller checks cancellation separately.
     return undefined;

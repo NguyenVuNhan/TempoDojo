@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { AudioSong } from '@tempodojo/core-songlab';
 import type { ProbedAudio } from '@tempodojo/stem-player';
-import { createDexieRepositories, exportBackup, importBackup, readBackup } from '@tempodojo/storage';
+import { createDexieRepositories } from '@tempodojo/storage';
 import { App } from '../app/app';
 import { FakeEngine } from '../metronome/test-utils';
 import { fakeFactories, songRow } from './test-utils';
@@ -24,12 +24,11 @@ const saved: AudioSong = {
 
 let repos: ReturnType<typeof createDexieRepositories>;
 beforeEach(() => {
-  vi.stubEnv('VITE_AUDIO_FILES', '1');
   repos = createDexieRepositories(crypto.randomUUID());
 });
 afterEach(async () => {
   cleanup();
-  vi.unstubAllEnvs();
+ 
   await repos.db.delete();
 });
 
@@ -40,9 +39,7 @@ async function setup() {
     setGrid: vi.fn(), setClick: vi.fn(), setLoop: vi.fn(), onCount: () => vi.fn(), onLoopPass: () => vi.fn(),
   }));
   const usage = vi.fn(async () => ({ usedBytes: 0, quotaBytes: 10000 }));
-  const deps = { ...repos, engine: new FakeEngine(), players: { ...factories, inspectAudio, openLocal }, usage,
-    backup: { exportBackup: () => exportBackup(repos), readBackup, importBackup: (data: Awaited<ReturnType<typeof readBackup>>) => importBackup(repos, data) },
-  };
+  const deps = { ...repos, engine: new FakeEngine(), players: { ...factories, inspectAudio, openLocal }, usage };
   const mount = async () => {
     const view = render(<App deps={deps} />);
     fireEvent.click(await screen.findByRole('tab', { name: 'Song' }));
@@ -65,18 +62,6 @@ it('onePicker with no type filter, including when selection is cancelled', async
   expect(screen.getByLabelText('Choose a file').hasAttribute('accept')).toBe(false);
   expect(screen.getByText('MP3, WAV, Guitar Pro, MusicXML or PDF')).toBeTruthy();
   expect(await repos.songs.list()).toEqual([]);
-});
-
-it('hides audio rows and keeps the old picker with the trial off', async () => {
-  vi.stubEnv('VITE_AUDIO_FILES', undefined);
-  await repos.songs.put(saved);
-  const { inspectAudio } = await setup();
-  expect(screen.queryByText('Renamed')).toBeNull();
-  pick(recording('tone.wav'));
-  expect(screen.getByLabelText('Choose a file').hasAttribute('accept')).toBe(false);
-  expect(screen.getByText('Guitar Pro, MusicXML or PDF')).toBeTruthy();
-  expect((await screen.findByRole('alert')).textContent).toContain('TempoDojo opens Guitar Pro');
-  expect(inspectAudio).not.toHaveBeenCalled();
 });
 
 it('firstSaveOffline reads slices, survives reload and plays locally until leaving', async () => {
@@ -158,6 +143,15 @@ it('partialQuota handles a full disk after the estimate', async () => {
   expect(await repos.songs.list()).toEqual([]);
 });
 
+it('says there is no room when the transaction reports it at its end', async () => {
+  // Chrome aborts the transaction; Dexie keeps the quota error inside.
+  vi.spyOn(repos.audio, 'save').mockRejectedValueOnce(Object.assign(new Error('aborted'),
+    { name: 'AbortError', inner: new DOMException('Full', 'QuotaExceededError') }));
+  await setup();
+  pick(recording());
+  expect((await screen.findByRole('alert')).textContent).toBe('There isn’t enough room. Free up 16 bytes and try again.');
+});
+
 it('checks remaining space before the first write', async () => {
   const { usage } = await setup();
   usage.mockResolvedValue({ usedBytes: 96, quotaBytes: 100 });
@@ -189,21 +183,12 @@ it.each(['Cancel', 'unmount'])('aborts inspection on %s', async (action) => {
   expect(await repos.songs.list()).toEqual([]);
 });
 
-it.each([true, false])('warns about omitted music only with audio rows (has audio %s)', async (hasAudio) => {
-  if (hasAudio) await repos.songs.put(saved);
-  await setup();
-  fireEvent.click(screen.getByRole('tab', { name: 'Today' }));
-  fireEvent.click(await screen.findByText('Weekly target'));
-  await screen.findByText('Export backup');
-  expect(!!screen.queryByText('Music is not included yet. Keep your originals.')).toBe(hasAudio);
-});
-
 it('rejects oversized audio before inspection and reports the actual size', async () => {
   const { inspectAudio } = await setup();
   const file = recording();
   Object.defineProperty(file, 'size', { value: 300000001 });
   pick(file);
-  expect((await screen.findByRole('alert')).textContent).toMatch(/Choose a file of 300 MB or less.*300000001/);
+  expect((await screen.findByRole('alert')).textContent).toMatch(/Choose a file of 300 MB or less\. This file is 301 MB\./);
   expect(inspectAudio).not.toHaveBeenCalled();
 });
 

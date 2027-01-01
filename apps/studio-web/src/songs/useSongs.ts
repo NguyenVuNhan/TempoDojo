@@ -10,7 +10,7 @@ import {
 } from '@tempodojo/core-songlab';
 import { DuplicateAudioError } from '@tempodojo/storage';
 import { readBytes } from '../platform/readBytes';
-import { audioEnabled, fileKind, isAudioSong, saveRecording } from './audio-import';
+import { fileKind, isAudioSong, saveRecording } from './audio-import';
 import { SongImportError, type PlayerFactories, type SongRepos, type StemLibrary } from './types';
 
 const SCORE_EXTENSIONS = new Set(['gp', 'gp3', 'gp4', 'gp5', 'gpx', 'gp7', 'xml', 'musicxml', 'mxl']);
@@ -53,8 +53,8 @@ export function useSongs(
   now: () => number = Date.now,
   makeId: () => string = () => crypto.randomUUID(),
   inspect?: PlayerFactories['inspectAudio'],
-): StemLibrary {
-  const audio = audioEnabled() ? repos.audio : undefined;
+): StemLibrary & { watchRemoval(id: string): (() => void) | undefined } {
+  const { audio } = repos;
   const [songs, setSongs] = useState<Song[]>([]);
   const [loaded, setLoaded] = useState(false);
 
@@ -226,6 +226,21 @@ export function useSongs(
     [repos, setSongsNow],
   );
 
+  const forgetRemoved = useCallback((id: string) => {
+    setSongsNow((prev) => prev.filter((s) => s.id !== id));
+  }, [setSongsNow]);
+
+  const watchRemoval = useCallback((id: string) =>
+    repos.songs.watchRemoval?.(id, () => forgetRemoved(id)), [repos.songs, forgetRemoved]);
+
+  // Another tab may have removed the song since this one read it.
+  const write = useCallback(
+    async (song: Song) => {
+      if (!(await repos.songs.replace(song))) forgetRemoved(song.id);
+    },
+    [repos, forgetRemoved],
+  );
+
   const fill = useCallback<StemLibrary['fill']>(
     async (songId, found) => {
       const existing = songsRef.current.find((s) => s.id === songId);
@@ -238,9 +253,9 @@ export function useSongs(
       if (title === existing.title && bpm === existing.bpm) return;
       const updated = { ...existing, title, bpm };
       setSongsNow((prev) => prev.map((s) => (s.id === songId ? updated : s)));
-      await repos.songs.put(updated);
+      await write(updated);
     },
-    [repos, setSongsNow],
+    [setSongsNow, write],
   );
 
   const update = useCallback(
@@ -258,9 +273,9 @@ export function useSongs(
         merged.found = existing.found;
       }
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === merged.id ? merged : s))));
-      await repos.songs.put(merged);
+      await write(merged);
     },
-    [repos, setSongsNow],
+    [repos, setSongsNow, write],
   );
 
   const rename = useCallback(
@@ -271,9 +286,9 @@ export function useSongs(
       if (!existing || existing.title === nextTitle) return;
       const updated: Song = { ...existing, title: nextTitle };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === id ? updated : s))));
-      await repos.songs.put(updated);
+      await write(updated);
     },
-    [repos, setSongsNow],
+    [repos, setSongsNow, write],
   );
 
   const setStem = useCallback(
@@ -282,9 +297,9 @@ export function useSongs(
       if (!existing) return;
       const updated: Song = { ...existing, stem };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === songId ? updated : s))));
-      await repos.songs.put(updated);
+      await write(updated);
     },
-    [repos, setSongsNow],
+    [repos, setSongsNow, write],
   );
 
   const setFound = useCallback(
@@ -299,9 +314,9 @@ export function useSongs(
       if (next === now) return;
       const updated: Song = { ...existing, found: next };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === songId ? updated : s))));
-      await repos.songs.put(updated);
+      await write(updated);
     },
-    [repos, setSongsNow],
+    [repos, setSongsNow, write],
   );
 
   const touch = useCallback(
@@ -310,9 +325,9 @@ export function useSongs(
       if (!existing) return;
       const updated: Song = { ...existing, lastOpenedAt: nowRef.current() };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === id ? updated : s))));
-      await repos.songs.put(updated);
+      await write(updated);
     },
-    [repos, setSongsNow],
+    [repos, setSongsNow, write],
   );
 
   const remove = useCallback(
@@ -328,6 +343,7 @@ export function useSongs(
   return {
     loaded,
     songs,
+    watchRemoval,
     importFile,
     relink: audio && inspect ? relink : undefined,
     hasOriginal: audio ? hasOriginal : undefined,

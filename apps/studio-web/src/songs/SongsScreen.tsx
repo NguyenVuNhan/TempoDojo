@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { formatBytes } from '../settings/StorageLine';
-import { audioEnabled, isAudioSong } from './audio-import';
+import { isAudioSong } from './audio-import';
 import { ChooseOriginal } from './ChooseOriginal';
 import type { Song, SongKind } from '@tempodojo/core-songlab';
 import type { Splits, SplitView } from '../stem/useSplits';
@@ -109,10 +109,11 @@ export interface SongsScreenProps {
   onOpen: (s: Song) => void;
   confirm?: (m: string) => boolean;
   splits?: Splits;
+  notice?: string;
 }
 
 /** Library screen for listing, importing, and removing practice songs. */
-export function SongsScreen({ library, onOpen, confirm = window.confirm, splits }: SongsScreenProps) {
+export function SongsScreen({ library, onOpen, confirm = window.confirm, splits, notice }: SongsScreenProps) {
   const [addOpen, setAddOpen] = useState(false);
 
   const count = library.songs.length;
@@ -134,12 +135,11 @@ export function SongsScreen({ library, onOpen, confirm = window.confirm, splits 
           Add song
         </button>
       </header>
+      {notice && <p role="status" className="empty-note">{notice}</p>}
 
       {count === 0 ? (
         <p className="empty-note">
-          {audioEnabled()
-            ? 'Add an MP3, WAV, Guitar Pro file, MusicXML, PDF or YouTube link to practise along with a song.'
-            : 'Add a Guitar Pro file, a PDF or a YouTube link to practise along with a song.'}
+          Add an MP3, WAV, Guitar Pro file, MusicXML, PDF or YouTube link to practise along with a song.
         </p>
       ) : (
         <ul className="song-list" aria-label="Songs">

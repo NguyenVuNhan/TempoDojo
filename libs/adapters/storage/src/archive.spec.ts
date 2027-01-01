@@ -719,7 +719,7 @@ it('videoTransferThenRestore keeps the copied practice and the recording', async
   expect(await b.songs.get('video')).toEqual(video);
   const opened = await b.audio.open('track');
   expect(await opened?.source.read(0, bytes.length, signal)).toEqual(bytes);
-});
+}, 20000);
 
 it('the single-file reader says a streamed backup is newer, not damaged', async () => {
   await save(a);

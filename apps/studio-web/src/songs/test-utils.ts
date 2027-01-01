@@ -19,6 +19,11 @@ export class MemorySongs implements SongRepository {
   async get(id: string) {
     return this.rows.get(id);
   }
+  async replace(s: Song) {
+    if (!this.rows.has(s.id)) return false;
+    await this.put(s);
+    return true;
+  }
   remove = vi.fn(async (id: string) => {
     const s = this.rows.get(id);
     this.rows.delete(id);

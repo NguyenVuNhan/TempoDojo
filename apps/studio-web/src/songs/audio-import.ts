@@ -1,12 +1,8 @@
 import type { AudioSong, Song } from '@tempodojo/core-songlab';
-import { DuplicateAudioError, storageUsage, type AudioRepository } from '@tempodojo/storage';
+import { DuplicateAudioError, isQuota, storageUsage, type AudioRepository } from '@tempodojo/storage';
 import { readSlice } from '../platform/readBytes';
 import { formatBytes } from '../settings/StorageLine';
 import { IMPORT_MESSAGES, SongImportError, type PlayerFactories } from './types';
-
-export function audioEnabled() {
-  return import.meta.env.VITE_AUDIO_FILES === '1';
-}
 
 export function isAudioSong(song: Song): song is AudioSong {
   return song.kind === 'audio' && !!song.audio?.sha256 && !!song.fileId && song.youtubeId === null;
@@ -45,7 +41,7 @@ export async function saveRecording(
 ): Promise<AudioSong> {
   signal.throwIfAborted();
   if (original && file.size !== original.audio.size) throw new SongImportError('wrong-original');
-  if (file.size > 300_000_000) throw new SongImportError('too-large', 'This file is ' + file.size + ' bytes.');
+  if (file.size > 300_000_000) throw new SongImportError('too-large', 'This file is ' + Math.ceil(file.size / 1e6) + ' MB.');
 
   const result = await inspect(file, signal).catch((error) => {
     signal.throwIfAborted();
@@ -83,9 +79,7 @@ export async function saveRecording(
   } catch (error) {
     signal.throwIfAborted();
     if (error instanceof DuplicateAudioError) throw error;
-    if (error && typeof error === 'object' && 'name' in error && error.name === 'QuotaExceededError') {
-      throw full(file.size);
-    }
+    if (isQuota(error)) throw full(file.size);
     throw new SongImportError('unreadable-audio');
   }
   return song;

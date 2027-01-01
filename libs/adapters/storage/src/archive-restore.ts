@@ -13,6 +13,7 @@ import {
   source,
 } from './audio-repository';
 import { BACKUP_FILE, BackupError, type Repositories } from './backup';
+import { isQuota } from './quota';
 import type { Job, Reindex, Restore } from './archive';
 import type { RestoreRow, StoredAudio, TempoDojoDb } from './db';
 
@@ -739,12 +740,6 @@ function noRoom(needed?: number) {
     "There isn't enough room. Nothing changed.",
     needed,
   );
-}
-// Dexie wraps what a request or commit ran into.
-function isQuota(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const { name, inner } = error as { name?: unknown; inner?: unknown };
-  return name === 'QuotaExceededError' || (inner !== error && isQuota(inner));
 }
 function failure(error: unknown, job: Job): never {
   job.signal.throwIfAborted();

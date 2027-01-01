@@ -2,11 +2,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BackupError, type ArchivePort, type Job, type Restore } from '@tempodojo/storage';
 import type { Copy, SaveEnv, TempDisk } from '../platform/backup-save';
 import { BackupFiles, type BackupFilesProps } from './BackupFiles';
-import { BackupSection } from './BackupSection';
 
 const exportedAt = new Date(2026, 10, 2, 9, 30).getTime();
 const bytes = Uint8Array.from({ length: 25 }, (_, i) => i);
-const FAILED = "Backup didn't finish. Try again or save without the songs.";
+const NO_ROOM = "There isn't enough room to save this backup. Free up space and try again.";
+const MISSING_PART = 'A part of this backup is missing. Choose all the parts and the last file together.';
 const DAMAGED = "We couldn't restore this backup. Nothing changed.";
 const QUESTION = 'Replace everything on this device, including your songs, with the backup from 2 Nov 2026?';
 const NOT_INCLUDED = 'Your music is not in this backup. Keep your originals.';
@@ -108,13 +108,14 @@ it('pickerNeedsGesture', async () => {
   expect(picked).toEqual([...bytes]);
 });
 
-it('a closed picker writes nothing and says nothing', async () => {
+it('a closed picker says the backup was cancelled', async () => {
   const picker = vi.fn(async () => Promise.reject(new DOMException('Closed', 'AbortError')));
   const p = setup({ env: fakeEnv({ picker }) });
   click('Export backup');
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(p.archive.write).not.toHaveBeenCalled();
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe('Backup cancelled. Nothing was saved.');
 });
 
 it('shareRefusedZip', async () => {
@@ -167,12 +168,12 @@ it('diskFull', async () => {
   const { disk, drop } = fakeDisk([], true);
   setup({ env: fakeEnv({ disk }) });
   click('Export backup');
-  expect(await screen.findByRole('alert')).toHaveProperty('textContent', FAILED);
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', NO_ROOM);
   expect(drop).toHaveBeenCalled();
   expect(screen.queryByRole('button', { name: 'Save file' })).toBeNull();
 });
 
-it('cancels a running backup without a word', async () => {
+it('announces cancellation of a running backup', async () => {
   const { disk, drop } = fakeDisk();
   setup({ env: fakeEnv({ disk }), archive: fakeArchive({ write: vi.fn((_m, _s, job) => untilCancelled(job)) }) });
   click('Export backup');
@@ -180,6 +181,7 @@ it('cancels a running backup without a word', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(drop).toHaveBeenCalled();
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe('Backup cancelled. Nothing was saved.');
 });
 
 it('stays on the backup screen while it runs', async () => {
@@ -231,11 +233,17 @@ it('missingVolume', async () => {
   const saved = await saveInParts();
   const [first, second, third, last] = saved;
   const damaged = new File([new Uint8Array(second.size)], second.name);
-  for (const files of [[first, third, last], [first, damaged, third, last], [first, second, third]]) {
+  const selections = [
+    { files: [first, third, last], message: MISSING_PART },
+    { files: [first, damaged, third, last], message: DAMAGED },
+    { files: [first, second, third], message: MISSING_PART },
+    { files: [first], message: MISSING_PART },
+  ];
+  for (const { files, message } of selections) {
     document.body.innerHTML = '';
     const p = setup();
     choose(files);
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', DAMAGED);
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', message);
     expect(p.archive.stage).not.toHaveBeenCalled();
   }
 });
@@ -271,6 +279,7 @@ it('cancelRestore', async () => {
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(signal.aborted).toBe(true);
   expect(screen.queryByRole('alert')).toBeNull();
+  expect(screen.getByRole('status').textContent).toBe('Restore cancelled. Nothing changed.');
   expect(p.onImported).not.toHaveBeenCalled();
 });
 
@@ -278,7 +287,8 @@ it('a declined restore is discarded', async () => {
   const staged = restore();
   const p = setup({ confirm: vi.fn(() => false), archive: fakeArchive({ stage: vi.fn(async () => staged) }) });
   choose([zip()]);
-  await waitFor(() => expect(staged.discard).toHaveBeenCalled());
+  await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Restore cancelled. Nothing changed.'));
+  expect(staged.discard).toHaveBeenCalled();
   expect(staged.apply).not.toHaveBeenCalled();
   expect(p.onImported).not.toHaveBeenCalled();
 });
@@ -308,28 +318,6 @@ it('leaving the screen cancels', async () => {
   await waitFor(() => expect(signal).toBeTruthy());
   p.view.unmount();
   expect(signal.aborted).toBe(true);
-});
-
-it.each([undefined, '1'])('shows the new screen only in trial builds (%s)', async (flag) => {
-  vi.stubEnv('VITE_AUDIO_FILES', flag);
-  const archive = fakeArchive();
-  render(
-    <BackupSection
-      archive={archive}
-      exportBackup={vi.fn()}
-      readBackup={vi.fn()}
-      importBackup={vi.fn()}
-      onImported={vi.fn()}
-    />,
-  );
-  if (flag) {
-    expect(await screen.findByRole('radio', { name: /With songs/ })).toBeTruthy();
-  } else {
-    expect(screen.queryByRole('radio')).toBeNull();
-    expect(screen.getByText('Progress, practice log, presets, settings and your song files, in one file.')).toBeTruthy();
-    expect(archive.estimate).not.toHaveBeenCalled();
-  }
-  vi.unstubAllEnvs();
 });
 
 it.each([
@@ -439,4 +427,38 @@ it('says so where the browser cannot make backups, instead of measuring for ever
   expect(screen.queryByRole('button', { name: 'Export backup' })).toBeNull();
   expect(archive.estimate).not.toHaveBeenCalled();
   vi.unstubAllGlobals();
+});
+
+it('leaves the selected file in place when the picker cannot say it was newly created', async () => {
+  const remove = vi.fn();
+  const abort = vi.fn();
+  const sink = new WritableStream<Uint8Array>({ abort });
+  const picker = async () => ({ createWritable: async () => sink, remove });
+  const archive = fakeArchive({
+    write: vi.fn(async (_mode, stream, job) => {
+      try {
+        return await untilCancelled(job);
+      } finally {
+        await stream.abort();
+      }
+    }),
+  });
+  setup({ env: fakeEnv({ picker }), archive });
+  const result = screen.getByRole('status');
+  click('Export backup');
+  await waitFor(() => expect(archive.write).toHaveBeenCalled());
+  click('Cancel');
+  await waitFor(() => expect(result.textContent).toBe(
+    "Backup cancelled. You can delete the unfinished file if it's empty.",
+  ));
+  expect(abort).toHaveBeenCalled();
+  expect(remove).not.toHaveBeenCalled();
+});
+
+it('reports a wrapped quota error while opening the temporary copy', async () => {
+  const { disk } = fakeDisk();
+  disk.create.mockRejectedValue({ name: 'UnknownError', inner: new DOMException('Full', 'QuotaExceededError') });
+  setup({ env: fakeEnv({ disk }) });
+  click('Export backup');
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', NO_ROOM);
 });
