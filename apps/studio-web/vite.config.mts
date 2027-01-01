@@ -48,6 +48,7 @@ export default defineConfig(() => ({
       srcDir: 'src',
       filename: 'sw.ts',
       injectManifest: {
+        globIgnores: ['assets/404.html'],
         globPatterns: ['**/*.{js,mjs,wasm,css,html,svg,png,ico,woff,woff2,sf2,otf,eot}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
       },

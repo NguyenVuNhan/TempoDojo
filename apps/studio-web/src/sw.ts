@@ -16,5 +16,5 @@ addPlugins([assetGuard]);
 precacheAndRoute(self.__WB_MANIFEST);
 cleanupOutdatedCaches();
 registerRoute(new NavigationRoute(createHandlerBoundToURL('/index.html'), {
-  denylist: [/^\/api\//],
+  denylist: [/^\/(api|assets)\//],
 }));
