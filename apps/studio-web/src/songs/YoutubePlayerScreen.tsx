@@ -75,15 +75,12 @@ export interface YoutubePlayerScreenProps {
 const MIN_LOOP_SEC = 1;
 /** Two looks at the video further apart than this are a jump, not playing. */
 const MAX_STEP_SEC = 2.5;
+/** The picture is left to YouTube once its clock stands this long while it says it plays. */
+const STANDS_MS = 1000;
 /** How long YouTube gets to carry out a jump back to A before it is asked again. */
 const SEEK_WAIT_MS = 2000;
 /** Play was pressed and nothing has moved by now. */
 const START_TIMEOUT_MS = 10_000;
-/**
- * Which button and double tap a YouTube song with its own sound gets in fullscreen. Set to 'ours'
- * if a phone turns out not to notice taps in YouTube's picture.
- */
-const YOUTUBE_TOUCH = 'youtube' as 'youtube' | 'ours';
 /** A jump longer than this that we did not ask for, this soon after a tap, is YouTube's own skip. */
 const SKIPPED_SEC = 6;
 const SKIPPED_MS = 2500;
@@ -259,7 +256,6 @@ export function YoutubePlayerScreen({
   } | null>(null);
   /** FillBar's answer to a tap in YouTube's picture. */
   const tapRef = useRef<YoutubeTaps | null>(null);
-  const everPlayed = useRef(false);
   const pendingSeek = useRef<number | null>(null);
   const lastSeek = useRef(-Infinity);
   const seekTimer = useRef<number | undefined>(undefined);
@@ -307,7 +303,7 @@ export function YoutubePlayerScreen({
   const [anyway, setAnyway] = useState(false);
   const canShowSheet = split && tools && tools.state !== 'absent' && players.sheet;
   const showingSheet = Boolean(canShowSheet && sheetOpen);
-  const touch = showingSheet ? 'sheet' : split ? 'ours' : YOUTUBE_TOUCH;
+  const touch = showingSheet ? 'sheet' : 'ours';
   const pictureOff = useRef(false);
   const [sheetReady, setSheetReady] = useState(false);
   const [selection, setSelection] = useState<Correction | null>(null);
@@ -432,7 +428,6 @@ export function YoutubePlayerScreen({
   /** The practice log follows the video itself, however it was started or stopped. */
   const log = (on: boolean) => {
     setSounding(on);
-    if (on) everPlayed.current = true;
     if (logged.current === on) return;
     logged.current = on;
     onTransportRef.current?.(on ? 'play' : 'stop', { kind: 'song', songId: currentRef.current.id });
@@ -458,7 +453,6 @@ export function YoutubePlayerScreen({
     const video: VideoPlayer = splitPlayer ?? playersRef.current.video(el, currentRef.current.youtubeId ?? '');
     videoRef.current = video;
     splitPlayerRef.current = splitPlayer;
-    everPlayed.current = false;
 
     let lostReported = false;
     const handleState = (next: SplitState) => {
@@ -778,11 +772,28 @@ export function YoutubePlayerScreen({
     return () => clearInterval(id);
   }, [pollMs]);
 
+  /**
+   * The song's own clock has moved, and does not stand while YouTube says it plays: so no advert is on,
+   * and our layer and Play may lie over the picture.
+   */
+  const [clockMoves, setClockMoves] = useState(false);
+  const moved = useRef({ time: 0, at: 0 });
+  useEffect(() => setClockMoves(false), [attempt, hasSplit]);
+
   // The playhead follows the video at the same rate the loop checks it.
   useEffect(() => {
     const id = setInterval(() => {
       const video = videoRef.current;
       if (!video) return;
+      const own = video.time() || 0;
+      const last = moved.current;
+      const now = performance.now();
+      if (!logged.current) moved.current = { time: own, at: now };
+      else if (own !== last.time) {
+        // Only playing on counts: a jump shows nothing about what is on the screen.
+        if (own > last.time && own - last.time <= MAX_STEP_SEC) setClockMoves(true);
+        moved.current = { time: own, at: now };
+      } else if (now - last.at >= STANDS_MS) setClockMoves(false);
       const time = roundTenth(readTime(video));
       const duration = Math.floor(video.duration() || 0);
       setClock((c) => (c.time === time && c.duration === duration ? c : { time, duration }));
@@ -839,7 +850,7 @@ export function YoutubePlayerScreen({
 
   useEffect(() => {
     const video = videoRef.current;
-    if (!filling || touch !== 'youtube' || !video?.onTap) return;
+    if (!filling || showingSheet || !video?.onTap) return;
     const off = video.onTap(() => {
       const now = performance.now();
       const before = series.current;
@@ -883,7 +894,7 @@ export function YoutubePlayerScreen({
       off();
       clearInterval(id);
     };
-  }, [filling, touch, attempt, hasSplit, pollMs]);
+  }, [filling, showingSheet, attempt, hasSplit, pollMs]);
 
   const jump = (time: number) => {
     if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
@@ -1280,6 +1291,7 @@ export function YoutubePlayerScreen({
       data-docked={sectionsOpen ? 'true' : undefined}
       data-sheet={showingSheet ? 'true' : undefined}
       data-touch={filling ? touch : undefined}
+      data-picture={filling && !showingSheet ? 'youtube' : undefined}
       data-correcting={editing ? 'true' : undefined}
     >
       <StatusLine />
@@ -1466,7 +1478,7 @@ export function YoutubePlayerScreen({
         <FillBar
           touch={touch}
           tapRef={tapRef}
-          played={everPlayed.current}
+          waiting={!split && !showingSheet && !clockMoves}
           turned={fill.turned}
           held={trackHeld}
           onPick={setLit}

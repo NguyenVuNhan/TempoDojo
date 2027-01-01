@@ -184,11 +184,11 @@ it.each([
   [3, 'shown', null],
   [4, 'shown', null],
 ] as const)('leaves the controls as they were after %i taps from %s', async (n, from, after) => {
-  const { tap, taps, playLooping, jumps } = await setup();
+  const { taps, playLooping, jumps } = await setup();
   await playLooping(65);
   if (from === 'hidden') {
-    tap();
-    await tick(1000);
+    // A tap YouTube got only shows: the controls go by themselves.
+    await tick(3000);
     expect(dim()).toBe('true');
   }
   await taps(n);

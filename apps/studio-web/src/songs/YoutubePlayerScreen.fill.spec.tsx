@@ -70,13 +70,13 @@ const setup = async ({ withSplit = true, song: patch }: SetupOptions = {}) => {
 };
 
 describe('YoutubePlayerScreen fill screen', () => {
-  it("shows the Fill screen button also without split, with YouTube's own button there", async () => {
+  it("shows the Fill screen button also without split", async () => {
     await setup({ withSplit: false });
     expect(screen.queryByRole('button', { name: 'Exit fill screen' })).toBeNull();
     expect(screen.getByRole('main').getAttribute('data-fill')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
     expect(screen.getByRole('main').getAttribute('data-fill')).toBe('true');
-    expect(screen.getByRole('main').getAttribute('data-touch')).toBe('youtube');
+    expect(screen.getByRole('main').getAttribute('data-touch')).toBe('ours');
   });
 
   it('places the Fill screen button before the BPM in the head with the corner icon', async () => {

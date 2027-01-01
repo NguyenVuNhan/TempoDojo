@@ -47,13 +47,13 @@
   display: none;
 }
 
-/* The progress bar, ending before Exit. Its positioned box is the video's grid area, as for every control. */
+/* The progress bar, at the lowest edge. Its positioned box is the video's grid area, as for every control. */
 .hud-screen.song-screen[data-fill='true'] > .deck {
   grid-area: stage;
   position: absolute;
   z-index: 2;
-  right: calc(82px + var(--fill-safe-right));
-  bottom: calc(14px + var(--fill-safe-bottom));
+  right: calc(26px + var(--fill-safe-right));
+  bottom: var(--fill-safe-bottom);
   left: calc(26px + var(--fill-safe-left));
   height: 48px;
   margin: 0;
@@ -61,6 +61,15 @@
   border: 0;
   background: transparent;
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/*
+ * YouTube's row stands 12 to 60 px up and does not move with an inset: there the bar keeps its place
+ * above the row, ending before Exit. min(inset * 1000, x) is x with an inset and 0 without one.
+ */
+.hud-screen.song-screen[data-fill='true'][data-picture='youtube'] > .deck {
+  right: calc(26px + var(--fill-safe-right) + min(calc(var(--fill-safe-bottom) * 1000), 56px));
+  bottom: min(calc(var(--fill-safe-bottom) * 1000), max(60px, calc(14px + var(--fill-safe-bottom))));
 }
 
 .song-screen[data-fill='true'] .yt-stage {
@@ -94,7 +103,7 @@
   background:
     linear-gradient(to right, rgb(0 0 0 / 0.78), transparent 24%),
     linear-gradient(to left, rgb(0 0 0 / 0.78), transparent 18%),
-    linear-gradient(to top, rgb(0 0 0 / 0.84), transparent 34%);
+    linear-gradient(to top, rgb(0 0 0 / 0.82) 9px, transparent 13px);
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -203,12 +212,24 @@ button.fill-access:focus-visible {
   height: auto;
 }
 
+/* Over YouTube's title and its bottom row the layer leaves the taps to YouTube. */
+.song-screen[data-fill='true'][data-picture='youtube'] .fill-touch {
+  top: 60px;
+  bottom: 60px;
+}
+
 /* The two sides. Only their buttons and the notice take touches. */
+/* Over YouTube with an inset the bar stands 60 px up: Loop goes above it. */
+.song-screen[data-fill='true'][data-picture='youtube'] .fill-strip {
+  --fill-lift: min(calc(var(--fill-safe-bottom) * 1000), 52px);
+  bottom: max(60px, calc(14px + var(--fill-safe-bottom)));
+}
+
 .fill-strip {
   grid-area: stage;
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: calc(60px + var(--fill-safe-top));
+  bottom: calc(60px + var(--fill-safe-bottom));
   display: flex;
   flex-direction: column;
   pointer-events: none;
@@ -217,14 +238,13 @@ button.fill-access:focus-visible {
 .fill-left {
   left: calc(16px + var(--fill-safe-left));
   width: 38%;
-  padding: calc(14px + var(--fill-safe-top)) 0 calc(66px + var(--fill-safe-bottom));
+  padding-bottom: var(--fill-lift, 0px);
   align-items: flex-start;
 }
 
 .fill-right {
   right: calc(16px + var(--fill-safe-right));
   width: 48px;
-  padding: calc(14px + var(--fill-safe-top)) 0 calc(14px + var(--fill-safe-bottom));
   align-items: center;
 }
 
@@ -395,8 +415,8 @@ button.fill-access:focus-visible {
 .fill-count {
   position: absolute;
   z-index: 2;
-  top: calc(62px + var(--fill-safe-top));
-  bottom: calc(50% + 32px);
+  top: 0;
+  bottom: 50%;
   margin: 0;
   display: grid;
   place-items: center;
@@ -411,7 +431,7 @@ button.fill-access:focus-visible {
 .fill-loop {
   position: absolute;
   z-index: 2;
-  bottom: calc(66px + var(--fill-safe-bottom));
+  bottom: var(--fill-lift, 0px);
   left: 52px;
   height: 48px;
   display: flex;
@@ -446,10 +466,10 @@ button.fill-access:focus-visible {
 .fill-notice {
   position: absolute;
   z-index: 4;
-  bottom: calc(118px + var(--fill-safe-bottom));
+  bottom: calc(52px + var(--fill-lift, 0px));
   left: 56px;
   width: 228px;
-  max-height: calc(100% - 188px - var(--fill-safe-top) - var(--fill-safe-bottom));
+  max-height: calc(100% - 100px - var(--fill-lift, 0px));
   overflow-y: auto;
   overflow-wrap: anywhere;
   padding: 10px 12px;
@@ -543,94 +563,6 @@ button.fill-access:focus-visible {
   .fill-scrim,
   .hud-screen.song-screen[data-fill='true'] > .deck {
     transition: none !important;
-  }
-}
-
-/*
- * With YouTube's button: its title and its bottom row stay free, our bar lies just above that row,
- * and nothing of ours takes a touch in the middle of the picture.
- */
-.song-screen[data-fill='true'][data-touch='youtube'] .fill-strip {
-  top: calc(60px + var(--fill-safe-top));
-  /* YouTube's row stands 60 px up and does not move with an inset. */
-  bottom: max(60px, calc(14px + var(--fill-safe-bottom)));
-  padding-block: 0;
-}
-
-.song-screen[data-fill='true'][data-touch='youtube'] .fill-left {
-  padding-bottom: 52px;
-}
-
-.hud-screen.song-screen[data-fill='true'][data-touch='youtube'] > .deck {
-  bottom: max(60px, calc(14px + var(--fill-safe-bottom)));
-}
-
-.song-screen[data-fill='true'][data-touch='youtube'] .fill-scrim {
-  background:
-    linear-gradient(to right, rgb(0 0 0 / 0.78), transparent 24%),
-    linear-gradient(to left, rgb(0 0 0 / 0.78), transparent 18%);
-}
-
-.song-screen[data-fill='true'][data-touch='youtube'] .fill-count {
-  top: 0;
-  bottom: 50%;
-}
-
-.song-screen[data-fill='true'][data-touch='youtube'] .fill-loop {
-  bottom: 52px;
-}
-
-.song-screen[data-fill='true'][data-touch='youtube'] .fill-notice {
-  bottom: 104px;
-  max-height: calc(100% - 152px);
-}
-
-.song-screen[data-fill='true'][data-touch='youtube'] button.fill-access:focus-visible {
-  top: calc(60px + var(--fill-safe-top));
-}
-
-/* On a low stage the name in the middle leaves no room under it: Loop goes beside All settings. */
-@media (max-height: 370px) {
-  .song-screen[data-fill='true'][data-touch='youtube']:not([data-turned='true']) .fill-left .fill-btn--toggle {
-    position: absolute;
-    top: 0;
-    left: 56px;
-    margin: 0;
-  }
-}
-
-/* Turned, the stage is as high as the screen is wide. */
-@media (max-width: 370px) {
-  .song-screen[data-fill='true'][data-touch='youtube'][data-turned='true'] .fill-left .fill-btn--toggle {
-    position: absolute;
-    top: 0;
-    left: 56px;
-    margin: 0;
-  }
-}
-
-/* With a mouse YouTube's frame keeps the movement to itself: at the two edges it is ours. */
-.fill-edge {
-  display: none;
-  grid-area: stage;
-  position: absolute;
-  z-index: 1;
-  top: 20%;
-  bottom: 20%;
-  width: 16px;
-}
-
-.fill-edge--left {
-  left: 0;
-}
-
-.fill-edge--right {
-  right: 0;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .fill-edge {
-    display: block;
   }
 }
 

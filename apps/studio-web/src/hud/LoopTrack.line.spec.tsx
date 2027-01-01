@@ -381,10 +381,10 @@ describe('LoopTrack in fullscreen', () => {
     expect(container.querySelector('.loop-line-notch')).not.toBeNull();
   });
 
-  it('draws a 2 px line, a 12 px lime dot and 14 px brackets, paler until set', () => {
+  it('draws a 2 px line, a 10 px lime dot and 12 px brackets, paler until set', () => {
     expect(loopCss).toMatch(/\[data-slim='true'\]\s+:is\(\.loop-line, \.loop-line-played, \.loop-line-range\)\s*\{[^}]*height:\s*2px;/s);
     expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-playhead\s*\{[^}]*background:\s*var\(--lime\);/s);
-    expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket::before\s*\{[^}]*height:\s*14px;/s);
+    expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket::before\s*\{[^}]*height:\s*12px;/s);
     expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket\[data-set='false'\]\s*\{[^}]*color:\s*rgb\(200 255 0 \/ 0\.7\);/s);
   });
 });

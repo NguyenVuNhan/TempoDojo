@@ -1,5 +1,3 @@
-/// <reference types="node" />
-import { readFileSync } from 'node:fs';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { FakeEngine } from '../metronome/test-utils';
 import { fakeFactories, memorySongRepos, songRow } from './test-utils';
@@ -12,7 +10,6 @@ const tick = (ms: number) =>
   act(async () => {
     await vi.advanceTimersByTimeAsync(ms);
   });
-const dim = () => document.querySelector('.fill-left')?.getAttribute('data-dimmed');
 const looped = () => button('Loop').getAttribute('aria-pressed');
 
 beforeEach(() => vi.useFakeTimers());
@@ -85,10 +82,10 @@ async function setup({ fill = true } = {}) {
   return { player, engine, listeners, tap, playLooping, jumps };
 }
 
-it('fills the screen without split, with nothing of ours over the picture', async () => {
+it('fills the screen without split, with no Drums and no Play before the song starts', async () => {
   await setup();
   expect(screen.getByRole('main').getAttribute('data-fill')).toBe('true');
-  expect(screen.getByRole('main').getAttribute('data-touch')).toBe('youtube');
+  expect(screen.getByRole('main').getAttribute('data-touch')).toBe('ours');
   expect(document.querySelector('.fill-touch')).toBeNull();
   for (const name of ['Play', 'Stop', 'Drums']) expect(screen.queryByRole('button', { name })).toBeNull();
   for (const name of ['All settings', 'Loop', 'All sections', 'Exit fill screen', 'Back 10 seconds'])
@@ -104,35 +101,6 @@ it('listens for taps only while the screen is filled', async () => {
   expect(listeners.size).toBe(1);
   click('Exit fill screen');
   expect(listeners.size).toBe(0);
-});
-
-it('hides on a tap and shows on the next, also while paused', async () => {
-  const { tap, player } = await setup();
-  act(() => void player.play());
-  act(() => void player.pause());
-  await tick(5000);
-  expect(dim()).toBeNull();
-  tap();
-  await tick(250);
-  expect(dim()).toBe('true');
-  tap();
-  expect(dim()).toBeNull();
-});
-
-it.each([true, false])('stays shown when a pause comes 700 ms around a tap (tap first: %s)', async (tapFirst) => {
-  const { tap, player } = await setup();
-  act(() => void player.play());
-  await tick(1000);
-  if (tapFirst) tap();
-  else act(() => void player.pause());
-  await tick(600);
-  if (tapFirst) act(() => void player.pause());
-  else tap();
-  expect(dim()).toBeNull();
-  await tick(800);
-  tap();
-  await tick(250);
-  expect(dim()).toBe('true');
 });
 
 it.each([
@@ -228,16 +196,4 @@ it('ends a count-in on a skip and plays from there', async () => {
   expect(engine.stop).toHaveBeenCalled();
   expect(player.play.mock.calls.length).toBe(plays + 1);
   expect(player.t).toBe(60);
-});
-
-it('keeps YouTube’s title and bottom row free, with gradients at the sides only', () => {
-  const css = readFileSync('src/songs/fill-screen.css', 'utf8');
-  const rules = css.split('}').filter((rule) => rule.includes("[data-touch='youtube']"));
-  const text = rules.join('}');
-  expect(text).toMatch(/\.fill-strip[^{]*\{[^{]*top: calc\(60px \+ var\(--fill-safe-top\)\)/);
-  expect(text).toMatch(/\.deck[^{]*\{[^{]*bottom: max\(60px, calc\(14px \+ var\(--fill-safe-bottom\)\)\)/);
-  const scrim = rules.find((rule) => rule.includes('.fill-scrim'));
-  expect(scrim).toContain('to right');
-  expect(scrim).toContain('to left');
-  expect(scrim).not.toContain('to top');
 });

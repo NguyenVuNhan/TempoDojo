@@ -4,7 +4,7 @@ import { SectionDock } from './SectionDock';
 import { MORE_MS, SKIP_SEC, useFillTouch } from './useFillTouch';
 import './fill-screen.css';
 
-/** What YouTube's picture tells the controls, with YouTube's button. */
+/** What YouTube tells the controls about the taps it got itself, beside our layer. */
 export interface YoutubeTaps {
   /** A finger went into the picture. */
   tap(): void;
@@ -14,13 +14,13 @@ export interface YoutubeTaps {
 
 export interface FillBarProps {
   playing: boolean;
-  touch?: 'ours' | 'youtube' | 'sheet';
+  touch?: 'ours' | 'sheet';
+  /** YouTube keeps its whole picture for now: no layer and no Play of ours. */
+  waiting?: boolean;
   turned?: boolean;
   held?: boolean;
-  /** With YouTube's button: filled here, called by the screen. */
+  /** Over a YouTube picture: filled here, called by the screen. */
   tapRef?: MutableRefObject<YoutubeTaps | null>;
-  /** The video has played at some time. */
-  played?: boolean;
   onPick?: (row: FillSection | null) => void;
   onSkip?: (seconds: number) => void;
   onToggle: () => void;
@@ -58,19 +58,15 @@ export interface FillBarProps {
 }
 
 const ignore = () => undefined;
-/** A play or pause this close to a tap came from that tap. */
-const PLAY_TAP_MS = 700;
-/** With YouTube's button, a tap that would hide waits this long for what else it brings. */
-const HIDE_WAIT_MS = 250;
 
 /** Fullscreen controls shared by the picture, recordings and drum sheet. */
 export function FillBar({
   playing,
   touch = 'ours',
+  waiting = false,
   turned = false,
   held = false,
   tapRef,
-  played: everPlayed = false,
   onPick = ignore,
   onSkip,
   onToggle,
@@ -123,20 +119,6 @@ export function FillBar({
     if (showList || sheetOpen || held) show();
   }, [showList, sheetOpen, held, show]);
 
-  // YouTube's button plays and pauses by itself; the tap on it must not hide what that change showed.
-  const played = useRef({ playing, at: -Infinity });
-  const hiding = useRef<number | undefined>(undefined);
-  const stay = () => {
-    window.clearTimeout(hiding.current);
-    hiding.current = undefined;
-  };
-  useEffect(() => {
-    if (played.current.playing === playing) return;
-    played.current = { playing, at: performance.now() };
-    stay();
-  }, [playing]);
-  useEffect(() => stay, []);
-
   /** Taps that follow each other closely: how the controls were before them, and the skip they made. */
   const series = useRef({ last: -Infinity, taps: 0, shown: true, side: 0, said: 0 });
   const saySkip = () => {
@@ -155,16 +137,9 @@ export function FillBar({
         : { last: at, taps: 1, shown: isShown(), side: 0, said: before.said };
       // After a skip the rest of the taps only add to it.
       if (again && before.side) return saySkip();
-      const waiting = hiding.current !== undefined;
-      stay();
-      if (waiting || !isShown() || at - played.current.at < PLAY_TAP_MS || !(playing || everPlayed)) return show();
-      hiding.current = window.setTimeout(() => {
-        hiding.current = undefined;
-        set(false);
-      }, HIDE_WAIT_MS);
+      show();
     },
     skipped(side) {
-      stay();
       series.current.side = side;
       set(series.current.shown);
       saySkip();
@@ -173,7 +148,7 @@ export function FillBar({
   const youtubeRef = useRef(youtube);
   youtubeRef.current = youtube;
   useEffect(() => {
-    if (touch !== 'youtube' || !tapRef) return;
+    if (sheet || !tapRef) return;
     tapRef.current = {
       tap: () => youtubeRef.current.tap(),
       skipped: (side) => youtubeRef.current.skipped(side),
@@ -181,7 +156,7 @@ export function FillBar({
     return () => {
       tapRef.current = null;
     };
-  }, [touch, tapRef]);
+  }, [sheet, tapRef]);
 
   useEffect(() => {
     if (sheet || sheetOpen || !onSkip) return;
@@ -244,21 +219,17 @@ export function FillBar({
 
   return (
     <>
-      {touch === 'ours' && (
-        // Chrome can retarget the synthetic click after pointerup to a button we just revealed.
-        <div
-          className="fill-touch"
-          aria-hidden="true"
-          {...layer}
-          onTouchEnd={(e) => e.preventDefault()}
-          onContextMenu={(e) => e.preventDefault()}
-        />
-      )}
-      {touch === 'ours' && play}
-      {touch === 'youtube' && (
+      {!sheet && !waiting && (
         <>
-          <div className="fill-edge fill-edge--left" aria-hidden="true" />
-          <div className="fill-edge fill-edge--right" aria-hidden="true" />
+          {/* Chrome can retarget the synthetic click after pointerup to a button we just revealed. */}
+          <div
+            className="fill-touch"
+            aria-hidden="true"
+            {...layer}
+            onTouchEnd={(e) => e.preventDefault()}
+            onContextMenu={(e) => e.preventDefault()}
+          />
+          {play}
         </>
       )}
       {!sheet && (

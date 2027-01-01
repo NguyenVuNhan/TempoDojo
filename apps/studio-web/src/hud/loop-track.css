@@ -303,11 +303,26 @@
   background: var(--lime);
 }
 
-/* 4 by 14 px brackets, just inside their edge of the loop. */
+/*
+ * In the 48 px from the screen's edge up, the line lies 6 px above the edge: under YouTube's row.
+ */
+.loop-track[data-slim='true'] .loop-segments {
+  top: 36px;
+}
+
+.loop-track[data-slim='true'] .loop-playhead {
+  top: 42px;
+  width: 10px;
+  height: 10px;
+}
+
+/* 6 by 12 px brackets, just inside their edge of the loop. */
 .loop-track[data-slim='true'] .loop-bracket::before {
   box-sizing: border-box;
-  height: 14px;
-  border: 2px solid currentColor;
+  top: 42px;
+  width: 6px;
+  height: 12px;
+  border: 2.5px solid currentColor;
   border-radius: 0;
   background: transparent;
 }

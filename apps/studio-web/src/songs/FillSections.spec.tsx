@@ -151,7 +151,7 @@ describe('fill-screen.css over the picture', () => {
     expect(css).toMatch(/grid-template-areas:\s*'stage';/);
     expect(css).toMatch(/linear-gradient\(to right, rgb\(0 0 0 \/ 0\.78\), transparent 24%\)/);
     expect(css).toMatch(/linear-gradient\(to left, rgb\(0 0 0 \/ 0\.78\), transparent 18%\)/);
-    expect(css).toMatch(/linear-gradient\(to top, rgb\(0 0 0 \/ 0\.84\), transparent 34%\)/);
+    expect(css).toMatch(/linear-gradient\(to top, rgb\(0 0 0 \/ 0\.82\) 9px, transparent 13px\)/);
     expect(css).toMatch(/\.fill-scrim\s*\{[^}]*pointer-events:\s*none;/s);
     expect(css).toMatch(/\.fill-strip\s*\{[^}]*pointer-events:\s*none;/s);
     expect(css).toMatch(/\.fill-strip\[data-dimmed='true'\]\s+:is\(\.fill-btn, \.fill-now\),[^{]*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
