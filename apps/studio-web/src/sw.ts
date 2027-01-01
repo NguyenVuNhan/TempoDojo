@@ -15,11 +15,11 @@ self.addEventListener('message', (event) => {
 const manifest = self.__WB_MANIFEST;
 addPlugins([assetGuard, startPageGuard(manifest, self.registration.scope)]);
 // Let the navigation route handle "/" as well as deep links.
-precacheAndRoute(manifest, { directoryIndex: null });
+precacheAndRoute(manifest, { directoryIndex: '' });
 cleanupOutdatedCaches();
 registerRoute(new NavigationRoute(async ({ request }) => {
   // On eviction, fetch the original address to avoid the Pages index redirect.
-  // Only install may write the start page into this build''s precache.
+  // Only install may write the start page into the precache.
   return (await matchPrecache('/index.html')) ?? fetch(request);
 }, {
   denylist: [/^\/(api|assets)\//],
