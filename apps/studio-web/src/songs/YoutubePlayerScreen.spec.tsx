@@ -47,8 +47,7 @@ const openSheet = (name: 'Speed' | 'Song options') =>
   fireEvent.click(screen.getByRole('button', { name: name === 'Speed' ? /^Speed/ : name }));
 
 /** A tap on a bracket, without a drag, puts it at the current time. */
-const mark = async (edge: 'A' | 'B') => {
-  await looks();
+const mark = (edge: 'A' | 'B') => {
   const bracket = screen.getByRole('slider', { name: edge === 'A' ? 'Loop start A' : 'Loop end B' });
   fireEvent.pointerDown(bracket, { pointerId: 1, clientX: 40 });
   fireEvent.pointerUp(bracket, { pointerId: 1, clientX: 40 });

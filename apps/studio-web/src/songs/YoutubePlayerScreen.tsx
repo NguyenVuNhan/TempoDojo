@@ -927,8 +927,9 @@ export function YoutubePlayerScreen({
 
   /** Puts one edge at the current time. A mark past the other edge swaps them; B completes the loop. */
   const handleMark = (edge: 'a' | 'b') => {
-    // Capture the displayed position. A late or failed seek must never move a mark.
-    const t = clock.time;
+    const video = videoRef.current;
+    // Keep the displayed target during a seek. Otherwise sample at the tap, between clock ticks.
+    const t = requested.current || !video ? clock.time : roundTenth(readTime(video));
     const other = edge === 'a' ? pointB : (pointA ?? 0);
     if (other === null) {
       setPointA(t);

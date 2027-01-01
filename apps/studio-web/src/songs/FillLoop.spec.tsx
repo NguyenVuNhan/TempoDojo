@@ -80,6 +80,14 @@ async function setup(kind: 'youtube' | 'audio') {
   return { video, at, saved };
 }
 
+it('marks the YouTube position between clock refreshes', async () => {
+  const { at, video } = await setup('youtube');
+  await at(12);
+  video.t = 12.16;
+  click('Loop');
+  expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('12.2');
+});
+
 describe.each(['youtube', 'audio'] as const)('a %s song without a loop', (kind) => {
   it('says how to make one, sets it with A and B, and removes it', async () => {
     const { at, saved } = await setup(kind);
