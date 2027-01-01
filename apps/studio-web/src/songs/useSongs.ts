@@ -53,7 +53,7 @@ export function useSongs(
   now: () => number = Date.now,
   makeId: () => string = () => crypto.randomUUID(),
   inspect?: PlayerFactories['inspectAudio'],
-): StemLibrary {
+): StemLibrary & { watchRemoval(id: string): (() => void) | undefined } {
   const { audio } = repos;
   const [songs, setSongs] = useState<Song[]>([]);
   const [loaded, setLoaded] = useState(false);
@@ -226,12 +226,19 @@ export function useSongs(
     [repos, setSongsNow],
   );
 
+  const forgetRemoved = useCallback((id: string) => {
+    setSongsNow((prev) => prev.filter((s) => s.id !== id));
+  }, [setSongsNow]);
+
+  const watchRemoval = useCallback((id: string) =>
+    repos.songs.watchRemoval?.(id, () => forgetRemoved(id)), [repos.songs, forgetRemoved]);
+
   // Another tab may have removed the song since this one read it.
   const write = useCallback(
     async (song: Song) => {
-      if (!(await repos.songs.replace(song))) setSongsNow((prev) => prev.filter((s) => s.id !== song.id));
+      if (!(await repos.songs.replace(song))) forgetRemoved(song.id);
     },
-    [repos, setSongsNow],
+    [repos, forgetRemoved],
   );
 
   const fill = useCallback<StemLibrary['fill']>(
@@ -336,6 +343,7 @@ export function useSongs(
   return {
     loaded,
     songs,
+    watchRemoval,
     importFile,
     relink: audio && inspect ? relink : undefined,
     hasOriginal: audio ? hasOriginal : undefined,

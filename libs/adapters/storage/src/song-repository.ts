@@ -1,3 +1,4 @@
+import { liveQuery } from 'dexie';
 import type { Song } from '@tempodojo/core-songlab';
 import { createSheetRepositoryFromDb, type SheetRepository } from './sheet-repository';
 import type { TempoDojoDb } from './db';
@@ -23,6 +24,8 @@ export interface FileRepository {
 export interface SongRepository {
   list(): Promise<Song[]>;
   get(id: string): Promise<Song | undefined>;
+  /** Observes a song disappearing, including removal from another tab. */
+  watchRemoval?(id: string, onRemoved: () => void): () => void;
   put(s: Song): Promise<void>;
   /** Writes an edit; false, and nothing written, when the song has been removed. */
   replace(s: Song): Promise<boolean>;
@@ -54,6 +57,13 @@ export function createSongRepositoriesFromDb(db: TempoDojoDb): {
 
     async get(id: string): Promise<Song | undefined> {
       return db.songs.get(id);
+    },
+
+    watchRemoval(id, onRemoved) {
+      const subscription = liveQuery(() => db.songs.get(id)).subscribe((song) => {
+        if (!song) onRemoved();
+      });
+      return () => subscription.unsubscribe();
     },
 
     async put(s: Song): Promise<void> {
