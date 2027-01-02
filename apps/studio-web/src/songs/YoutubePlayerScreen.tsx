@@ -19,9 +19,11 @@ import { useWakeLock } from '../platform/useWakeLock';
 import type { FoundTools } from '../stem/useFoundSections';
 import type { SheetTools } from '../stem/useDrumSheet';
 import { FillBar, type LoopWas, type YoutubeTaps } from './FillBar';
-import { loopWords, TOO_SHORT } from './loop-words';
+import { loopButtonWords, TOO_SHORT } from './loop-words';
 import { MORE_MS, skipTarget } from './useFillTouch';
 import { fillSections, type FillSection } from './FillSections';
+import { loopName } from './section-choice';
+import { useSectionChoice } from './useSectionChoice';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
 import { SectionsSheet, type FoundFinding } from './SectionsSheet';
@@ -914,11 +916,13 @@ export function YoutubePlayerScreen({
   }, [filling, showingSheet, attempt, hasSplit, pollMs]);
 
   const jump = (time: number) => {
+    sectionChoiceRef.current?.endChoice(false);
     if (pointA !== null && pointB !== null && (time < pointA || time >= pointB)) setLoopOn(false);
     seek(time);
   };
 
   const handleBracketChange = (a: number, b: number) => {
+    sectionChoiceRef.current?.endChoice(false);
     const range = normalizeRange({ kind: 'time', startSec: a, endSec: b }, { durationSec: clock.duration });
     if (range.kind !== 'time') return;
     setLoopPoints(roundTenth(range.startSec), roundTenth(range.endSec));
@@ -927,6 +931,7 @@ export function YoutubePlayerScreen({
 
   /** Puts one edge at the current time. A mark past the other edge swaps them; B completes the loop. */
   const handleMark = (edge: 'a' | 'b') => {
+    sectionChoiceRef.current?.endChoice(false);
     const video = videoRef.current;
     // Keep the displayed target during a seek. Otherwise sample at the tap, between clock ticks.
     const t = requested.current || !video ? clock.time : roundTenth(readTime(video));
@@ -1043,6 +1048,7 @@ export function YoutubePlayerScreen({
   });
 
   const handleLoop = (on: boolean) => {
+    sectionChoiceRef.current?.endChoice(false);
     series.current = null;
     setLoopOn(on);
     const time = videoRef.current?.time() ?? 0;
@@ -1051,6 +1057,7 @@ export function YoutubePlayerScreen({
   };
 
   const clearLoop = () => {
+    sectionChoiceRef.current?.endChoice(false);
     if (countInRunningRef.current) {
       stopCountIn();
       videoRef.current?.play();
@@ -1261,16 +1268,56 @@ export function YoutubePlayerScreen({
   /** The found section at a video time, for the sheet's position line. */
   const sectionNameAt = (time: number) =>
     foundParts.find((p) => time >= p.videoStart && (p.isLast ? time <= p.videoEnd : time < p.videoEnd))?.title;
-  const rows = useMemo(
-    () => (filling ? fillSections(found, current.sections, clock.duration) : []),
-    [filling, found, current.sections, clock.duration],
+  const allSections = useMemo(
+    () => fillSections(found, current.sections, clock.duration),
+    [found, current.sections, clock.duration],
   );
+  const rows = filling ? allSections : [];
 
   const abReady = pointA !== null && pointB !== null;
   const setRange: LoopRange | null = abReady ? { kind: 'time', startSec: pointA, endSec: pointB } : null;
   const currentRange = loopOn ? setRange : null;
   const shownA = draft?.a ?? pointA;
   const shownB = draft?.b ?? pointB;
+
+  const sectionChoice = useSectionChoice({
+    rows: allSections,
+    loop: abReady ? { start: pointA, end: pointB, on: loopOn } : null,
+    getPlayhead: () => (videoRef.current ? readTime(videoRef.current) : clock.time),
+    onApplyLoop: (start, end, seekTarget) => {
+      const a = roundTenth(Math.min(start, end));
+      const b = roundTenth(Math.max(start, end));
+      setLoopPoints(a, b);
+      setLoopOn(true);
+      if (seekTarget !== null) seek(roundTenth(seekTarget));
+    },
+  });
+  const sectionChoiceRef = useRef(sectionChoice);
+  sectionChoiceRef.current = sectionChoice;
+
+  useEffect(() => {
+    sectionChoiceRef.current.endChoice(false);
+  }, [filling]);
+
+  useEffect(() => {
+    if (trackHeld) sectionChoiceRef.current.endChoice(false);
+  }, [trackHeld]);
+
+  const activeLoopName = useMemo(
+    () => (shownA !== null && shownB !== null ? loopName({ start: shownA, end: shownB }, allSections) : null),
+    [shownA, shownB, allSections],
+  );
+  const runNameText = activeLoopName && !activeLoopName.one ? activeLoopName.text : null;
+  const stageWidth =
+    typeof window !== 'undefined' ? (fill.turned ? window.innerHeight : window.innerWidth) : 0;
+  const fillLoopLabel =
+    ready && !unavailable
+      ? loopButtonWords(pointA, pointB, draft, {
+          sections: allSections,
+          stageWidth,
+          hasExtraToggle: Boolean(split),
+        })
+      : null;
   const trackEnds =
     clock.duration > 0 ? { now: formatTime(clock.time), total: formatTime(clock.duration) } : { now: '', total: '' };
   const chapterMarks = useMemo(() => chapterNotchTimes(found, clock.duration), [found, clock.duration]);
@@ -1338,7 +1385,9 @@ export function YoutubePlayerScreen({
             )}
             {ready && !abReady && !draft && !unavailable && <span>{pointA === null ? 'Tap or drag A to loop' : 'Now tap or drag B'}</span>}
             {shownA !== null && (
-              <span className="in-readout">{`A ${formatTime(shownA)} · B ${shownB !== null ? formatTime(shownB) : '–'}`}</span>
+              <span className="in-readout">
+                {runNameText ?? `A ${formatTime(shownA)} · B ${shownB !== null ? formatTime(shownB) : '–'}`}
+              </span>
             )}
             {loopOn && <span className="in-readout">{`Pass ${trainer.pass + 1}`}</span>}
           </p>
@@ -1428,14 +1477,20 @@ export function YoutubePlayerScreen({
             ) : (
               shownA !== null && (
                 <>
-                  <span>
-                    <small>A</small>
-                    {formatTime(shownA)}
-                  </span>
-                  <span>
-                    <small>B</small>
-                    {shownB !== null ? formatTime(shownB) : '–'}
-                  </span>
+                  {runNameText ? (
+                    <span>{runNameText}</span>
+                  ) : (
+                    <>
+                      <span>
+                        <small>A</small>
+                        {formatTime(shownA)}
+                      </span>
+                      <span>
+                        <small>B</small>
+                        {shownB !== null ? formatTime(shownB) : '–'}
+                      </span>
+                    </>
+                  )}
                   {pointA !== null && (
                     <button type="button" className="yt-clear-loop" aria-label="Remove loop" onClick={handleRemoveLoop}>
                       {removeLoopIcon}
@@ -1455,12 +1510,37 @@ export function YoutubePlayerScreen({
       </div>
 
       <section className="deck" aria-label="Loop">
+        {!filling && sectionChoice.announcement && (
+          <div className="visually-hidden" aria-live="polite" aria-atomic="true">
+            <span key={sectionChoice.announcement.id}>{sectionChoice.announcement.text}</span>
+          </div>
+        )}
+        {!filling && sectionChoice.undo && (
+          <div className="deck-undo" role="status">
+            <span>{sectionChoice.undo.text}</span>
+            <button
+              type="button"
+              className="text-button"
+              onClick={() => {
+                const was = sectionChoice.undo!.was;
+                sectionChoice.setUndo(null);
+                undoLoop(was);
+              }}
+            >
+              Undo
+            </button>
+          </div>
+        )}
         <SectionStrip
           found={found}
           own={current.sections}
           time={clock.time}
           duration={clock.duration}
           loop={markLoop}
+          choice={sectionChoice.choice}
+          loopNameText={activeLoopName?.text ?? null}
+          onChooseSection={sectionChoice.tapSection}
+          onEndChoice={sectionChoice.endChoice}
           sheetOpen={anySheetOpen || filling}
           onLoop={handleSectionMark}
         >
@@ -1519,7 +1599,8 @@ export function YoutubePlayerScreen({
           loopOn={loopOn}
           loopDisabled={!abReady}
           onLoop={handleLoop}
-          loopText={ready && !unavailable ? loopWords(pointA, pointB, draft) : undefined}
+          loopText={fillLoopLabel?.text}
+          loopDescription={fillLoopLabel?.description}
           points={{ a: pointA, b: pointB }}
           onMark={ready && !unavailable && clock.duration > 0 ? handleMark : undefined}
           onUndoLoop={undoLoop}
@@ -1548,6 +1629,15 @@ export function YoutubePlayerScreen({
           duration={clock.duration}
           loop={markLoop}
           onSection={handleSectionMark}
+          choice={sectionChoice.choice}
+          choiceTimerTick={sectionChoice.timerTick}
+          onChooseSection={sectionChoice.tapSection}
+          onChooseSingle={sectionChoice.chooseSingle}
+          onEndChoice={sectionChoice.endChoice}
+          onChoiceActivity={sectionChoice.resetTimer}
+          choiceUndo={sectionChoice.undo}
+          onClearChoiceUndo={() => sectionChoice.setUndo(null)}
+          choiceAnnouncement={sectionChoice.announcement}
           sheetOpen={anySheetOpen}
         />
       ) : (
@@ -1751,6 +1841,7 @@ export function YoutubePlayerScreen({
           exercises={exercises}
           onChange={(sections: Section[]) => persist({ sections })}
           onLoop={handleLoopSection}
+          onChooseSection={sectionChoice.tapSection}
           onOpenExercise={onOpenExercise}
           onClose={handleSectionsClose}
           finding={sheetFinding}

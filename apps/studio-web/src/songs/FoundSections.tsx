@@ -19,6 +19,9 @@ import {
   type SectionKind,
 } from '@tempodojo/core-songlab';
 import type { FoundTools } from '../stem/useFoundSections';
+import type { FillSection } from './FillSections';
+import { sectionInLoop } from './section-choice';
+import type { TapOptions } from './useSectionChoice';
 
 export interface FoundFinding {
   tools: FoundTools;
@@ -488,6 +491,7 @@ export interface FoundSectionsProps {
   batch: StepBatch;
   currentRange: LoopRange | null;
   looping: boolean;
+  onChooseSection?: (row: FillSection, opts: TapOptions) => void;
   editingId: string | null;
   onEditChange(id: string | null): void;
   makeId: () => string;
@@ -501,6 +505,7 @@ export function FoundSections({
   batch,
   currentRange,
   looping,
+  onChooseSection,
   editingId,
   onEditChange,
   makeId,
@@ -581,7 +586,14 @@ export function FoundSections({
             const videoStart = toVideoTime(part.start, found.shift);
             const videoEnd = toVideoTime(end, found.shift);
             const matches =
-              looping && matchesFoundRange(currentRange, part.start, end, found.shift);
+              looping &&
+              (matchesFoundRange(currentRange, part.start, end, found.shift) ||
+                (currentRange?.kind === 'time' &&
+                  sectionInLoop(
+                    { start: currentRange.startSec, end: currentRange.endSec },
+                    true,
+                    { id: `found-${part.id}`, title, start: videoStart, end: videoEnd, own: false },
+                  )));
             const changed = isPartChanged(part, found, batch.pendingId);
             const editing = editingId === part.id;
 
@@ -606,7 +618,17 @@ export function FoundSections({
                     className="section-loop"
                     aria-label={`Loop ${title}`}
                     aria-current={matches ? 'true' : undefined}
-                    onClick={() => finding.onLoop(part.start, end)}
+                    aria-pressed={matches}
+                    onClick={(e) => {
+                      if (onChooseSection) {
+                        onChooseSection(
+                          { id: `found-${part.id}`, title, start: videoStart, end: videoEnd, own: false },
+                          { byKey: e.detail === 0, extend: e.shiftKey },
+                        );
+                        return;
+                      }
+                      finding.onLoop(part.start, end);
+                    }}
                   >
                     <span className="section-name">{title}</span>
                     <span className="section-meta">

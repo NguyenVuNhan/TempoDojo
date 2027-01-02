@@ -28,7 +28,17 @@ let byKeyboard = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => (byKeyboard = false), true);
   window.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') byKeyboard = true;
+    if (
+      e.key === 'Tab' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'ArrowDown' ||
+      e.key === 'Home' ||
+      e.key === 'End'
+    ) {
+      byKeyboard = true;
+    }
   }, true);
 }
 
@@ -59,6 +69,7 @@ export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void 
 
       switch (e.key) {
         case ' ':
+          if (e.shiftKey) return;
           if (byKeyboard && isButton(e.target)) return;
           e.preventDefault();
           spent = true;

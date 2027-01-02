@@ -28,6 +28,9 @@ import {
   visibleFoundParts,
   zoneIndexAt,
 } from './section-marks';
+import { fillSections, type FillSection } from './FillSections';
+import { loopName, sectionInLoop, type ChoiceState } from './section-choice';
+import type { TapOptions } from './useSectionChoice';
 import { SectionPopover, SectionTooltip } from './SectionPopover';
 import './section-strip.css';
 
@@ -42,6 +45,12 @@ export interface SectionStripProps {
   loop?: { start: number; end: number } | null;
   /** A mark was pressed. Times are video seconds; `looping` says that this is the loop now. */
   onLoop?: (start: number, end: number, looping: boolean) => void;
+  /** Shared multi-section choice handler when controlled by the parent screen. */
+  choice?: ChoiceState | null;
+  /** Computed name of the active loop (e.g. "Verse 1 to Chorus 1"). */
+  loopNameText?: string | null;
+  onChooseSection?: (row: FillSection, opts: TapOptions) => void;
+  onEndChoice?: (byKey?: boolean) => void;
   /** Closes an open popover when another sheet or fullscreen opens. */
   sheetOpen?: boolean;
   /** LoopTrack sits between the found strip above and own sections below. */
@@ -51,8 +60,6 @@ export interface SectionStripProps {
 const MIN_LETTER_PX = 14;
 /** Width of one letter of an own section's name under the timeline. */
 const NAME_LETTER_PX = 7;
-/** Loop points are kept in tenths of a second. */
-const LOOP_EPS = 0.06;
 
 interface OwnItem {
   id: string;
@@ -122,6 +129,10 @@ export function SectionStrip({
   duration,
   loop = null,
   onLoop,
+  choice = null,
+  loopNameText = null,
+  onChooseSection,
+  onEndChoice,
   sheetOpen = false,
   children,
 }: SectionStripProps) {
@@ -197,9 +208,15 @@ export function SectionStrip({
     return () => window.removeEventListener('resize', measure);
   }, [ready, own.length]);
 
+  const allRows = useMemo(() => fillSections(found, own, duration), [found, own, duration]);
+  const isSingleLoop = useMemo(
+    () => (loop ? loopName(loop, allRows)?.one === true : false),
+    [loop, allRows],
+  );
+
   const looping = useCallback(
     (start: number, end: number) =>
-      loop !== null && Math.abs(loop.start - start) < LOOP_EPS && Math.abs(loop.end - end) < LOOP_EPS,
+      sectionInLoop(loop, true, { id: '', title: '', start, end, own: false }),
     [loop],
   );
 
@@ -376,22 +393,79 @@ export function SectionStrip({
     [ownPacked.lanes, ownPacked.flat.length, duration, usable],
   );
 
+  // End a keyboard-driven choice when focus leaves the marks/own sections, or on Escape.
+  useEffect(() => {
+    if (!choice || popover) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      e.preventDefault();
+      e.stopPropagation();
+      onEndChoice?.(true);
+    };
+    const onFocusOut = () => {
+      if (!choice.byKey) return;
+      window.setTimeout(() => {
+        const active = document.activeElement;
+        if (
+          active instanceof Node &&
+          (railRef.current?.contains(active) ||
+            ownRailRefs.current.some((r) => r.current?.contains(active)))
+        ) {
+          return;
+        }
+        onEndChoice?.(true);
+      }, 0);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('focusout', onFocusOut);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('focusout', onFocusOut);
+    };
+  }, [choice, popover, onEndChoice]);
+
   const triggerFoundLoop = useCallback(
-    (index: number) => {
+    (index: number, opts: TapOptions = {}) => {
       const part = foundParts[index];
       if (!part) return;
+      if (onChooseSection) {
+        onChooseSection(
+          {
+            id: `found-${part.id}`,
+            title: part.title,
+            start: part.videoStart,
+            end: part.videoEnd,
+            own: false,
+          },
+          opts,
+        );
+        return;
+      }
       onLoop?.(part.videoStart, part.videoEnd, looping(part.videoStart, part.videoEnd));
     },
-    [foundParts, looping, onLoop],
+    [foundParts, looping, onLoop, onChooseSection],
   );
 
   const triggerOwnLoop = useCallback(
-    (index: number) => {
+    (index: number, opts: TapOptions = {}) => {
       const item = ownPacked.flat[index];
       if (!item) return;
+      if (onChooseSection) {
+        onChooseSection(
+          {
+            id: `own-${item.id}`,
+            title: item.name,
+            start: item.start,
+            end: item.end,
+            own: true,
+          },
+          opts,
+        );
+        return;
+      }
       onLoop?.(item.start, item.end, looping(item.start, item.end));
     },
-    [ownPacked.flat, looping, onLoop],
+    [ownPacked.flat, looping, onLoop, onChooseSection],
   );
 
   const enterHold = useCallback(
@@ -505,12 +579,13 @@ export function SectionStrip({
     }
 
     setPopover(null);
+    const tapOpts: TapOptions = { byKey: false, extend: e.shiftKey };
     if (press.kind === 'found') {
-      triggerFoundLoop(press.currentIndex);
+      triggerFoundLoop(press.currentIndex, tapOpts);
     } else {
-      triggerOwnLoop(press.currentIndex);
+      triggerOwnLoop(press.currentIndex, tapOpts);
     }
-    if (press.pointerType !== 'mouse') {
+    if (!onChooseSection && press.pointerType !== 'mouse') {
       showToast({ kind: press.kind, index: press.currentIndex });
     }
   };
@@ -522,12 +597,21 @@ export function SectionStrip({
       if (e.detail !== 0) return;
     }
     setPopover(null);
-    if (kind === 'found') triggerFoundLoop(index);
-    else triggerOwnLoop(index);
+    const tapOpts: TapOptions = { byKey: e.detail === 0, extend: e.shiftKey };
+    if (kind === 'found') triggerFoundLoop(index, tapOpts);
+    else triggerOwnLoop(index, tapOpts);
   };
 
   const handleFoundKeyDown = (e: KeyboardEvent<HTMLButtonElement>, index: number) => {
     if (foundParts.length === 0) return;
+    if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.nativeEvent.stopPropagation();
+      setPopover(null);
+      triggerFoundLoop(index, { byKey: true, extend: true });
+      return;
+    }
     let next: number | null = null;
     if (e.key === 'ArrowRight') next = Math.min(foundParts.length - 1, index + 1);
     else if (e.key === 'ArrowLeft') next = Math.max(0, index - 1);
@@ -554,6 +638,14 @@ export function SectionStrip({
   };
 
   const handleOwnKeyDown = (e: KeyboardEvent<HTMLButtonElement>, flatIndex: number) => {
+    if (e.key === 'Enter' && e.shiftKey) {
+      e.preventDefault();
+      e.stopPropagation();
+      e.nativeEvent.stopPropagation();
+      setPopover(null);
+      triggerOwnLoop(flatIndex, { byKey: true, extend: true });
+      return;
+    }
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       e.stopPropagation();
@@ -602,6 +694,21 @@ export function SectionStrip({
   }, [popover, ownPacked.flat, pct, looping]);
 
   const renderFoundTooltip = () => {
+    if (popover === null && choice?.last && !choice.last.own) {
+      const part = foundParts.find((p) => `found-${p.id}` === choice.last!.id);
+      if (part) {
+        const leftPct = pct(part.videoStart);
+        const widthPct = pct(part.videoEnd) - leftPct;
+        return (
+          <SectionTooltip
+            railRef={railRef}
+            anchorPct={leftPct + widthPct / 2}
+            title={choice.single ? choice.first.title : (loopNameText ?? 'Loop')}
+            hint={choice.single ? 'Tap another to extend' : undefined}
+          />
+        );
+      }
+    }
     if (!activeTooltip || activeTooltip.target.kind !== 'found') return null;
     const part = foundParts[activeTooltip.target.index];
     if (!part) return null;
@@ -643,6 +750,22 @@ export function SectionStrip({
           onToggleLoop={() => triggerOwnLoop(popover.index)}
         />
       );
+    }
+
+    if (popover === null && choice?.last && choice.last.own) {
+      const item = ownPacked.flat.find((o) => `own-${o.id}` === choice.last!.id);
+      if (item && item.laneIndex === laneIndex) {
+        const leftPct = pct(item.start);
+        const widthPct = pct(item.end) - leftPct;
+        return (
+          <SectionTooltip
+            railRef={laneRailRef}
+            anchorPct={leftPct + widthPct / 2}
+            title={choice.single ? choice.first.title : (loopNameText ?? 'Loop')}
+            hint={choice.single ? 'Tap another to extend' : undefined}
+          />
+        );
+      }
     }
 
     if (activeTooltip && activeTooltip.target.kind === 'own') {
@@ -721,6 +844,7 @@ export function SectionStrip({
                     );
                   }}
                   data-part-index={i}
+                  data-one={isSingleLoop ? 'true' : undefined}
                   data-changed={part.changed ? 'true' : undefined}
                   data-playing={playing ? 'true' : undefined}
                   data-hovered={isHovered ? 'true' : undefined}

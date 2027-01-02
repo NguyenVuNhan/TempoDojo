@@ -224,25 +224,25 @@ describe('YoutubePlayerScreen fullscreen section name', () => {
     await waitFor(() => expect(nameShown()).toBe('Main groove'));
   });
 
-  it('loops a section chosen from the list as its mark does, and lets go when it is chosen again', async () => {
+  it('loops a section chosen from the list as its mark does, keeps it looping on a second tap, and Loop turns it off', async () => {
     const { player } = await setupScreen({
       finding: makeTools(makeFound()),
       song: { sections: [{ id: 'o1', name: 'Hard bit', range: { kind: 'time', startSec: 30, endSec: 36 }, bestCleanPercent: null, exerciseId: null, fromFile: false }] },
     });
     fill();
     const loop = screen.getByRole('button', { name: 'Loop' });
-    const choose = (title: RegExp) => {
-      fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
-      const list = screen.getByRole('group', { name: 'Sections' });
-      fireEvent.click(within(list).getByRole('button', { name: title }));
-    };
-
-    choose(/Hard bit/);
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+    const list = screen.getByRole('group', { name: 'Sections' });
+    fireEvent.click(within(list).getByRole('button', { name: /Hard bit/ }));
     expect(loop.getAttribute('aria-pressed')).toBe('true');
     expect(player.seek).toHaveBeenLastCalledWith(30);
     expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('36');
-
-    choose(/Hard bit/);
+    // The list stays open waiting for another tap; tapping the same section again keeps it looping.
+    expect(screen.getByRole('group', { name: 'Sections' })).toBeTruthy();
+    fireEvent.click(within(list).getByRole('button', { name: /Hard bit/ }));
+    expect(loop.getAttribute('aria-pressed')).toBe('true');
+    // The Loop button turns the loop off and ends the choice.
+    fireEvent.click(loop);
     expect(loop.getAttribute('aria-pressed')).toBe('false');
     expect(screen.queryByRole('group', { name: 'Sections' })).toBeNull();
   });

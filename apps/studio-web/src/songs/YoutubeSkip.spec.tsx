@@ -166,7 +166,7 @@ it('does not correct a place chosen on our own bar after two taps', async () => 
   fireEvent.click(within(screen.getByRole('group', { name: 'Sections' })).getByRole('button', { name: /Chorus/ }));
   await tick(1500);
   expect(player.seek.mock.calls).toEqual([[120]]);
-  expect(said()).toBe('Chorus, looping');
+  expect(said()).toBe('Chorus, looping. Choose another section to loop up to it.');
 });
 
 it('takes playing past B during taps for the loop’s own business', async () => {

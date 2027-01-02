@@ -1,5 +1,7 @@
 import { useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
 import { FillSections, SECTION_EPS, sectionNow, type FillSection } from './FillSections';
+import { type ChoiceState, type UndoOffer } from './section-choice';
+import { useSectionChoice, type TapOptions } from './useSectionChoice';
 import { SectionDock } from './SectionDock';
 import { MORE_MS, SKIP_SEC, useFillTouch } from './useFillTouch';
 import { formatTime } from './section-marks';
@@ -39,6 +41,8 @@ export interface FillBarProps {
   onLoop: (on: boolean) => void;
   /** In the Loop button: how to make a loop, or where it is. */
   loopText?: ReactNode;
+  /** Accessible description for the Loop button (always has both name and times). */
+  loopDescription?: string;
   /** Where the loop stands, also while it is off. */
   points?: { a: number | null; b: number | null };
   /** Puts that edge where the song is: what the Loop button does until there is a loop to switch. */
@@ -73,6 +77,16 @@ export interface FillBarProps {
   loop?: { start: number; end: number } | null;
   /** A section was chosen: the same as pressing its mark. */
   onSection?: (start: number, end: number, looping: boolean) => void;
+  /** Shared multi-section choice state when managed by the parent screen. */
+  choice?: ChoiceState | null;
+  choiceTimerTick?: number;
+  onChooseSection?: (row: FillSection, opts: TapOptions) => void;
+  onChooseSingle?: (row: FillSection) => void;
+  onEndChoice?: (byKey?: boolean) => void;
+  onChoiceActivity?: () => void;
+  choiceUndo?: UndoOffer | null;
+  onClearChoiceUndo?: () => void;
+  choiceAnnouncement?: { id: number; text: string } | null;
   /** True while a modal sheet is open over fullscreen. */
   sheetOpen?: boolean;
 }
@@ -96,6 +110,7 @@ export function FillBar({
   loopDisabled,
   onLoop,
   loopText,
+  loopDescription,
   points,
   onMark,
   onUndoLoop,
@@ -116,6 +131,15 @@ export function FillBar({
   duration = 0,
   loop = null,
   onSection,
+  choice: externalChoice,
+  choiceTimerTick: externalTimerTick,
+  onChooseSection,
+  onChooseSingle,
+  onEndChoice,
+  onChoiceActivity,
+  choiceUndo,
+  onClearChoiceUndo,
+  choiceAnnouncement,
   sheetOpen = false,
 }: FillBarProps) {
   const [dockOpen, setDockOpen] = useState(false);
@@ -130,20 +154,75 @@ export function FillBar({
   const [undo, setUndo] = useBrief<{ text: string; was: LoopWas }>();
   const whole =
     points && points.a !== null && points.b !== null ? { start: points.a, end: points.b, on: loopOn } : null;
+  const activeLoop = loop ?? (loopOn && whole ? { start: whole.start, end: whole.end } : null);
   /** The edge a loop still misses. */
   const next = !points || whole ? null : points.a === null ? 'a' : 'b';
   const hasSections = sections.length > 0;
   const isLooping = (row: FillSection) =>
-    loop !== null && Math.abs(loop.start - row.start) < SECTION_EPS && Math.abs(loop.end - row.end) < SECTION_EPS;
+    activeLoop !== null &&
+    Math.abs(activeLoop.start - row.start) < SECTION_EPS &&
+    Math.abs(activeLoop.end - row.end) < SECTION_EPS;
   // The chosen name can be an own section inside a longer found one.
   const current = sections.find((row) => row.id === chosen && isLooping(row)) ?? sectionNow(sections, time);
+
+  const keyboardListRef = useRef(keyboardList);
+  keyboardListRef.current = keyboardList;
+  const closeListFromChoice = (byKey: boolean) => {
+    setListOpen(false);
+    if (byKey || keyboardListRef.current) nameRef.current?.focus({ preventScroll: true });
+  };
+
+  const controlled = Boolean(onChooseSection);
+  const localChoice = useSectionChoice({
+    rows: sections,
+    loop: whole ?? (activeLoop ? { ...activeLoop, on: true } : null),
+    getPlayhead: () => time,
+    onApplyLoop: (start, end) => onSection?.(start, end, false),
+    onChoiceEnd: closeListFromChoice,
+  });
+
+  const activeChoice = controlled ? (externalChoice ?? null) : localChoice.choice;
+  const activeTimerTick = controlled ? (externalTimerTick ?? 0) : localChoice.timerTick;
+  const activeUndo = undo ?? (controlled ? (choiceUndo ?? null) : localChoice.undo);
+  const clearAllUndo = () => {
+    setUndo(null);
+    if (controlled) onClearChoiceUndo?.();
+    else localChoice.setUndo(null);
+  };
+  const endActiveChoice = (byKey = false) => {
+    if (controlled) onEndChoice?.(byKey);
+    else localChoice.endChoice(byKey);
+  };
+
+  // Close the list when a parent-managed choice finishes (e.g. 4 s timer or list change).
+  const hadChoiceRef = useRef(false);
+  useEffect(() => {
+    if (controlled && hadChoiceRef.current && !activeChoice && listOpen) {
+      closeListFromChoice(false);
+    }
+    hadChoiceRef.current = Boolean(activeChoice);
+  }, [controlled, activeChoice, listOpen]);
+
+  // End any active choice when touching the bar/brackets.
+  useEffect(() => {
+    if (held && activeChoice) endActiveChoice(false);
+  }, [held]);
+
+  // Forward choice announcements into the live region.
+  const activeChoiceAnn = controlled ? (choiceAnnouncement ?? null) : localChoice.announcement;
+  useEffect(() => {
+    if (activeChoiceAnn) {
+      setAnnouncement(<span key={`choice-${activeChoiceAnn.id}`}>{activeChoiceAnn.text}</span>);
+    }
+  }, [activeChoiceAnn]);
+
   // Removal and section selection change the points and issue a new Undo together.
   // Only a subsequent edit invalidates that offer. Seeking also holds the rail.
-  const previousUndo = useRef(undo);
+  const previousUndo = useRef(activeUndo);
   useEffect(() => {
-    if (undo && (editing || undo === previousUndo.current)) setUndo(null);
-    previousUndo.current = undo;
-  }, [points?.a, points?.b, editing, undo, setUndo]);
+    if (activeUndo && (editing || activeUndo === previousUndo.current)) clearAllUndo();
+    previousUndo.current = activeUndo;
+  }, [points?.a, points?.b, editing, activeUndo]);
 
   const step = !points ? undefined : (next ?? 'set');
   const lastStep = useRef(step);
@@ -233,16 +312,20 @@ export function FillBar({
     }
   }, [skipped]);
 
-  const choose = (row: FillSection) => {
+  const choose = (row: FillSection, opts: TapOptions = {}) => {
+    setChosen(row.id);
+    setUndo(null);
+    if (controlled) onChooseSection?.(row, opts);
+    else localChoice.tapSection(row, opts);
+    show();
+  };
+
+  const chooseFromDock = (row: FillSection) => {
     setListOpen(false);
-    const looping = isLooping(row);
-    setChosen(looping ? undefined : row.id);
-    const own =
-      whole &&
-      !sections.some((s) => Math.abs(s.start - whole.start) < SECTION_EPS && Math.abs(s.end - whole.end) < SECTION_EPS);
-    setUndo(!looping && own && onUndoLoop ? { text: 'Loop replaced.', was: whole } : null);
-    onSection?.(row.start, row.end, looping);
-    setAnnouncement(looping ? row.title : `${row.title}, looping`);
+    setChosen(row.id);
+    setUndo(null);
+    if (controlled) (onChooseSingle ?? onChooseSection)?.(row, { byKey: false, extend: false });
+    else localChoice.chooseSingle(row);
     show();
   };
 
@@ -256,7 +339,10 @@ export function FillBar({
       aria-pressed={playing}
       aria-keyshortcuts="Space"
       disabled={playDisabled}
-      onClick={onToggle}
+      onClick={() => {
+        endActiveChoice(false);
+        onToggle();
+      }}
     >
       <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
         {playing ? (
@@ -332,7 +418,10 @@ export function FillBar({
           aria-label="All settings"
           aria-haspopup="dialog"
           aria-describedby={percent !== 100 ? speedId : undefined}
-          onClick={onSettings}
+          onClick={() => {
+            endActiveChoice(false);
+            onSettings();
+          }}
         >
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M4 7h16M4 12h16M4 17h16" />
@@ -358,7 +447,7 @@ export function FillBar({
               show();
             }}
             onPick={onPick}
-            onChoose={choose}
+            onChoose={chooseFromDock}
             onList={(byKeyboard) => {
               setListOpen(true);
               setKeyboardList(byKeyboard);
@@ -381,9 +470,14 @@ export function FillBar({
             className="fill-btn fill-btn--toggle"
             aria-label="Loop"
             aria-describedby={loopText ? loopTextId : undefined}
+            aria-description={loopDescription}
             aria-pressed={loopOn}
             disabled={loopDisabled && !(next && onMark)}
-            onClick={() => (next && onMark ? onMark(next) : onLoop(!loopOn))}
+            onClick={() => {
+              endActiveChoice(false);
+              if (next && onMark) onMark(next);
+              else onLoop(!loopOn);
+            }}
           >
             <span className="fill-face">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -402,6 +496,7 @@ export function FillBar({
               className="fill-btn fill-btn--remove"
               aria-label="Remove loop"
               onClick={() => {
+                endActiveChoice(false);
                 if (whole && onUndoLoop) setUndo({ text: 'Loop removed.', was: whole });
                 onRemoveLoop();
                 // Loop has nothing to switch now.
@@ -415,18 +510,19 @@ export function FillBar({
           )}
         </div>
 
-        {(notice || undo) && (
+        {(notice || (activeUndo && !showList)) && (
           <div className="fill-notice">
             {notice}
-            {undo && (
+            {activeUndo && !showList && (
               <div className="fill-undo">
-                <p>{undo.text}</p>
+                <p>{activeUndo.text}</p>
                 <button
                   type="button"
                   className="text-button"
                   onClick={() => {
-                    setUndo(null);
-                    onUndoLoop?.(undo.was);
+                    const was = activeUndo.was;
+                    clearAllUndo();
+                    onUndoLoop?.(was);
                   }}
                 >
                   Undo
@@ -454,7 +550,10 @@ export function FillBar({
             className="fill-btn fill-btn--toggle"
             aria-label="Drums"
             aria-pressed={Boolean(drums)}
-            onClick={() => onDrums(!drums)}
+            onClick={() => {
+              endActiveChoice(false);
+              onDrums(!drums);
+            }}
           >
             <span className="fill-face">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -474,7 +573,10 @@ export function FillBar({
             className="fill-btn fill-btn--toggle"
             aria-label="Click"
             aria-pressed={Boolean(click)}
-            onClick={() => onClickTrack(!click)}
+            onClick={() => {
+              endActiveChoice(false);
+              onClickTrack(!click);
+            }}
           >
             <span className="fill-face">
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -488,7 +590,15 @@ export function FillBar({
           </button>
         )}
 
-        <button type="button" className="fill-btn fill-btn--exit" aria-label="Exit fill screen" onClick={onExit}>
+        <button
+          type="button"
+          className="fill-btn fill-btn--exit"
+          aria-label="Exit fill screen"
+          onClick={() => {
+            endActiveChoice(false);
+            onExit();
+          }}
+        >
           <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
             <path d="M9 4v5H4M15 4v5h5M20 15h-5v5M4 15h5v5" />
           </svg>
@@ -499,12 +609,17 @@ export function FillBar({
         <FillSections
           rows={sections}
           now={current}
-          looping={sections.find(isLooping)}
+          loop={activeLoop}
+          loopOn={Boolean(activeLoop)}
+          choice={activeChoice}
+          timerTick={activeTimerTick}
           focusCurrent={keyboardList}
           onChoose={choose}
+          onActivity={controlled ? onChoiceActivity : localChoice.resetTimer}
           onClose={(byKey) => {
+            if (activeChoice) endActiveChoice(byKey);
             setListOpen(false);
-            if (byKey) nameRef.current?.focus({ preventScroll: true });
+            if (byKey || keyboardList) nameRef.current?.focus({ preventScroll: true });
           }}
         />
       )}

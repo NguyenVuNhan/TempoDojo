@@ -88,12 +88,16 @@ export interface SectionTooltipProps {
   anchorPct: number;
   title: string;
   times?: string;
+  hint?: string;
 }
 
-export function SectionTooltip({ railRef, anchorPct, title, times }: SectionTooltipProps) {
+export function SectionTooltip({ railRef, anchorPct, title, times, hint }: SectionTooltipProps) {
   return (
     <AnchoredBubble railRef={railRef} anchorPct={anchorPct} role="tooltip" className="section-tooltip">
-      <span className="section-tooltip-title">{title}</span>
+      <span className="section-tooltip-body">
+        <span className="section-tooltip-title">{title}</span>
+        {hint && <em className="section-tooltip-hint">{hint}</em>}
+      </span>
       {times && <span className="section-tooltip-times">{times}</span>}
     </AnchoredBubble>
   );

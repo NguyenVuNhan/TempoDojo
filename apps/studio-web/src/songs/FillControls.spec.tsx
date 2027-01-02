@@ -180,7 +180,9 @@ describe('after the critique', () => {
     const choose = (title = /^Chorus/) => {
       fireEvent.click(button('All sections'));
       wait(400);
-      fireEvent.click(screen.getByRole('button', { name: title }));
+      fireEvent.click(screen.getByRole('button', { name: title }), { detail: 1 });
+      // List waits 4 s for a second tap before closing and offering Undo.
+      wait(4000);
     };
     choose();
     expect(screen.getByText('Loop replaced.')).toBeTruthy();

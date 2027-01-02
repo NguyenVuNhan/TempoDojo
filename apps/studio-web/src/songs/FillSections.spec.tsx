@@ -97,18 +97,25 @@ describe('FillBar section name and list', () => {
     expect(items.map((b) => b.getAttribute('aria-current'))).toEqual([null, 'true', null]);
   });
 
-  it('gives the chosen section to onSection, saying whether it is the loop now, and closes', () => {
+  it('gives the chosen section to onSection, stays open for 4 s, and keeps looping on a second press', () => {
+    vi.useFakeTimers();
     const onSection = vi.fn();
     const { rerender } = render(<FillBar {...props({ onSection })} />);
     fireEvent.click(name());
-    fireEvent.click(within(list()!).getByRole('button', { name: /Chorus/ }));
+    act(() => vi.advanceTimersByTime(400));
+    fireEvent.click(within(list()!).getByRole('button', { name: /Chorus/ }), { detail: 1 });
     expect(onSection).toHaveBeenLastCalledWith(63, 240, false);
+    // List stays open waiting 4 s for a second tap, then closes by itself.
+    expect(list()).not.toBeNull();
+    act(() => vi.advanceTimersByTime(4000));
     expect(list()).toBeNull();
 
-    rerender(<FillBar {...props({ onSection, loop: { start: 63, end: 240 } })} />);
+    rerender(<FillBar {...props({ onSection, loop: { start: 63, end: 240 }, loopOn: true })} />);
     fireEvent.click(name());
-    fireEvent.click(within(list()!).getByRole('button', { name: /Chorus/ }));
-    expect(onSection).toHaveBeenLastCalledWith(63, 240, true);
+    act(() => vi.advanceTimersByTime(400));
+    fireEvent.click(within(list()!).getByRole('button', { name: /Chorus/ }), { detail: 1 });
+    expect(onSection).toHaveBeenLastCalledWith(63, 240, false);
+    expect(list()).not.toBeNull();
   });
 
   it('closes only the list on a press elsewhere and on Escape', () => {

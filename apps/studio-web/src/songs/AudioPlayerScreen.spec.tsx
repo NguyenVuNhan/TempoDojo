@@ -241,7 +241,7 @@ it('keeps the number and the present and next section in the middle of fullscree
   expect(player.play).toHaveBeenCalledOnce();
 });
 
-it('lists all sections in fullscreen, loops the chosen one and lets it go on the second choice', async () => {
+it('lists all sections in fullscreen, loops the chosen one, keeps it looping on a second tap, and Loop turns it off', async () => {
   const { player, saved } = await setup({ sections: [chorus, first] });
   press('Fill screen');
   press('All sections');
@@ -250,8 +250,10 @@ it('lists all sections in fullscreen, loops the chosen one and lets it go on the
   expect(player.seek).toHaveBeenLastCalledWith(4);
   expect(screen.getByRole('button', { name: 'All sections' }).textContent).toBe('Chorus');
   expect(screen.getByRole('button', { name: 'Loop' }).getAttribute('aria-pressed')).toBe('true');
-  press('All sections');
+  // Tapping the already-looping section again keeps it looping; the Loop button turns it off.
   press(/^Chorus/);
+  expect(screen.getByRole('button', { name: 'Loop' }).getAttribute('aria-pressed')).toBe('true');
+  press('Loop');
   expect(player.setLoop).toHaveBeenLastCalledWith(null);
   expect((await saved())?.loop).toEqual({ kind: 'time', startSec: 4, endSec: 9 });
 });

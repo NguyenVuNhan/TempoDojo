@@ -1,6 +1,6 @@
 # Loop several sections: design
 
-**State:** proposal, 2 January 2027. Three questions are open (at the end); the text follows my advice. Page to try: `assets/2027-01-02-loop-several-sections.html`, picture: `assets/2027-01-02-loop-several-sections.png`. No app code is changed.
+**State:** decided, 2 January 2027 (4 seconds auto-close, third tap starts again, tapping the already-looping single section keeps it looping). Page to try: `assets/2027-01-02-loop-several-sections.html`, picture: `assets/2027-01-02-loop-several-sections.png`.
 
 The owner's words:
 
@@ -22,12 +22,10 @@ A *choice* starts with a tap on a section and remembers that first one.
 |---|---|---|
 | First | that section | jumps to its start |
 | Another, later or earlier, with or without sections between | from the start of the earlier to the end of the later | goes on; only if it is now outside the loop it goes to A |
-| A third, fourth ... | first section to the one tapped last, so it grows or shrinks | same |
-| One inside the run | same rule: the run gets shorter | same |
-| The first one again, after a run | only that section | same |
+| A third tap after a run (outside, inside, or the first one again) | starts again: only that section, now the new first one ("Tap another to extend" shows again) | jumps to its start |
 | The same one twice, or a double tap | no change | no jump |
 | A different one within 300 ms of the first tap | ignored: a bounce of finger or stick | – |
-| First tap on the section that already loops | no change; it is now the first one (question 3) | no jump |
+| First tap on the section that already loops as a single section | keeps it looping; it is now the first one (the Loop button turns the loop off) | no jump |
 | First tap on a section inside a longer loop | only that section | jumps to its start |
 
 **The choice ends**
@@ -50,7 +48,7 @@ A *choice* starts with a tap on a section and remembers that first one.
 | List row in the loop | solid lime, black bold text. The first has the loop sign. Every section that lies fully inside counts, own ones too |
 | Row playing now | a 12 × 14 px triangle left of the name and bold: white outside the loop, black inside. This replaces today's solid lime for "playing", so lime always means loop, as on the marks |
 | Row only partly in a hand-made loop | lime name, no fill |
-| After the first tap | 12 px line in the row: "Tap another to extend". The row stays 48 px high |
+| After the first tap (or after "start again") | 12 px line in the row: "Tap another to extend". The row stays 48 px high |
 | Time left | a 3 px white line at the foot of the list runs out. Only `transform`. Not with reduced motion |
 | Loop button, run on borders | "Verse 1 to Chorus 1" |
 | Loop button, all else | times, as today, also for one section: its name already stands beside it |
@@ -92,7 +90,7 @@ The name of a loop is worked out, not stored: A within 0.06 s of a section start
 
 ## 3. Undo, saved loops, corrections, accessibility
 
-- **Undo:** if a choice replaced a run or a hand-made loop, "Loop replaced. Undo" shows for 6 s from the end of the choice. It brings back the loop from before the first tap, with on or off, not step by step. Replacing one single section offers none: that is one tap away. × keeps its Undo.
+- **Undo:** if a choice replaced a run or a hand-made loop, "Loop replaced. Undo" shows for 6 s from the end of the choice. It brings back the loop from before the choice began (including after "start again"), with on or off, not step by step. Replacing one single section offers none: that is one tap away. × keeps its Undo.
 - **Saved loops** are kept as times, as today. Nothing new is stored, so old loops and backups work, and a run gets its name back on the next visit.
 - **Saving a run:** the Sections sheet suggests "Verse 1 to Chorus 1" instead of "Section 3".
 - **Sections corrected later:** the loop does not move by itself. If its edge is no longer on a border, the button shows times again and the row shows "partly". One tap sets it anew. If the list changes during a choice, the choice ends; the loop stays.
@@ -111,7 +109,7 @@ The name of a loop is worked out, not stored: A within 0.06 s of a section start
 
 ### Tests
 
-1. Each row of the tap table, in the reducer, with found and own sections mixed.
+1. Each row of the tap table, in the reducer, with found and own sections mixed (including a third tap starting again on outside, inside, or the first section, and keeping the pre-choice loop for Undo).
 2. 4 s with fake timers: ends, starts again on scrolling, not for keys; each way to end it at once.
 3. Extending calls no seek while inside; exactly one seek to A while outside; no second count-in.
 4. Catching at 12 px yes, 13 no, held at 16, loose at 17; the same pixels with a 60 s and a 1200 s song.
@@ -122,7 +120,7 @@ The name of a loop is worked out, not stored: A within 0.06 s of a section start
 9. Words: run, one section, off a border, names too long, sections corrected under a saved loop.
 10. Undo after a run was replaced; none after a single section; × as before.
 11. Keys: arrows in the list, Shift+Enter, Page Up and Down, Escape returns the focus to the name.
-12. Existing tests that say the list closes after one tap, or that a second press switches the loop off, change only if the owner agrees to questions 1 and 3.
+12. Existing tests that say the list closes after one tap, or that a second press switches the loop off, are updated to match the 2 January decisions.
 
 Then on a real phone: 12 px and 60 px with a thumb, and the vibration.
 
@@ -142,17 +140,8 @@ The page in real Chrome: touch at 844 × 390 and 390 × 844, mouse at 1280 × 80
 
 Repaired: the hint made the list jump wider; the label of the bar covered bracket B; a moving mouse made the next click get lost; nothing told you about pulling up. Left: on the normal page the marks are letters, so a run is read in the words above them; Shift is not announced anywhere.
 
-## Questions
+## Decisions (2 January 2027)
 
-
-**1. What does the list do after your tap?** Your section loops at once in both cases.
-- a) It waits 4 seconds for another tap, then closes by itself. **My advice:** one hand is enough, and with one section you have nothing extra to do. But the list covers the left part of the video 4 seconds longer than today.
-- b) It stays until you tap beside it. Calmer, but always one tap more.
-
-**2. What does a third tap do?** For example: you tapped Verse 1 and Chorus 1, then Solo.
-- a) It moves the end: now Verse 1 to Solo. **My advice:** a wrong second tap is put right with one tap.
-- b) It starts again: now only Solo.
-
-**3. You tap the section that is already looping. What happens?**
-- a) It keeps looping, and you can tap a second one to extend it. **My advice:** this is how you make a running loop longer. The Loop button switches the loop off.
-- b) The loop goes off, as today. To make it longer you would tap the other section first.
+1. **After your tap:** the list waits 4 seconds for another tap, then closes by itself.
+2. **A third tap:** starts again with that section (loops only that section, jumps to its start, makes it the new first one so the next tap extends from there, and shows "Tap another to extend" again). After "start again", Undo still brings back the loop from before the choice began.
+3. **Tapping the section that already loops as a single section:** keeps it looping and makes it the first one; the Loop button turns the loop off.

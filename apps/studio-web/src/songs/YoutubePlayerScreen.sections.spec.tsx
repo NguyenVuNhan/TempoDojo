@@ -371,7 +371,7 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     expect(screen.getByRole('dialog', { name: 'Speed' })).toBeTruthy();
   });
 
-  it('loops a part when its mark over the line is pressed, and lets go when pressed again', async () => {
+  it('loops a part when its mark over the line is pressed, and keeps it looping when pressed again', async () => {
     const found = makeFound({
       shift: 1.5,
       list: [
@@ -391,7 +391,8 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
     expect(mark.getAttribute('aria-pressed')).toBe('true');
     const saved = vi.mocked(library.update).mock.calls.length;
     fireEvent.click(mark);
-    expect(mark.getAttribute('aria-pressed')).toBe('false');
+    // Tapping the already-looping section again keeps it looping without re-saving.
+    expect(mark.getAttribute('aria-pressed')).toBe('true');
     expect(vi.mocked(library.update).mock.calls.length).toBe(saved);
   });
 
@@ -406,26 +407,46 @@ describe('YoutubePlayerScreen docked Sections sheet, focus, and video stability'
       duration: 120,
     });
     const { video, library } = await setup({ finding: makeTools(found) });
+    let now = 10_000;
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now);
+    try {
+      fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Sections' }));
+      const dialog = screen.getByRole('dialog', { name: 'Sections' });
 
-    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Sections' }));
-    const dialog = screen.getByRole('dialog', { name: 'Sections' });
+      // First part: start 0 + (-5) = -5 -> clamped to 0.0, end 20.14 + (-5) = 15.14 -> rounded to 15.1.
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Intro' }));
+      expect(video.seek).toHaveBeenLastCalledWith(0);
+      expect(library.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ loop: { kind: 'time', startSec: 0, endSec: 15.1 } }),
+      );
+      expect(screen.getByRole('dialog', { name: 'Sections' })).toBeTruthy();
 
-    // First part: start 0 + (-5) = -5 -> clamped to 0.0, end 20.14 + (-5) = 15.14 -> rounded to 15.1.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Intro' }));
-    expect(video.seek).toHaveBeenLastCalledWith(0);
-    expect(library.update).toHaveBeenLastCalledWith(
-      expect.objectContaining({ loop: { kind: 'time', startSec: 0, endSec: 15.1 } }),
-    );
-    expect(screen.getByRole('dialog', { name: 'Sections' })).toBeTruthy();
+      // Wait out the 300 ms bounce guard as a real user would.
+      // Second tap on Verse extends the loop across Intro through Verse: 0.0 to 43.3.
+      now += 400;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Verse' }));
+      expect(library.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ loop: { kind: 'time', startSec: 0, endSec: 43.3 } }),
+      );
+      expect(screen.getByRole('dialog', { name: 'Sections' })).toBeTruthy();
 
-    // Second part: start 20.14 - 5 = 15.14 -> 15.1, end 48.26 - 5 = 43.26 -> 43.3.
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Verse' }));
-    expect(video.seek).toHaveBeenLastCalledWith(15.1);
-    expect(library.update).toHaveBeenLastCalledWith(
-      expect.objectContaining({ loop: { kind: 'time', startSec: 15.1, endSec: 43.3 } }),
-    );
-    expect(screen.getByRole('dialog', { name: 'Sections' })).toBeTruthy();
+      // Third tap on another part (Chorus) starts again, then wait and tap Verse alone -> 15.1 to 43.3.
+      // Wait: tapping Intro (or Chorus) after a run starts again; here let's test starting again on Verse directly after a run ending on Chorus.
+      now += 400;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Intro' }));
+      now += 400;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Chorus' }));
+      now += 400;
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Loop Verse' }));
+      expect(video.seek).toHaveBeenLastCalledWith(15.1);
+      expect(library.update).toHaveBeenLastCalledWith(
+        expect.objectContaining({ loop: { kind: 'time', startSec: 15.1, endSec: 43.3 } }),
+      );
+      expect(screen.getByRole('dialog', { name: 'Sections' })).toBeTruthy();
+    } finally {
+      nowSpy.mockRestore();
+    }
   });
 
   it('lets a corrected start be heard while another part loops', async () => {

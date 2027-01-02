@@ -115,6 +115,14 @@
   font-weight: 800;
 }
 
+/* In a multi-section run, the playing section is white with a 3 px lime edge; single section stays solid lime. */
+.section-strip-part[aria-pressed='true'][data-playing='true']:not([data-one='true']) .section-strip-part-box {
+  background: var(--fg);
+  border: 3px solid var(--lime);
+  color: var(--bg);
+  font-weight: 800;
+}
+
 .section-strip-part[data-hovered='true'] .section-strip-part-box {
   border-color: var(--lime);
 }
@@ -181,9 +189,21 @@
   pointer-events: none;
 }
 
+.section-tooltip-body {
+  display: grid;
+  min-width: 0;
+}
+
 .section-tooltip-title {
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.section-tooltip-hint {
+  display: block;
+  color: var(--lime);
+  font: 600 0.75rem/1.3 var(--font);
+  font-style: normal;
 }
 
 .section-tooltip-times {

@@ -604,21 +604,29 @@ button.fill-access:focus-visible {
   bottom: calc(14px + var(--fill-safe-bottom));
   left: calc(16px + var(--fill-safe-left));
   width: max-content;
-  min-width: 250px;
+  min-width: 292px;
   max-width: min(420px, 60%);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
+  display: flex;
   background: #000;
   border: 1px solid var(--lime-edge);
   border-radius: var(--radius);
+}
+
+.fill-list-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: #6b6b6b transparent;
 }
 
 .fill-list button {
+  position: relative;
   width: 100%;
   min-height: 48px;
-  padding: 0 16px;
+  padding: 0 16px 0 34px;
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -627,7 +635,7 @@ button.fill-access:focus-visible {
   border-radius: 0;
   background: transparent;
   color: var(--fg);
-  font: 500 1rem/1.3 var(--font);
+  font: 500 1rem/1.25 var(--font);
   text-align: left;
   cursor: pointer;
 }
@@ -636,7 +644,7 @@ button.fill-access:focus-visible {
   border-top: 1px solid var(--line);
 }
 
-.fill-list span {
+.fill-list button > span:not(.visually-hidden) {
   flex: 1;
   min-width: 0;
   display: -webkit-box;
@@ -645,7 +653,12 @@ button.fill-access:focus-visible {
   -webkit-line-clamp: 2;
 }
 
-.fill-list svg {
+.fill-list em {
+  display: block;
+  font: 600 0.75rem/1.25 var(--font);
+}
+
+.fill-list-loop {
   flex: none;
   width: 18px;
   height: 18px;
@@ -654,6 +667,16 @@ button.fill-access:focus-visible {
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+.fill-list-play {
+  position: absolute;
+  left: 12px;
+  top: 50%;
+  width: 12px;
+  height: 14px;
+  margin-top: -7px;
+  fill: currentColor;
 }
 
 .fill-undo {
@@ -679,20 +702,55 @@ button.fill-access:focus-visible {
   opacity: 0.8;
 }
 
-.fill-list [aria-current='true'] {
-  background: var(--lime);
-  color: #000;
+.fill-list [data-now='true'] {
   font-weight: 800;
 }
 
-.fill-list [aria-current='true']:focus-visible {
+.fill-list [data-part='true'] {
+  color: var(--lime);
+}
+
+.fill-list [data-in='true'] {
+  background: var(--lime);
+  color: #000;
+  font-weight: 700;
+}
+
+.fill-list [data-in='true'] + [data-in='true'] {
+  border-top-color: var(--lime-edge);
+}
+
+.fill-list [data-in='true']:focus-visible {
   outline-color: #000;
   outline-offset: -3px;
+}
+
+.fill-list-left {
+  position: absolute;
+  inset: auto 0 0;
+  height: 3px;
+  background: var(--fg);
+  transform-origin: left;
+  pointer-events: none;
+  animation: fill-list-countdown 4000ms linear forwards;
+}
+
+@keyframes fill-list-countdown {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .fill-skip svg {
     animation: none;
+  }
+
+  .fill-list-left {
+    display: none;
   }
 
   .fill-btn,

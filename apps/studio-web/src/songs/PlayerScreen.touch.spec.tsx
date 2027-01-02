@@ -212,6 +212,9 @@ describe.each(['audio', 'youtube'] as const)('%s fullscreen', (kind) => {
     expect(document.activeElement).toBe(name);
     click('All sections');
     fireEvent.click(within(screen.getByRole('group', { name: 'Sections' })).getByRole('button', { name: /Chorus/ }));
+    // Tapping the already-looping single section keeps it looping; the Loop button switches it off.
+    expect(button('Loop').getAttribute('aria-pressed')).toBe('true');
+    click('Loop');
     expect(button('Loop').getAttribute('aria-pressed')).toBe('false');
   });
 

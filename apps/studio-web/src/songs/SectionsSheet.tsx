@@ -14,10 +14,12 @@ import { Sheet } from '@tempodojo/ui-kit';
 import { TRACK_LABEL } from '../ladder/labels';
 import {
   FoundSections,
-  matchesFoundRange,
   useStepBatch,
   type FoundFinding,
 } from './FoundSections';
+import { type FillSection } from './FillSections';
+import { loopName, sectionInLoop } from './section-choice';
+import type { TapOptions } from './useSectionChoice';
 import { sameRange } from './SectionClean';
 import './sections.css';
 
@@ -32,6 +34,8 @@ export interface SectionsSheetProps {
   exercises: Exercise[];
   onChange: (sections: Section[]) => void;
   onLoop: (s: Section) => void;
+  /** Shared multi-section choice handler when controlled by the parent screen. */
+  onChooseSection?: (row: FillSection, opts: TapOptions) => void;
   onOpenExercise: (ex: Exercise) => void;
   onClose: () => void;
   confirm?: (m: string) => boolean;
@@ -146,6 +150,7 @@ export function SectionsSheet({
   exercises,
   onChange,
   onLoop,
+  onChooseSection,
   onOpenExercise,
   onClose,
   confirm = defaultConfirm,
@@ -159,20 +164,34 @@ export function SectionsSheet({
   const batch = useStepBatch(readyFound, finding?.tools, open);
   const foundTitles = useMemo(() => sectionTitles(batch.list), [batch.list]);
 
-  let loopingFoundTitle: string | null = null;
-  if (readyFound && looping && currentRange) {
-    const idx = batch.list.findIndex((part, i) =>
-      matchesFoundRange(
-        currentRange,
-        part.start,
-        sectionEnd(batch.list, i, readyFound.duration),
-        readyFound.shift,
-      ),
-    );
-    if (idx >= 0) loopingFoundTitle = foundTitles[idx];
-  }
+  const allTimeRows = useMemo<FillSection[]>(() => {
+    const rows: FillSection[] = [];
+    if (readyFound) {
+      batch.list.forEach((part, i) => {
+        const start = Math.max(0, part.start + readyFound.shift);
+        const end = Math.max(0, sectionEnd(batch.list, i, readyFound.duration) + readyFound.shift);
+        if (end > start) {
+          rows.push({ id: `found-${part.id}`, title: foundTitles[i], start, end, own: false });
+        }
+      });
+    }
+    for (const s of song.sections) {
+      if (s.range.kind !== 'time') continue;
+      const start = Math.min(s.range.startSec, s.range.endSec);
+      const end = Math.max(s.range.startSec, s.range.endSec);
+      if (end > start) {
+        rows.push({ id: `own-${s.id}`, title: s.name, start, end, own: true });
+      }
+    }
+    return rows.sort((a, b) => a.start - b.start || a.end - b.end);
+  }, [readyFound, batch.list, foundTitles, song.sections]);
 
-  const defaultName = loopingFoundTitle ?? `Section ${song.sections.length + 1}`;
+  const suggestedName = useMemo(() => {
+    if (!looping || !currentRange || currentRange.kind !== 'time') return null;
+    return loopName({ start: currentRange.startSec, end: currentRange.endSec }, allTimeRows)?.text ?? null;
+  }, [looping, currentRange, allTimeRows]);
+
+  const defaultName = suggestedName ?? `Section ${song.sections.length + 1}`;
   const [newName, setNewName] = useState(defaultName);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingFoundId, setEditingFoundId] = useState<string | null>(null);
@@ -247,6 +266,7 @@ export function SectionsSheet({
           batch={batch}
           currentRange={currentRange}
           looping={looping}
+          onChooseSection={onChooseSection}
           editingId={editingFoundId}
           onEditChange={(id) => {
             if (id) setEditingId(null);
@@ -301,7 +321,22 @@ export function SectionsSheet({
               ? exercises.find((ex) => ex.id === section.exerciseId) ?? null
               : null;
             const matches =
-              looping && currentRange !== null && sameRange(section.range, currentRange);
+              looping &&
+              currentRange !== null &&
+              (sameRange(section.range, currentRange) ||
+                (currentRange.kind === 'time' &&
+                  section.range.kind === 'time' &&
+                  sectionInLoop(
+                    { start: currentRange.startSec, end: currentRange.endSec },
+                    true,
+                    {
+                      id: `own-${section.id}`,
+                      title: section.name,
+                      start: Math.min(section.range.startSec, section.range.endSec),
+                      end: Math.max(section.range.startSec, section.range.endSec),
+                      own: true,
+                    },
+                  )));
             const editing = editingId === section.id;
 
             return (
@@ -316,7 +351,23 @@ export function SectionsSheet({
                     className="section-loop"
                     aria-label={`Loop ${section.name}`}
                     aria-current={matches ? 'true' : undefined}
-                    onClick={() => onLoop(section)}
+                    aria-pressed={matches}
+                    onClick={(e) => {
+                      if (onChooseSection && section.range.kind === 'time') {
+                        onChooseSection(
+                          {
+                            id: `own-${section.id}`,
+                            title: section.name,
+                            start: Math.min(section.range.startSec, section.range.endSec),
+                            end: Math.max(section.range.startSec, section.range.endSec),
+                            own: true,
+                          },
+                          { byKey: e.detail === 0, extend: e.shiftKey },
+                        );
+                        return;
+                      }
+                      onLoop(section);
+                    }}
                   >
                     <span className="section-name">{section.name}</span>
                     <span className="section-meta">
