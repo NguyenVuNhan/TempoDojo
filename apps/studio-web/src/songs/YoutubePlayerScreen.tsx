@@ -1556,7 +1556,7 @@ export function YoutubePlayerScreen({
           drums={drums}
           onDrums={split ? handleDrums : undefined}
           metronome={
-            hasBeats
+            hasBeats && !sectionsOpen
               ? {
                   on: clickOn,
                   bpm: headBaseBpm !== null ? Math.round(headBaseBpm * effectiveRate) : null,

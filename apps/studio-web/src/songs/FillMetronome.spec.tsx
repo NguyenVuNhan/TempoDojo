@@ -14,6 +14,7 @@ import { useSongs } from './useSongs';
 import { YoutubePlayerScreen } from './YoutubePlayerScreen';
 
 const fillCss = readFileSync(resolve(import.meta.dirname, 'fill-screen.css'), 'utf8');
+const audioCss = readFileSync(resolve(import.meta.dirname, 'audio-player.css'), 'utf8');
 
 const baseProps = (patch: Partial<FillBarProps> = {}): FillBarProps => ({
   playing: false,
@@ -322,69 +323,23 @@ describe('FillMetronome in FillBar', () => {
     expect(screen.getByText('120 BPM')).toBeTruthy();
   });
 
-  it('hides the group when docked and there is no room between All settings and Video', () => {
-    const mockBox = (el: Element | null, left: number, width: number) => {
-      if (!el) return;
-      Object.defineProperty(el, 'offsetLeft', { configurable: true, value: left });
-      Object.defineProperty(el, 'offsetWidth', { configurable: true, value: width });
-    };
+  it('hides the group in CSS whenever data-docked is set, with no crowded or docked width rules', () => {
+    expect(fillCss).toMatch(/\.song-screen\[data-docked='true'\]\s+\.fill-metronome\s*\{[^}]*display:\s*none;/s);
+    expect(fillCss).not.toContain('data-crowded');
+    expect(fillCss).not.toMatch(/\.song-screen\[data-docked='true'\]\s+\.fill-metronome\s*\{[^}]*max-width:/s);
+    expect(fillCss).not.toMatch(/\.song-screen\[data-docked='true'\]\s+\.fill-metro-slider/s);
+  });
 
-    const { container } = render(
-      <main className="hud-screen song-screen" data-fill="true" data-docked="true">
-        <FillBar
-          {...baseProps({
-            percent: 75,
-            viewButton: (
-              <button type="button" className="fill-btn song-view">
-                Video
-              </button>
-            ),
-            metronome: {
-              on: true,
-              bpm: 90,
-              volume: 60,
-              onToggle: vi.fn(),
-              onPreviewVolume: vi.fn(),
-              onCommitVolume: vi.fn(),
-            },
-          })}
-        />
-      </main>,
+  it('keeps the fullscreen beat number below the metronome group without depending on dimmed state', () => {
+    expect(audioCss).toMatch(
+      /\.song-screen\.local-recording\[data-fill\]:has\(>\s*\.fill-metronome\)\s+\.audio-clock\s*\{[^}]*margin-top:\s*calc\(70px \+ var\(--fill-safe-top\)\)/s,
     );
-
-    // 667x375 with 44px notches -> stage 367px, settings 60..157, video 259..307.
-    mockBox(container.querySelector('.fill-scrim'), 0, 367);
-    mockBox(container.querySelector('.fill-left'), 60, 190);
-    mockBox(container.querySelector('.fill-btn--settings'), 0, 97);
-    mockBox(container.querySelector('.fill-right'), 259, 48);
-    mockBox(container.querySelector('.song-view'), 0, 48);
-
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
-    });
-
-    const group = container.querySelector('.fill-metronome') as HTMLElement;
-    expect(group.getAttribute('data-crowded')).toBe('true');
-
-    // 827x382 -> stage 527px, settings 16..113, video 463..511.
-    mockBox(container.querySelector('.fill-scrim'), 0, 527);
-    mockBox(container.querySelector('.fill-left'), 16, 439);
-    mockBox(container.querySelector('.fill-btn--settings'), 0, 97);
-    mockBox(container.querySelector('.fill-right'), 463, 48);
-    mockBox(container.querySelector('.song-view'), 0, 48);
-
-    act(() => {
-      window.dispatchEvent(new Event('resize'));
-    });
-
-    expect(group.getAttribute('data-crowded')).toBeNull();
+    expect(audioCss).not.toMatch(/data-dimmed/);
   });
 
   it('has fixed-width BPM, dark ground, 44px+ hit areas, overflow hidden, and dims with the controls in CSS', () => {
     expect(fillCss).toMatch(/\.fill-metronome\s*\{[^}]*background:\s*rgb\(0 0 0 \/ 0\.92\)/s);
     expect(fillCss).toMatch(/\.fill-metronome\s*\{[^}]*overflow:\s*hidden;/s);
-    expect(fillCss).toMatch(/\.fill-metronome\[data-crowded='true'\]\s*\{[^}]*display:\s*none;/s);
-    expect(fillCss).toMatch(/\.song-screen\[data-docked='true'\]\s+\.fill-metronome\s*\{[^}]*136px/s);
     expect(fillCss).toMatch(/\.fill-metronome\[data-dimmed='true'\]\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s);
     expect(fillCss).toMatch(/\.fill-metro-bpm\s*\{[^}]*font-variant-numeric:\s*tabular-nums;/s);
   });
@@ -877,5 +832,142 @@ describe('Fullscreen metronome integration across song types', () => {
     fireEvent.keyDown(slider, { key: 'PageDown' });
     expect(player.play).toHaveBeenCalledTimes(1);
     expect(slider.getAttribute('aria-valuenow')).toBe('50');
+  });
+
+  it('removes the metronome group while docked on an own recording, saves an in-progress drag, and restores it after Done', async () => {
+    const recording: AudioSong = {
+      ...songRow('audio-dock'),
+      kind: 'audio',
+      fileId: 'local',
+      youtubeId: null,
+      bpm: 120,
+      lastPercent: 100,
+      mix: { ...DEFAULT_MIX, click: true, clickLevel: 50 },
+      audio: {
+        frames: 240 * 44100,
+        format: 'wav',
+        artist: 'Band',
+        size: 123,
+        sha256: 'a'.repeat(64),
+        oneSec: 0,
+        countIn: false,
+      },
+    };
+    const { repos, songs } = memorySongRepos([recording]);
+    const { factories, video } = fakeFactories();
+    const player = Object.assign(video, {
+      setGrid: vi.fn(),
+      setClick: vi.fn(),
+      setLoop: vi.fn(),
+      onLoopPass: () => vi.fn(),
+      onCount: () => vi.fn(),
+    });
+    const audio: AudioRepository = {
+      open: vi.fn().mockResolvedValue({}),
+      cover: vi.fn().mockResolvedValue(undefined),
+      save: vi.fn(),
+      find: vi.fn(),
+    };
+    repos.audio = audio;
+
+    function Practice() {
+      const library = useSongs(repos, factories.probeScore);
+      return (
+        library.loaded && (
+          <AudioPlayerScreen
+            song={library.songs[0]}
+            library={library}
+            audio={audio}
+            players={{ ...factories, openLocal: vi.fn(() => player) }}
+            onBack={vi.fn()}
+            exercises={[]}
+            onOpenExercise={vi.fn()}
+            pollMs={10000}
+          />
+        )
+      );
+    }
+
+    render(<Practice />);
+    await waitFor(() => expect(player.setLoop).toHaveBeenCalled());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    const slider = screen.getByRole('slider', { name: 'Click volume' });
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 14, 118, 48));
+    // Start a drag to 70% without releasing before opening Sections.
+    fireEvent.pointerDown(slider, { pointerId: 9, clientX: 179, clientY: 38 });
+    expect(player.setClick).toHaveBeenLastCalledWith(70);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
+    expect(screen.getByRole('main').getAttribute('data-docked')).toBe('true');
+    expect(document.querySelector('.fill-metronome')).toBeNull();
+    expect((await songs.get(recording.id))?.mix).toEqual({ ...DEFAULT_MIX, click: true, clickLevel: 70 });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('main').getAttribute('data-docked')).toBeNull();
+    expect(document.querySelector('.fill-metronome')).not.toBeNull();
+    expect(screen.getByRole('slider', { name: 'Click volume' }).getAttribute('aria-valuenow')).toBe('70');
+  });
+
+  it('removes the metronome group while docked on a split YouTube song, saves an in-progress drag, and restores it after Done', async () => {
+    const beats: [number, 0 | 1][] = [];
+    for (let i = 0; i < 100; i++) beats.push([1 + i * 0.6, i % 4 === 0 ? 1 : 0]);
+    const song = songRow('y-dock', {
+      title: 'Split Song',
+      kind: 'youtube',
+      fileId: null,
+      fileName: null,
+      youtubeId: 'dQw4w9WgXcQ',
+      bpm: null,
+      mix: { levels: {}, click: true, clickLevel: 50 },
+    });
+    const library = fakeLibrary(song);
+    const f = fakeFactories();
+    const player = new FakeSplitPlayer();
+    const split = {
+      open: vi.fn(() => player),
+      drums: false,
+      hasBeats: true,
+      beats,
+      onDrums: vi.fn(),
+      onNormal: vi.fn(),
+      onLost: vi.fn(),
+      onEnterCode: vi.fn(),
+    };
+
+    render(
+      <YoutubePlayerScreen
+        song={song}
+        library={library}
+        players={f.factories}
+        engine={new FakeEngine()}
+        exercises={[]}
+        onBack={vi.fn()}
+        onOpenExercise={vi.fn()}
+        pollMs={10}
+        split={split}
+      />,
+    );
+    await act(async () => undefined);
+    await waitFor(() =>
+      expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuemax')).toBe('240'),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    const slider = screen.getByRole('slider', { name: 'Click volume' });
+    vi.spyOn(slider, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 14, 118, 48));
+    fireEvent.pointerDown(slider, { pointerId: 10, clientX: 179, clientY: 38 });
+    expect(player.setClick).toHaveBeenLastCalledWith(70);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add section' }));
+    expect(screen.getByRole('main').getAttribute('data-docked')).toBe('true');
+    expect(document.querySelector('.fill-metronome')).toBeNull();
+    expect(library.update).toHaveBeenLastCalledWith(
+      expect.objectContaining({ mix: { levels: {}, click: true, clickLevel: 70 } }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    expect(screen.getByRole('main').getAttribute('data-docked')).toBeNull();
+    expect(document.querySelector('.fill-metronome')).not.toBeNull();
   });
 });

@@ -284,7 +284,7 @@ button.fill-access:focus-visible {
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.fill-metronome[data-crowded='true'] {
+.song-screen[data-docked='true'] .fill-metronome {
   display: none;
 }
 
@@ -399,16 +399,6 @@ button.fill-access:focus-visible {
 
 .fill-metro-slider[data-muted='true'] .fill-metro-thumb {
   background: var(--lime-edge);
-}
-
-.song-screen[data-docked='true'] .fill-metronome {
-  max-width: calc(100% - 2 * max(calc(136px + var(--fill-safe-left)), calc(72px + var(--fill-safe-right))));
-}
-
-.song-screen[data-docked='true'] .fill-metro-slider {
-  flex-basis: 64px;
-  width: 64px;
-  min-width: 48px;
 }
 
 .fill-time {

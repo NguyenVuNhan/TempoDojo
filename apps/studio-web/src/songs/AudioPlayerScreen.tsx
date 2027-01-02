@@ -380,7 +380,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         {filling ? <FillBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
           loopText={player ? loopWords(a, b, draft) : undefined} onRemoveLoop={a !== null ? clearLoop : undefined}
           touch="ours" turned={fill.turned} held={trackHeld} editing={draft !== null} onPick={setLit} onSkip={duration > 0 ? skip : undefined}
-          metronome={grid.length ? {
+          metronome={grid.length && sheet !== 'sections' ? {
             on: click,
             bpm: bpm ? Math.round(bpm * rate) : null,
             volume: mix.clickLevel,
