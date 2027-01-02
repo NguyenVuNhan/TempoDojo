@@ -101,6 +101,40 @@ describe('ClickTrack', () => {
     const { out } = drive({ beats: [4410, 26460], speed: 1, seconds: 1.5, volume: 0 });
     expect(out.every((v) => v === 0)).toBe(true);
   });
+
+  test('changing volume mid-click ramps smoothly without crackle and keeps beat timing', () => {
+    const clicks = new ClickTrack(SR, 0, 0);
+    const beat1 = 4410;
+    const beat2 = 26460;
+    clicks.setBeats(Int32Array.from([beat1, beat2]), Uint8Array.from([1, 0]));
+    clicks.setVolume(1);
+    const total = Math.floor(SR / BLOCK) * BLOCK;
+    const out = new Float32Array(total);
+    const l = new Float32Array(BLOCK);
+    const r = new Float32Array(BLOCK);
+    for (let o = 0; o < total; o += BLOCK) {
+      // Drop volume abruptly right in the middle of beat 1 (~5 ms after start), then raise before beat 2.
+      if (o === Math.floor((beat1 + 220) / BLOCK) * BLOCK) clicks.setVolume(0);
+      if (o === Math.floor((beat2 - 1000) / BLOCK) * BLOCK) clicks.setVolume(0.5);
+      clicks.onRead(o, BLOCK, o);
+      l.fill(0);
+      r.fill(0);
+      clicks.render(l, r, o, o + BLOCK);
+      out.set(l, o);
+    }
+    // At the block boundary where volume dropped from 1 to 0, consecutive samples must not step-jump.
+    const dropAt = Math.floor((beat1 + 220) / BLOCK) * BLOCK;
+    const maxStep = Math.max(
+      Math.abs(out[dropAt] - out[dropAt - 1]),
+      Math.abs(out[dropAt + 1] - out[dropAt]),
+    );
+    // An unsmoothed cut from full-scale 1760Hz cosine can jump by > 0.35; smoothed ramp stays below 0.16.
+    expect(maxStep).toBeLessThan(0.16);
+    // Beat 2 still lands right on schedule at beat2 with the new lower volume.
+    const peak2 = Math.max(...Array.from(out.subarray(beat2, beat2 + 200), Math.abs));
+    expect(peak2).toBeGreaterThan(0.15);
+    expect(peak2).toBeLessThan(0.35);
+  });
 });
 
 describe('ClickTrack over music', () => {

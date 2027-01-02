@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode } from 'react';
+import { FillMetronome, type FillMetronomeData } from './FillMetronome';
 import { FillSections, SECTION_EPS, sectionNow, type FillSection } from './FillSections';
 import { SectionDock } from './SectionDock';
 import { MORE_MS, SKIP_SEC, useFillTouch } from './useFillTouch';
@@ -52,9 +53,8 @@ export interface FillBarProps {
   /** Without onDrums there is no Drums switch. */
   drums?: boolean;
   onDrums?: (on: boolean) => void;
-  /** The click switch of a recording, where Drums stands otherwise. */
-  click?: boolean;
-  onClickTrack?: (on: boolean) => void;
+  /** Top-center metronome group, when the song has a click track. */
+  metronome?: FillMetronomeData;
   onExit: () => void;
   onSettings: () => void;
   viewButton?: ReactNode;
@@ -103,8 +103,7 @@ export function FillBar({
   onRemoveLoop,
   drums,
   onDrums,
-  click,
-  onClickTrack,
+  metronome,
   onExit,
   onSettings,
   viewButton,
@@ -119,6 +118,7 @@ export function FillBar({
   sheetOpen = false,
 }: FillBarProps) {
   const [dockOpen, setDockOpen] = useState(false);
+  const [metroHeld, setMetroHeld] = useState(false);
   const [announcement, setAnnouncement] = useState<ReactNode>(null);
   const [chosen, setChosen] = useState<string>();
   const [listOpen, setListOpen] = useState(false);
@@ -161,13 +161,13 @@ export function FillBar({
     playing,
     turned,
     sheet,
-    busy: held || dockOpen || showList || sheetOpen,
+    busy: held || dockOpen || showList || sheetOpen || metroHeld,
     canSkip: !!onSkip,
     onSkip: onSkip ?? ignore,
   });
   useEffect(() => {
-    if (showList || sheetOpen || held) show();
-  }, [showList, sheetOpen, held, show]);
+    if (showList || sheetOpen || held || metroHeld) show();
+  }, [showList, sheetOpen, held, metroHeld, show]);
 
   /** Taps that follow each other closely: how the controls were before them, and the skip they made. */
   const series = useRef({ last: -Infinity, taps: 0, shown: true, side: 0, said: 0 });
@@ -324,6 +324,15 @@ export function FillBar({
       </div>
       <div className="fill-scrim" data-dimmed={dimAttr} aria-hidden="true" />
 
+      {metronome && (
+        <FillMetronome
+          {...metronome}
+          turned={turned}
+          dimmed={!shown}
+          onHoldChange={setMetroHeld}
+        />
+      )}
+
       <div className="fill-strip fill-left" data-dimmed={dimAttr}>
         <button
           ref={settingsRef}
@@ -464,26 +473,6 @@ export function FillBar({
                 {!drums && <path className="fill-off" d="M3 22L21 2" />}
               </svg>
               <span>Drums</span>
-            </span>
-          </button>
-        )}
-
-        {onClickTrack && (
-          <button
-            type="button"
-            className="fill-btn fill-btn--toggle"
-            aria-label="Click"
-            aria-pressed={Boolean(click)}
-            onClick={() => onClickTrack(!click)}
-          >
-            <span className="fill-face">
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M6 20L10 4h4l4 16H6z" />
-                <path d="M12 16l4-9" />
-                <path d="M8 16h8" />
-                {!click && <path className="fill-off" d="M3 22L21 2" />}
-              </svg>
-              <span>Click</span>
             </span>
           </button>
         )}
