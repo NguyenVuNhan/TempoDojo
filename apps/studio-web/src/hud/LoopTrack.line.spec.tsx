@@ -340,7 +340,7 @@ describe('LoopTrack thin line', () => {
     expect(loopCss).toMatch(/\.deck:has\(\.loop-track\[data-line='true'\]\)\s*\{[^}]*--loop-side:\s*44px;/s);
     expect(loopCss).toMatch(/\.loop-track\[data-line='true'\]\s+\.loop-rail\s*\{[^}]*height:\s*32px;/s);
     expect(loopCss).toMatch(/top:\s*calc\(100%\s*-\s*48px\);/);
-    expect(loopCss).toMatch(/\.loop-track\[data-slim='true'\]\s+\.loop-rail\s*\{[^}]*height:\s*48px;/s);
+    expect(loopCss).toMatch(/\.loop-track\[data-slim='true'\]\s+\.loop-rail\s*\{[^}]*height:\s*44px;/s);
     expect(fillCss).toMatch(/\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*position:\s*absolute;[^}]*z-index:\s*2;/s);
     expect(fillCss).not.toMatch(/\.loop-wave-in/);
     expect(fillCss).not.toMatch(/\.loop-bracket::before/);
@@ -381,10 +381,11 @@ describe('LoopTrack in fullscreen', () => {
     expect(container.querySelector('.loop-line-notch')).not.toBeNull();
   });
 
-  it('draws a 2 px line, a 12 px lime dot and 14 px brackets only once set', () => {
+  it('draws a 2 px line, a 12 px lime dot and 14 px brackets, paler until set', () => {
     expect(loopCss).toMatch(/\[data-slim='true'\]\s+:is\(\.loop-line, \.loop-line-played, \.loop-line-range\)\s*\{[^}]*height:\s*2px;/s);
     expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-playhead\s*\{[^}]*background:\s*var\(--lime\);/s);
+    expect(loopCss).toMatch(/\.loop-playhead\s*\{[^}]*width: 12px;[^}]*height: 12px;/s);
     expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket::before\s*\{[^}]*height:\s*14px;/s);
-    expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket\[data-set='false'\][^{]*::before\s*\{[^}]*opacity:\s*0;/s);
+    expect(loopCss).toMatch(/\[data-slim='true'\]\s+\.loop-bracket\[data-set='false'\]\s*\{[^}]*color:\s*rgb\(200 255 0 \/ 0\.7\);/s);
   });
 });

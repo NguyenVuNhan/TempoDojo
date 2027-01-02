@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import type { PracticeEvent } from '@tempodojo/core-practice';
 import type { Song } from '@tempodojo/core-songlab';
 import { StemError, type StemApi } from '@tempodojo/stem-player';
@@ -22,6 +22,7 @@ class MemoryKv implements KvRepository {
 }
 
 interface SetupOptions {
+  empty?: boolean;
   lastTab?: string;
   storedStem?: { name: string } | { signedOut: true };
   stemApi?: ReturnType<typeof fakeStemApi>;
@@ -50,6 +51,7 @@ const setup = (opts: SetupOptions = {}) => {
     ],
     [storedFile('f-a')],
   );
+  if (opts.empty) songRepos.songs.rows.clear();
   const players = fakeFactories();
   const splitPlayer = new FakeSplitPlayer();
   const splitFactory = vi.fn(() => splitPlayer);
@@ -192,6 +194,46 @@ describe('App with STEM', () => {
     );
     expect(splitFactory).not.toHaveBeenCalled();
     expect(screen.getByText('The drums are still being taken out. This is the normal video.')).toBeTruthy();
+  });
+
+  it.each(['populated', 'empty', 'failed'])('waits for the restored library (%s)', async (start) => {
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const { archive, apply } = fakeArchive();
+    const { songRepos: { songs }, stemApi } = setup({
+      archive, empty: start === 'empty', storedStem: { name: 'Max' },
+      youtubeStem: { id: 'old', drums: false, ready: false },
+    });
+    const restored = songRow('a', { title: 'Restored practice', bpm: 140 });
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    apply.mockImplementation(async () => {
+      await songs.replaceAll([restored]);
+      vi.spyOn(songs, 'list').mockImplementationOnce(async () => {
+        await held;
+        if (start === 'failed') throw new Error('read failed');
+        return [restored];
+      });
+    });
+    fireEvent.click(await screen.findByRole('button', { name: 'Weekly target' }));
+    const file = new File(['backup'], 'backup.zip', { type: 'application/zip' });
+    fireEvent.change(await screen.findByLabelText('Import backup'), { target: { files: [file] } });
+    const result = await screen.findByRole('dialog', { name: 'Backup restored.' });
+    fireEvent.click(within(result).getByRole('button', { name: 'Done' }));
+    fireEvent.click(tab('Song'));
+    expect(screen.queryByText('Back in Black')).toBeNull();
+    expect(screen.queryByText('Add song')).toBeNull();
+    expect(await screen.findByText('Loading songs…')).toBeTruthy();
+    expect(stemApi.song).not.toHaveBeenCalled();
+    await act(async () => release());
+    if (start === 'failed') {
+      expect(await screen.findByText('Your songs couldn’t be read. Please try again.')).toBeTruthy();
+      expect(screen.queryByText('Add song')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Reload' })).toBeTruthy();
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: /^Restored practice/ }));
+      await waitFor(() => expect(songs.put).toHaveBeenCalled());
+    }
+    expect(await songs.get('a')).toMatchObject({ title: restored.title, bpm: 140 });
   });
 
   it('after a backup is restored the device is still active', async () => {

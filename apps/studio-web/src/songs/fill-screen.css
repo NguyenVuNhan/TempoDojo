@@ -47,26 +47,20 @@
   display: none;
 }
 
-/* The progress bar, ending before Exit. Its positioned box is the video's grid area, as for every control. */
+/* The rail extends its hit area 8px above the deck, up to the row's touch targets. */
 .hud-screen.song-screen[data-fill='true'] > .deck {
   grid-area: stage;
   position: absolute;
   z-index: 2;
-  right: calc(82px + var(--fill-safe-right));
-  bottom: calc(14px + var(--fill-safe-bottom));
+  right: calc(26px + var(--fill-safe-right));
+  bottom: var(--fill-safe-bottom);
   left: calc(26px + var(--fill-safe-left));
-  height: 48px;
+  height: 44px;
   margin: 0;
   padding: 0;
   border: 0;
   background: transparent;
-  transition: opacity 250ms ease-out;
-}
-
-/* Keep the bar visible while held, dragged or focused. */
-.song-screen[data-fill='true']:has(> .fill-strip[data-dimmed='true']) > .deck:not(:active):not(:has(:focus-visible)):not(:has([data-dragging='true'])):not(:has([data-scrubbing='true'])):not(:has([data-moving='true'])) {
-  opacity: 0;
-  pointer-events: none;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .song-screen[data-fill='true'] .yt-stage {
@@ -98,30 +92,100 @@
   z-index: 1;
   pointer-events: none;
   background:
-    linear-gradient(to right, rgb(0 0 0 / 0.82), transparent 24%),
-    linear-gradient(to left, rgb(0 0 0 / 0.82), transparent 20%),
-    linear-gradient(to top, rgb(0 0 0 / 0.86), transparent 34%);
-  transition: opacity 250ms ease-out;
+    linear-gradient(to top, rgb(0 0 0 / 0.96) calc(48px + var(--fill-safe-bottom)),
+      rgb(0 0 0 / 0.92) calc(86px + var(--fill-safe-bottom)), transparent calc(138px + var(--fill-safe-bottom)));
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.fill-scrim[data-dimmed='true'] {
-  opacity: 0;
-}
-
-/* Catches the first touch over the YouTube iframe; stays 500 ms after waking so the follow-up click does not pause it. */
-.fill-wake {
+/* The picture takes taps even during a fade. The score keeps its own note targets. */
+.fill-touch {
   grid-area: stage;
   position: absolute;
   inset: 0;
-  z-index: 3;
-  background: transparent;
-  visibility: hidden;
-  transition: visibility 0s linear 500ms;
+  z-index: 1;
+  touch-action: none;
+  -webkit-touch-callout: none;
 }
 
-.fill-wake[data-dimmed='true'] {
-  visibility: visible;
-  transition: none;
+.fill-access {
+  position: absolute;
+  grid-area: stage;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+button.fill-access:focus-visible {
+  clip-path: none;
+  width: auto;
+  height: 48px;
+  top: calc(14px + var(--fill-safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--radius);
+  background: #000;
+  color: var(--fg);
+  z-index: 3;
+  pointer-events: auto;
+}
+
+.fill-skip {
+  grid-area: stage;
+  position: absolute;
+  z-index: 3;
+  top: 50%;
+  width: 35%;
+  height: 48px;
+  margin-top: -24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font: 800 1.25rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  color: var(--fg);
+  text-shadow: 0 1px 6px #000;
+  pointer-events: none;
+  opacity: 0;
+  animation: fill-flash 800ms ease-out;
+}
+
+.fill-skip[data-side='1'] {
+  right: 0;
+  --slide: -8px;
+}
+
+.fill-skip[data-side='-1'] {
+  left: 0;
+  flex-direction: row-reverse;
+  --slide: 8px;
+}
+
+.fill-skip svg {
+  width: 18px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 1px 4px #000);
+  animation: fill-arrow 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes fill-flash {
+  0%, 70% { opacity: 1; }
+  100% { opacity: 0; }
+}
+
+@keyframes fill-arrow {
+  from { transform: translateX(var(--slide)); }
+  to { transform: none; }
 }
 
 .song-screen[data-fill='true'] .sheet-position {
@@ -130,7 +194,7 @@
 
 /* Notes don't lie under the controls. */
 .song-screen[data-fill='true'][data-sheet='true'] .sheet-stage {
-  padding: var(--fill-safe-top) calc(72px + var(--fill-safe-right)) calc(62px + var(--fill-safe-bottom))
+  padding: var(--fill-safe-top) calc(72px + var(--fill-safe-right)) calc(92px + var(--fill-safe-bottom))
     calc(72px + var(--fill-safe-left));
 }
 
@@ -138,12 +202,22 @@
   height: auto;
 }
 
-/* The two sides. Only their buttons and the notice take touches. */
+/* Over YouTube's title and its bottom row the layer leaves the taps to YouTube. */
+.song-screen[data-fill='true'][data-picture='youtube'] .fill-touch {
+  top: 60px;
+  bottom: 60px;
+}
+
+/* The section editor takes 300px of the stage. Keep its transport usable on short phones. */
+.song-screen[data-docked='true'] .fill-left :is(.fill-time, .fill-now) {
+  display: none;
+}
+
 .fill-strip {
   grid-area: stage;
   position: absolute;
-  top: 0;
-  bottom: 0;
+  top: calc(14px + var(--fill-safe-top));
+  bottom: calc(44px + var(--fill-safe-bottom));
   display: flex;
   flex-direction: column;
   pointer-events: none;
@@ -151,66 +225,113 @@
 
 .fill-left {
   left: calc(16px + var(--fill-safe-left));
-  width: 40%;
-  padding: calc(14px + var(--fill-safe-top)) 0 calc(64px + var(--fill-safe-bottom));
-  align-items: flex-start;
+  right: calc(72px + var(--fill-safe-right));
+  flex-direction: row;
+  align-items: flex-end;
+}
+
+/* Room for Exit with Drums or Click, 100px wide, beside it. */
+.fill-left:has(+ .fill-right .fill-btn--toggle) {
+  right: calc(172px + var(--fill-safe-right));
+}
+
+/* Over YouTube's title, which shows for a few seconds after a start or a jump. */
+.fill-left .fill-btn--settings {
+  position: absolute;
+  top: 0;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font: 700 1rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+}
+
+.fill-btn--settings span {
+  padding-right: 14px;
+  color: var(--lime);
+}
+
+.fill-btn--settings:has(span) svg {
+  margin-left: 11px;
+}
+
+.fill-btn:is(.fill-btn--settings, .song-view),
+.fill-count {
+  border-radius: 24px;
+  background: rgb(0 0 0 / 0.85);
+}
+
+.fill-time {
+  z-index: 2;
+  padding: 0 10px;
+  height: 48px;
+  display: grid;
+  align-items: center;
+  color: var(--fg);
+  font: 700 1rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .fill-right {
   right: calc(16px + var(--fill-safe-right));
   width: 48px;
-  padding: calc(14px + var(--fill-safe-top)) 0 calc(14px + var(--fill-safe-bottom));
   align-items: center;
 }
 
-/* Name and Play share the line halfway up the screen. */
 .fill-now {
-  position: absolute;
+  position: relative;
   z-index: 2;
-  top: 50%;
-  left: 0;
-  transform: translateY(-50%);
-  max-width: 100%;
-  min-width: 48px;
+  flex: 0 1 auto;
+  max-width: 200px;
+  min-width: 64px;
   min-height: 48px;
   padding: 0 10px;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
+  display: flex;
   align-items: center;
+  gap: 8px;
   border: 0;
   border-radius: var(--radius);
   background: transparent;
   color: var(--fg);
-  font: 700 1.25rem/1.25 var(--font);
+  font: 700 1rem/1.25 var(--font);
   text-align: left;
   cursor: pointer;
   pointer-events: auto;
-  transition: opacity 250ms ease-out;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* What a control looks like: 32px drawn inside the 48px to press, its middle 30px above the line. */
+.fill-now::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: auto 0 0;
+  height: 32px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+}
+
+.fill-now svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: var(--lime);
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
 .fill-now span {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-/* Over the sheet the name stays within its column. */
-.song-screen[data-fill='true'][data-sheet='true'] .fill-now {
-  left: -12px;
-  width: 64px;
-  min-width: 0;
-  padding: 0 2px;
-  font-size: 13px;
-  text-align: center;
-}
-
-.song-screen[data-fill='true'][data-sheet='true'] .fill-now span {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-  white-space: normal;
-  overflow-wrap: anywhere;
 }
 
 .fill-btn {
@@ -232,7 +353,7 @@
   text-shadow: none;
   cursor: pointer;
   pointer-events: auto;
-  transition: opacity 250ms ease-out;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .fill-btn svg {
@@ -245,17 +366,94 @@
   stroke-linejoin: round;
 }
 
-.fill-left .fill-btn--toggle {
-  margin-top: auto;
+/* Switches: outlined while off, solid while on. */
+.fill-btn--toggle {
+  width: auto;
+}
+
+.fill-face {
+  height: 32px;
+  min-width: 44px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1.5px solid var(--lime-edge);
+  border-radius: var(--radius);
+  background: var(--lime-fill);
+  font: 700 1rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.fill-face > svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.fill-btn--toggle[aria-pressed='true'] .fill-face {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
 }
 
 .fill-right .fill-btn--toggle {
+  position: absolute;
+  right: 48px;
+  bottom: 0;
+  width: 100px;
+}
+
+.fill-right .fill-face {
+  width: 96px;
+}
+
+/* Beside the section editor the icon is enough. */
+.song-screen[data-docked='true'] .fill-right .fill-btn--toggle {
+  width: 52px;
+}
+
+.song-screen[data-docked='true'] .fill-right .fill-face {
+  width: 44px;
+}
+
+.song-screen[data-docked='true'] .fill-right .fill-face span {
+  display: none;
+}
+
+.song-screen[data-docked='true'] .fill-left:has(+ .fill-right .fill-btn--toggle) {
+  right: calc(124px + var(--fill-safe-right));
+}
+
+.fill-right .fill-btn--exit {
   margin-top: auto;
 }
 
-/* Without a switch between them, Exit still stands at the bottom. */
-.fill-right .fill-btn--play + .fill-btn--exit {
-  margin-top: auto;
+/* Lift only the hit boxes to 52–100px. Keep the artwork centred at 68px. */
+.fill-now,
+.fill-btn--toggle,
+.fill-btn--remove,
+.song-screen:not([data-waiting]) .fill-btn--exit {
+  translate: 0 -8px;
+  padding-top: 16px;
+}
+
+/* Leave the player clear before the song starts and during a standstill.
+   Exit remains available next to the top edge, away from the advert row. */
+.song-screen[data-waiting='true'] > .deck,
+.song-screen[data-waiting='true'] .fill-left > :is(.fill-time, .fill-now, .fill-loop) {
+  visibility: hidden;
+}
+
+.song-screen[data-waiting='true'] .fill-scrim {
+  background: linear-gradient(to bottom, rgb(0 0 0 / 0.76) calc(74px + var(--fill-safe-top)),
+    transparent calc(144px + var(--fill-safe-top)));
+}
+
+.song-screen[data-waiting='true'] .fill-btn--exit {
+  margin-top: 46px;
 }
 
 .fill-btn--play {
@@ -274,22 +472,22 @@
   stroke: none;
 }
 
-.fill-dot {
-  position: absolute;
-  bottom: 4px;
-  width: 5px;
-  height: 5px;
+/* Only the drum sheet keeps Play in the right column. */
+.song-screen > .fill-btn--play {
+  grid-area: stage;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
-  background: currentColor;
-  opacity: 0;
+  background: rgb(0 0 0 / 0.55);
 }
 
-.fill-btn--toggle[aria-pressed='true'] {
-  color: var(--lime);
+.song-screen > .fill-btn--play svg {
+  width: 38px;
+  height: 38px;
 }
 
-.fill-btn--toggle[aria-pressed='true'] .fill-dot {
-  opacity: 1;
+.song-screen > .fill-btn--play:active {
+  background: rgb(0 0 0 / 0.8);
 }
 
 .fill-btn:disabled {
@@ -297,23 +495,28 @@
   cursor: default;
 }
 
-/* Untouched while playing: everything goes; what a finger meets then is .fill-wake. */
-.fill-strip[data-dimmed='true'] :is(.fill-btn, .fill-now) {
+/* Leave the strips themselves alone: they also contain notices, count-in and the fixed dock. */
+.fill-strip[data-dimmed='true'] :is(.fill-btn, .fill-now),
+.fill-scrim[data-dimmed='true'],
+.song-screen > .fill-btn--play[data-dimmed='true'],
+.song-screen[data-fill='true']:has(> .fill-strip[data-dimmed='true']) > .deck {
   opacity: 0;
   pointer-events: none;
+  transition: opacity 160ms ease-in;
 }
 
-:is(.fill-btn, .fill-now, .fill-list button):focus-visible {
+:is(.fill-btn, .fill-now, .fill-list button, button.fill-access):focus-visible {
   outline: 3px solid var(--lime);
   outline-offset: 0;
 }
 
-/* Between the view button and Play; stays when the rest is hidden. */
+/* Below the view button; stays when the rest is hidden. */
 .fill-count {
   position: absolute;
   z-index: 2;
-  top: calc(62px + var(--fill-safe-top));
-  bottom: calc(50% + 32px);
+  top: 52px;
+  min-width: 48px;
+  height: 48px;
   margin: 0;
   display: grid;
   place-items: center;
@@ -324,14 +527,55 @@
   pointer-events: none;
 }
 
-/* At the left above the bar, beside Loop; stays when the rest is hidden. */
+/* Loop with its times, and the x, at the right of the row. */
+.fill-loop {
+  position: relative;
+  z-index: 2;
+  flex: none;
+  height: 48px;
+  margin-left: auto;
+  padding-left: 8px;
+  display: flex;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* It stays readable while the song loads. */
+.fill-loop .fill-btn--toggle:disabled {
+  opacity: 1;
+}
+
+.fill-btn .fill-bracket {
+  width: 8px;
+  height: 14px;
+  margin: 0 1px;
+  vertical-align: -2px;
+  stroke: var(--lime);
+}
+
+.fill-btn--remove {
+  width: 48px;
+}
+
+.fill-btn--remove svg {
+  width: 20px;
+  height: 20px;
+}
+
+.fill-strip[data-dimmed='true'] .fill-loop,
+.fill-strip[data-dimmed='true'] .fill-time {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-in;
+}
+
+/* Above the loop's words; stays when the rest is hidden. */
 .fill-notice {
   position: absolute;
   z-index: 4;
-  bottom: calc(64px + var(--fill-safe-bottom));
+  bottom: 52px;
   left: 56px;
   width: 228px;
-  max-height: calc(100% - 134px - var(--fill-safe-top) - var(--fill-safe-bottom));
+  max-height: calc(100% - 100px);
   overflow-y: auto;
   overflow-wrap: anywhere;
   padding: 10px 12px;
@@ -359,7 +603,9 @@
   top: calc(14px + var(--fill-safe-top));
   bottom: calc(14px + var(--fill-safe-bottom));
   left: calc(16px + var(--fill-safe-left));
-  width: min(250px, calc(100% - 32px));
+  width: max-content;
+  min-width: 250px;
+  max-width: min(420px, 60%);
   overflow-y: auto;
   overscroll-behavior: contain;
   background: #000;
@@ -391,9 +637,39 @@
 }
 
 .fill-list span {
+  flex: 1;
   min-width: 0;
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.fill-list svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fill-undo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font: 600 0.875rem/1.45 var(--font);
+}
+
+.fill-undo p {
+  margin: 0;
+}
+
+.fill-undo button {
+  flex: none;
   white-space: nowrap;
 }
 
@@ -415,11 +691,17 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .fill-skip svg {
+    animation: none;
+  }
+
   .fill-btn,
   .fill-now,
+  .fill-loop,
+  .fill-time,
   .fill-scrim,
   .hud-screen.song-screen[data-fill='true'] > .deck {
-    transition: none;
+    transition: none !important;
   }
 }
 

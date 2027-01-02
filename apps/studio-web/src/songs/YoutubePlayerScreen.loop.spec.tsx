@@ -95,7 +95,7 @@ describe('YoutubePlayerScreen remove loop ✕', () => {
   it('shows ✕ after B in the readout and in the head line when only A is set, clears it, and focuses Play', async () => {
     const { video, library } = await setup();
     video.t = 12;
-    mark('A');
+    await mark('A');
 
     const readout = document.querySelector('.yt-readout') as HTMLElement;
     const head = document.querySelector('.song-head') as HTMLElement;

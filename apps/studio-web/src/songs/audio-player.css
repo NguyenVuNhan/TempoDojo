@@ -182,28 +182,34 @@
 .song-screen.local-recording[data-fill] > .recording-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) auto;
-  gap: 8px;
-  padding: calc(14px + var(--fill-safe-top)) calc(72px + var(--fill-safe-right))
-    calc(62px + var(--fill-safe-bottom)) calc(72px + var(--fill-safe-left));
+  /* Leave the middle 80px clear for Play. */
+  grid-template-rows: minmax(0, calc(50% - 40px)) 80px minmax(0, 1fr);
+  gap: 0;
+  padding: 0 calc(72px + var(--fill-safe-right)) 0 calc(72px + var(--fill-safe-left));
   border-top: 0;
 }
 
 .song-screen.local-recording[data-fill] .audio-clock {
   grid-column: auto;
+  margin-top: calc(14px + var(--fill-safe-top));
 }
 
-/* Keep the section shortcut clear of the wider elapsed time, including before beat one. */
-.local-recording:has(.audio-clock [aria-label='Elapsed time']) .fill-now {
-  max-width: 44%;
+.song-screen.local-recording[data-fill] .audio-details {
+  grid-row: 3;
+  margin-bottom: calc(92px + var(--fill-safe-bottom));
+  min-width: 0;
+  gap: 2px;
 }
 
 .song-screen.local-recording[data-fill] .audio-details p[aria-label] {
-  font-size: clamp(1.25rem, 8vmin, 2.5rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: clamp(1rem, 5vmin, 2rem);
 }
 
 .song-screen.local-recording[data-fill] .audio-details p[aria-label='Next'] {
-  font-size: clamp(1rem, 5vmin, 1.75rem);
+  font-size: clamp(0.875rem, 4vmin, 1.5rem);
 }
 
 /* The docked column takes the whole height, without the rows the page has on its side. */

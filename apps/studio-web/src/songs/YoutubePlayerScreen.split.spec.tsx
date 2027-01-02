@@ -208,9 +208,9 @@ describe('YoutubePlayerScreen with split', () => {
   it('hands A and B to the player, updates when B moves, and clears to null when switched off', async () => {
     const { player } = await setup();
     player.t = 20;
-    mark('A');
+    await mark('A');
     player.t = 80;
-    mark('B');
+    await mark('B');
     expect(player.setLoop).toHaveBeenLastCalledWith({ a: 20, b: 80 });
 
     fireEvent.keyDown(screen.getByRole('slider', { name: 'Loop end B' }), { key: 'ArrowRight' });

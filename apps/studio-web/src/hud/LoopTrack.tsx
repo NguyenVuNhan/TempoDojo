@@ -14,6 +14,10 @@ export interface LoopTrackProps {
   ends?: { now: string; total: string };
   /** The fullscreen look: a slim line over the video with a gap where each section starts, and no end times. */
   slim?: boolean;
+  /** Chapter under the finger in the fullscreen dock. */
+  lit?: { start: number; end: number } | null;
+  /** Includes a stationary press, before scrubbing or moving a bracket. */
+  onHeld?: (held: boolean) => void;
   /** The rail has been rotated clockwise with the screen. */
   turned?: boolean;
   /** Smallest distance a bracket moves with the arrow keys and snaps to when dragged. */
@@ -40,6 +44,7 @@ export interface LoopTrackProps {
 type Edge = 'a' | 'b';
 
 interface Draft {
+  ignoreTap: boolean;
   edge: Edge;
   value: number;
   pointer: number;
@@ -64,6 +69,7 @@ const keyStep = (key: string): number =>
 
 /** A press on the rail: a tap until it moves (then it scrubs) or is held still inside the loop (then it carries it). */
 interface Press {
+  ignoreTap: boolean;
   id: number;
   startAxis: number;
   mode: 'tap' | 'scrub' | 'move';
@@ -111,7 +117,7 @@ function placeLabels(
 }
 
 /** The song from end to end with a playhead and draggable A/B handles. */
-export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
+export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onHeld, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
   const isLine = ends !== undefined;
   const rail = useRef<HTMLDivElement>(null);
   /** The rail as it lay when the finger came down: a notice that moves it must not move what is being dragged. */
@@ -157,6 +163,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
   const captureRail = () => {
     const box = rail.current?.getBoundingClientRect() ?? null;
     held.current = box;
+    onHeld?.(true);
     setRailSize(box ? (turned ? box.height : box.width) : 0);
   };
 
@@ -183,12 +190,13 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
     const p = press.current;
     if (!p || p.id !== e.pointerId) return;
     press.current = null;
+    onHeld?.(false);
     window.clearTimeout(p.hold);
     setOffset(0);
     setCarrying(false);
     setScrub(null);
     if (p.mode === 'scrub') onPreview?.(null);
-    if (cancel) return;
+    if (cancel || (p.ignoreTap && p.mode === 'tap')) return;
     if (p.mode !== 'move') onSeek?.(timeAt(pointerAxis(e)));
     else if (p.offset && a !== null && b !== null) onChange(a + p.offset, b + p.offset);
   };
@@ -200,6 +208,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
       const d = draftRef.current;
       if (d?.edge !== edge || d.pointer !== e.pointerId) return;
       setDraft(null);
+      onHeld?.(false);
       if (d.moved) onPreview?.(null);
     };
     return {
@@ -218,7 +227,10 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
         e.currentTarget.setPointerCapture?.(e.pointerId);
         captureRail();
         const startAxis = pointerAxis(e);
-        setDraft({ edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value, moved: false });
+        setDraft({
+          edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value,
+          moved: false, ignoreTap: e.defaultPrevented,
+        });
       },
       onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
         const d = draftRef.current;
@@ -233,9 +245,11 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
         const d = draftRef.current;
         if (d?.edge !== edge || d.pointer !== e.pointerId) return;
         setDraft(null);
+        onHeld?.(false);
         if (d.moved) onPreview?.(null);
-        if (!d.moved) onMark?.(edge);
-        else if (d.value !== (edge === 'a' ? a : b)) commit(edge, d.value);
+        if (!d.moved) {
+          if (!d.ignoreTap) onMark?.(edge);
+        } else if (d.value !== (edge === 'a' ? a : b)) commit(edge, d.value);
       },
       onPointerCancel: cancel,
       onLostPointerCapture: cancel,
@@ -353,10 +367,12 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
           if (!usable || !onSeek || e.button > 0 || press.current || draftRef.current) return;
           e.currentTarget.setPointerCapture?.(e.pointerId);
           captureRail();
-          const p: Press = { id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0 };
+          const p: Press = {
+            id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0, ignoreTap: e.defaultPrevented,
+          };
           press.current = p;
           const at = valueAt(p.startAxis);
-          if (a !== null && b !== null && at >= a && at <= b) {
+          if (!p.ignoreTap && a !== null && b !== null && at >= a && at <= b) {
             p.hold = window.setTimeout(() => {
               p.mode = 'move';
               setCarrying(true);
@@ -392,6 +408,10 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, turned, 
             {slim ? (
               <div className="loop-segments" style={{ maskImage: gapMask, WebkitMaskImage: gapMask }}>
                 {lines}
+                {lit && (
+                  <div className="loop-lit" aria-hidden="true"
+                    style={{ left: `${pct(lit.start)}%`, width: `${pct(lit.end) - pct(lit.start)}%` }} />
+                )}
               </div>
             ) : (
               lines

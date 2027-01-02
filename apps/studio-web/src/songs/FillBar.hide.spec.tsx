@@ -23,53 +23,62 @@ describe('FillBar auto-hide', () => {
     vi.useRealTimers();
   });
 
-  it('dims .fill-wake after 3 s of playing, wakes on pointerdown on it, and does not call onToggle', () => {
+  it('hides after 3 s of playing, shows on a tap of the layer over the picture, and does not call onToggle', () => {
     vi.useFakeTimers();
     const onToggle = vi.fn();
     const { container } = render(<FillBar {...baseProps({ playing: true, onToggle })} />);
 
-    const wake = container.querySelector('.fill-wake') as HTMLElement;
-    expect(wake).not.toBeNull();
-    expect(wake.getAttribute('aria-hidden')).toBe('true');
-    expect(wake.getAttribute('data-dimmed')).toBeNull();
+    const layer = container.querySelector('.fill-touch') as HTMLElement;
+    const left = container.querySelector('.fill-left') as HTMLElement;
+    expect(layer).not.toBeNull();
+    expect(layer.getAttribute('aria-hidden')).toBe('true');
 
     act(() => vi.advanceTimersByTime(2999));
-    expect(wake.getAttribute('data-dimmed')).toBeNull();
+    expect(left.getAttribute('data-dimmed')).toBeNull();
 
     act(() => vi.advanceTimersByTime(1));
-    expect(wake.getAttribute('data-dimmed')).toBe('true');
+    expect(left.getAttribute('data-dimmed')).toBe('true');
 
     act(() => {
-      fireEvent.pointerDown(wake);
+      fireEvent.pointerDown(layer);
+      fireEvent.pointerUp(layer, { isPrimary: true });
     });
-    expect(wake.getAttribute('data-dimmed')).toBeNull();
+    expect(left.getAttribute('data-dimmed')).toBeNull();
     expect(onToggle).not.toHaveBeenCalled();
   });
 
-  it('wakes on pointermove on window and restarts the 3 s timer', () => {
+  it('shows again for a mouse that moves, not for touch, and restarts the 3 s timer', () => {
     vi.useFakeTimers();
     const { container } = render(<FillBar {...baseProps({ playing: true })} />);
 
     const left = container.querySelector('.fill-left') as HTMLElement;
-    const wake = container.querySelector('.fill-wake') as HTMLElement;
+    const move = (pointerType: string, movementX: number) => {
+      const event = new Event('pointermove', { bubbles: true });
+      Object.defineProperties(event, {
+        pointerType: { value: pointerType },
+        movementX: { value: movementX },
+        movementY: { value: 0 },
+      });
+      act(() => {
+        fireEvent(window, event);
+      });
+    };
 
     act(() => vi.advanceTimersByTime(3000));
     expect(left.getAttribute('data-dimmed')).toBe('true');
-    expect(wake.getAttribute('data-dimmed')).toBe('true');
 
-    act(() => {
-      fireEvent.pointerMove(window);
-    });
+    move('touch', 5);
+    expect(left.getAttribute('data-dimmed')).toBe('true');
+    move('mouse', 0);
+    expect(left.getAttribute('data-dimmed')).toBe('true');
+    move('mouse', 5);
     expect(left.getAttribute('data-dimmed')).toBeNull();
-    expect(wake.getAttribute('data-dimmed')).toBeNull();
 
     act(() => vi.advanceTimersByTime(2999));
     expect(left.getAttribute('data-dimmed')).toBeNull();
-    expect(wake.getAttribute('data-dimmed')).toBeNull();
 
     act(() => vi.advanceTimersByTime(1));
     expect(left.getAttribute('data-dimmed')).toBe('true');
-    expect(wake.getAttribute('data-dimmed')).toBe('true');
   });
 
   it('never dims when paused or while a sheet is open', () => {
@@ -77,37 +86,42 @@ describe('FillBar auto-hide', () => {
     const { container, rerender } = render(<FillBar {...baseProps({ playing: false })} />);
 
     const left = container.querySelector('.fill-left') as HTMLElement;
-    const wake = container.querySelector('.fill-wake') as HTMLElement;
 
     act(() => vi.advanceTimersByTime(10_000));
     expect(left.getAttribute('data-dimmed')).toBeNull();
-    expect(wake.getAttribute('data-dimmed')).toBeNull();
 
     rerender(<FillBar {...baseProps({ playing: true, sheetOpen: true })} />);
     act(() => vi.advanceTimersByTime(10_000));
     expect(left.getAttribute('data-dimmed')).toBeNull();
-    expect(wake.getAttribute('data-dimmed')).toBeNull();
   });
 });
 
 describe('fill-screen.css auto-hide rules', () => {
-  it('hides the deck while dimmed unless active, focused, dragging or moving, over 250 ms', () => {
+  it('hides the deck while dimmed, in 160 ms, and brings it back in 220 ms', () => {
     expect(fillCss).toMatch(
-      /\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*transition:\s*opacity\s+250ms\s+ease-out/s,
+      /\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*transition:\s*opacity\s+220ms\s+cubic-bezier\(0\.16, 1, 0\.3, 1\)/s,
     );
     expect(fillCss).toMatch(
-      /\.song-screen\[data-fill='true'\]:has\(>\s*\.fill-strip\[data-dimmed='true'\]\)\s*>\s*\.deck:not\(:active\):not\(:has\(:focus-visible\)\):not\(:has\(\[data-dragging='true'\]\)\):not\(:has\(\[data-scrubbing='true'\]\)\):not\(:has\(\[data-moving='true'\]\)\)\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;/s,
+      /\.song-screen\[data-fill='true'\]:has\(>\s*\.fill-strip\[data-dimmed='true'\]\)\s*>\s*\.deck\s*\{[^}]*opacity:\s*0;[^}]*pointer-events:\s*none;[^}]*transition:\s*opacity\s+160ms\s+ease-in/s,
     );
-    expect(fillCss).toMatch(/prefers-reduced-motion:\s*reduce[^}]*\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck[^}]*transition:\s*none/s);
+    expect(fillCss).toMatch(/prefers-reduced-motion:\s*reduce[^@]*\.hud-screen\.song-screen\[data-fill='true'\]\s*>\s*\.deck\s*\{[^}]*transition:\s*none/s);
   });
 
-  it('keeps .fill-wake in grid area stage with a 500 ms visibility delay on wake and no delay when dimming', () => {
-    expect(fillCss).toMatch(
-      /\.fill-wake\s*\{[^}]*grid-area:\s*stage;[^}]*visibility:\s*hidden;[^}]*transition:\s*visibility\s+0s\s+linear\s+500ms;/s,
-    );
-    expect(fillCss).toMatch(
-      /\.fill-wake\[data-dimmed='true'\]\s*\{[^}]*visibility:\s*visible;[^}]*transition:\s*none;/s,
-    );
-    expect(fillCss).not.toMatch(/prefers-reduced-motion:\s*reduce[^}]*\.fill-wake/s);
+  // What the old :not([data-dragging]) selectors protected is now `held`: the bar in use never goes.
+  it('stays, also while playing, as long as a finger holds the bar or a bracket', () => {
+    vi.useFakeTimers();
+    const { container, rerender } = render(<FillBar {...baseProps({ playing: true, held: true })} />);
+    const left = container.querySelector('.fill-left') as HTMLElement;
+
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(left.getAttribute('data-dimmed')).toBeNull();
+
+    rerender(<FillBar {...baseProps({ playing: true, held: false })} />);
+    act(() => vi.advanceTimersByTime(3000));
+    expect(left.getAttribute('data-dimmed')).toBe('true');
+  });
+
+  it('lays the layer that takes taps over the whole stage', () => {
+    expect(fillCss).toMatch(/\.fill-touch\s*\{[^}]*grid-area:\s*stage;[^}]*position:\s*absolute;[^}]*inset:\s*0;/s);
   });
 });

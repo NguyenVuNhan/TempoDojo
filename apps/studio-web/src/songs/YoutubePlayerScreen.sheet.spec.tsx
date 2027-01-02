@@ -160,9 +160,9 @@ describe('Drum sheet on the song page', () => {
     await tick(3100);
     const strip = document.querySelector('.fill-left');
     expect(strip?.getAttribute('data-dimmed')).toBe('true');
-    const wake = document.querySelector('.fill-wake') as HTMLElement;
-    expect(wake.getAttribute('data-dimmed')).toBe('true');
-    fireEvent.pointerDown(wake);
+    // Nothing of ours lies over the notes: a press on them wakes.
+    expect(document.querySelector('.fill-touch')).toBeNull();
+    fireEvent.pointerDown(document.querySelector('.sheet-stage') as HTMLElement);
     expect(strip?.getAttribute('data-dimmed')).toBeNull();
     click('Exit fill screen');
     expect(button('Video').closest('.song-head')).toBeTruthy();
@@ -171,7 +171,7 @@ describe('Drum sheet on the song page', () => {
     click('Fill screen');
     click('Video');
     await tick(3100);
-    expect(document.querySelector('.fill-wake')?.getAttribute('data-dimmed')).toBe('true');
+    expect(document.querySelector('.fill-left')?.getAttribute('data-dimmed')).toBe('true');
     expect(box.hidden).toBe(false);
     expect(player.showPicture).toHaveBeenLastCalledWith(true);
   });

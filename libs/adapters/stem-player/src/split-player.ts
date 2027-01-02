@@ -878,6 +878,7 @@ export function createSplitPlayer(
     onState: (cb) => subscribe(stateListeners, cb),
     onPlaying: (cb) => subscribe(playingListeners, cb),
     onEnded: (cb) => subscribe(endedListeners, cb),
+    onTap: (cb) => picture.onTap?.(cb) ?? (() => undefined),
     setLoop(range: { a: number; b: number } | null) {
       if (destroyed) return;
       if (range === null) {

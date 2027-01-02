@@ -258,14 +258,34 @@
   bottom: calc(50% + 12px);
 }
 
-/* Fullscreen: a slim line over the video, with the finger still having the full 48 px. */
+/* Fullscreen: a slim line over the video. */
 .loop-track[data-slim='true'] {
   --loop-side: 0px;
   padding: 0;
 }
 
 .loop-track[data-slim='true'] .loop-rail {
-  height: 48px;
+  height: 44px;
+}
+
+/* Chrome's touch adjustment recognises :active as a tap target. Without it
+   a finger on the line can be redirected to a nearby button. */
+.loop-track[data-slim='true'] .loop-rail[data-seekable='true']:active {
+  cursor: grabbing;
+}
+
+/* The hit area ends 52px above the safe edge, halfway to the buttons. */
+.loop-track[data-slim='true'] .loop-rail[data-seekable='true']::before,
+.loop-track[data-slim='true'] .loop-bracket::after {
+  top: -8px;
+}
+
+.loop-lit {
+  position: absolute;
+  top: calc(50% - 4px);
+  height: 8px;
+  border-radius: 2px;
+  background: var(--lime);
 }
 
 .loop-segments {
@@ -295,7 +315,16 @@
   background: var(--lime);
 }
 
-/* 4 by 14 px brackets, just inside their edge of the loop. */
+/* Centre the production marks 38px above the safe edge. */
+.loop-track[data-slim='true'] .loop-segments {
+  bottom: 32px;
+}
+
+.loop-track[data-slim='true'] .loop-playhead,
+.loop-track[data-slim='true'] .loop-bracket::before {
+  top: 6px;
+}
+
 .loop-track[data-slim='true'] .loop-bracket::before {
   box-sizing: border-box;
   height: 14px;
@@ -314,7 +343,12 @@
   border-left: 0;
 }
 
-/* An edge not set yet keeps its place for the finger, unseen until it is taken. */
-.loop-track[data-slim='true'] .loop-bracket[data-set='false']:not(:active):not(:focus-visible)::before {
-  opacity: 0;
+/* An edge not set yet shows too, paler: it is how a loop is made. */
+.loop-track[data-slim='true'] .loop-bracket[data-set='false'] {
+  color: rgb(200 255 0 / 0.7);
+}
+
+/* Dragged times already appear beside Loop. */
+.loop-track[data-slim='true'] .loop-drag-label {
+  display: none;
 }

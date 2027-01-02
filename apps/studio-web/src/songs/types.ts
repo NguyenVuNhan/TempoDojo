@@ -2,7 +2,7 @@ import type { FoundSections, ScoreInfo, Song, SongStem } from '@tempodojo/core-s
 import type { NotationOptions, NotationPlayer, SheetView, SheetViewOptions } from '@tempodojo/notation';
 import type { PdfDoc } from '@tempodojo/pdf';
 import type { inspectAudio, openLocal, SplitPlayer, StemApi, StemSong } from '@tempodojo/stem-player';
-import type { AudioRepository, FileRepository, SongRepository, storageUsage, StoredFile } from '@tempodojo/storage';
+import type { AudioRepository, FileRepository, SheetRepository, SongRepository, storageUsage, StoredFile } from '@tempodojo/storage';
 import type { VideoPlayer } from '@tempodojo/youtube';
 
 /** Platform players behind interfaces, so song screens are tested with fakes. */
@@ -19,6 +19,7 @@ export interface PlayerFactories {
 }
 
 export interface SongRepos {
+  sheets?: SheetRepository;
   audio?: AudioRepository;
   usage?: typeof storageUsage;
   songs: SongRepository;

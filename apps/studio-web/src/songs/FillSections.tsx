@@ -36,9 +36,7 @@ export function fillSections(found: FoundSections | null, own: Section[], durati
 
 /** The section at `time`: a found one first, as before; an own one where no found one is. */
 export function sectionNow(rows: FillSection[], time: number): FillSection | undefined {
-  const here = rows.filter(
-    (r) => time >= r.start - SECTION_EPS && (time < r.end || (!r.own && time <= r.end)),
-  );
+  const here = rows.filter((r) => time >= r.start - SECTION_EPS && (time < r.end || (!r.own && time <= r.end)));
   const found = here.filter((r) => !r.own);
   return (found.length > 0 ? found : here).at(-1);
 }
@@ -46,20 +44,31 @@ export function sectionNow(rows: FillSection[], time: number): FillSection | und
 interface FillSectionsProps {
   rows: FillSection[];
   now: FillSection | undefined;
+  /** The section the loop is on. */
+  looping?: FillSection;
+  focusCurrent?: boolean;
   onChoose: (row: FillSection) => void;
   /** A press elsewhere, or Escape: only the list closes. */
   onClose: (byKey: boolean) => void;
 }
 
+/** A second tap on the name, meant for the button under the list, chooses nothing. */
+const OPEN_GUARD_MS = 350;
+
 /** All sections over the left side of the video. */
-export function FillSections({ rows, now, onChoose, onClose }: FillSectionsProps) {
+export function FillSections({ rows, now, looping, focusCurrent, onChoose, onClose }: FillSectionsProps) {
   const listRef = useRef<HTMLDivElement>(null);
+  const openedAt = useRef(performance.now());
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
 
   useEffect(() => {
-    listRef.current?.querySelector('[aria-current="true"]')?.scrollIntoView?.({ block: 'nearest' });
-  }, []);
+    const current =
+      listRef.current?.querySelector<HTMLButtonElement>('[aria-current="true"]') ??
+      listRef.current?.querySelector('button');
+    current?.scrollIntoView?.({ block: 'nearest' });
+    if (focusCurrent) current?.focus({ preventScroll: true });
+  }, [focusCurrent]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -83,9 +92,17 @@ export function FillSections({ rows, now, onChoose, onClose }: FillSectionsProps
             key={row.id}
             type="button"
             aria-current={row.id === now?.id ? 'true' : undefined}
-            onClick={() => onChoose(row)}
+            onClick={(e) => {
+              if (e.detail && performance.now() - openedAt.current < OPEN_GUARD_MS) return;
+              onChoose(row);
+            }}
           >
             <span>{row.title}</span>
+            {row.id === looping?.id && (
+              <svg viewBox="0 0 24 24" role="img" aria-label="looping">
+                <path d="M17 2l4 4-4 4M3 11V9a4 4 0 0 1 4-4h14M7 22l-4-4 4-4M21 13v2a4 4 0 0 1-4 4H3" />
+              </svg>
+            )}
             <time>{formatTime(row.start)}</time>
           </button>
         ))}

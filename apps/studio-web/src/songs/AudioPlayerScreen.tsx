@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { audioBeats, DEFAULT_MIX, nextSpeed, SPEED_MAX, SPEED_MIN, trainerFor, type AudioSong, type Song } from '@tempodojo/core-songlab';
 import type { AudioPlayer } from '@tempodojo/stem-player';
 import type { AudioRepository } from '@tempodojo/storage';
@@ -11,8 +11,11 @@ import { formatBytes } from '../settings/StorageLine';
 import { isAudioSong } from './audio-import';
 import { AudioBeatSheet, type BeatDraft } from './AudioBeatSheet';
 import { ChooseOriginal } from './ChooseOriginal';
-import { FillBar } from './FillBar';
-import { fillSections } from './FillSections';
+import { FillBar, type LoopWas } from './FillBar';
+import { useBrief } from './useBrief';
+import { loopWords, TOO_SHORT } from './loop-words';
+import { skipTarget } from './useFillTouch';
+import { fillSections, type FillSection } from './FillSections';
 import { formatTime } from './section-marks';
 import { SectionClean } from './SectionClean';
 import { SectionsButton } from './SectionsButton';
@@ -61,6 +64,9 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const copying = sheet === 'copy';
   const [preview, setPreview] = useState<BeatDraft | null>(null);
   const [first, setFirst] = useState<number | null>(null);
+  /** The loop under the finger on the track. */
+  const [tooShort, setTooShort] = useBrief<true>();
+  const [draft, setDraft] = useState<{ a: number; b: number } | null>(null);
   const range = current.loop?.kind === 'time' ? current.loop : null;
   const [loopOn, setLoopOn] = useState(!!range);
   const a = range?.startSec ?? first;
@@ -84,6 +90,8 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const { openLocal } = players;
   const fill = useFillScreen({ enabled: !!player, sheetOpen: sheet !== null });
   const filling = fill.active;
+  const [trackHeld, setTrackHeld] = useState(false);
+  const [lit, setLit] = useState<FillSection | null>(null);
   const screenRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -91,7 +99,8 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   }, [filling]);
 
   const restoreOptions = useRef(false);
-  useEffect(() => {
+  // In the same step as the button comes back: run late, the focus would lag behind what is on screen.
+  useLayoutEffect(() => {
     if (copying) restoreOptions.current = true;
     else if (restoreOptions.current && player) {
       restoreOptions.current = false;
@@ -216,6 +225,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   }
   function loop(startSec: number, endSec: number, fromStart = false) {
     if (endSec - startSec < 1 - 1e-9) return;
+    setTooShort(null);
     persist({ loop: { kind: 'time', startSec, endSec } });
     setLoopOn(true);
     trainer.reset();
@@ -226,7 +236,20 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     const t = player?.time() ?? 0;
     const other = edge === 'a' ? b : (a ?? 0);
     if (other === null) setFirst(t);
+    else if (Math.abs(t - other) < 1 - 1e-9) setTooShort(true);
     else loop(Math.min(t, other), Math.max(t, other));
+  }
+  function undoLoop({ start, end, on }: LoopWas) {
+    persist({ loop: { kind: 'time', startSec: start, endSec: end } });
+    setLoopOn(on);
+    trainer.reset();
+    const now = player?.time() ?? 0;
+    if (on && (now < start || now >= end)) seek(start);
+  }
+  function clearLoop() {
+    enable(false);
+    setFirst(null);
+    persist({ loop: null });
   }
   function close() {
     setSheet(null);
@@ -239,8 +262,15 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const next = parts.find((part) => part.startSec > time);
   const beat = bpm && oneSec !== null && time >= oneSec ? 1 + Math.floor((time - oneSec) * bpm / 60) % 4 : null;
   const duration = player?.duration() ?? 0;
+  // Seeking the recording cancels its count-in in the audio engine and preserves playback.
+  const skip = (by: number) => {
+    if (!player || !duration) return;
+    const bounds = active && { a: active.startSec, b: active.endSec };
+    seek(skipTarget(player.time(), by, duration, bounds));
+  };
   const onClickTrack = grid.length ? (on: boolean) => persist({ mix: { ...mix, click: on } }) : undefined;
   const failure = failed && <p role="alert">{IMPORT_MESSAGES[failed]}</p>;
+  const short = tooShort && <p role="status" className="deck-hint">{TOO_SHORT}</p>;
   // A choice in the list does what the section's mark does: pressed again, the song goes on.
   const chooseSection = (start: number, end: number, on: boolean) => on ? enable(false) : loop(start, end, true);
   const setBeat = <button type="button" className="text-button" onClick={() => {
@@ -289,6 +319,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
       <div className="recording-body">
         {missing && <ChooseOriginal library={library} songId={song.id} onSaved={() => setMissing(false)} />}
         {!filling && failure}
+        {!filling && short}
         {player && <>
           {!filling && art}
           <div className="audio-clock">
@@ -313,10 +344,10 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           <SectionStrip found={null} own={current.sections} time={time} duration={duration}
             loop={active && { start: active.startSec, end: active.endSec }} sheetOpen={sheet !== null || filling}
             onLoop={chooseSection}>
-            <LoopTrack slim={filling} turned={fill.turned} length={duration} position={time} a={a} b={b} loopOn={loopOn}
+            <LoopTrack lit={lit} onHeld={setTrackHeld} slim={filling} turned={fill.turned} length={duration} position={time} a={a} b={b} loopOn={loopOn}
               ends={{ now: formatTime(time), total: formatTime(duration) }}
               step={0.01} minGap={1} marks={filling ? parts.map((part) => part.startSec) : []} describe={(_, t) => t.toFixed(2) + ' s'}
-              onChange={loop} onMark={mark} onSeek={(t) => {
+              onChange={loop} onDraft={setDraft} onMark={mark} onSeek={(t) => {
                 if (active && (t < active.startSec || t >= active.endSec)) enable(false);
                 seek(t);
               }} />
@@ -324,9 +355,13 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           <SectionClean sections={current.sections} range={active} percent={percent} onChange={(sections) => persist({ sections })} />
         </section>
         {filling ? <FillBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
+          loopText={player ? loopWords(a, b, draft) : undefined} onRemoveLoop={a !== null ? clearLoop : undefined}
+          touch="ours" turned={fill.turned} held={trackHeld} editing={draft !== null} onPick={setLit} onSkip={duration > 0 ? skip : undefined}
           click={click} onClickTrack={onClickTrack} onExit={fill.exit} onSettings={() => setSheet('all')}
-          notice={failure || undefined} sections={fillSections(null, current.sections, duration)} time={time}
+          points={{ a, b }} onMark={player ? mark : undefined} onUndoLoop={undoLoop} percent={percent}
+          notice={failure || short || undefined} sections={fillSections(null, current.sections, duration)} time={time} duration={duration}
           loop={active && { start: active.startSec, end: active.endSec }} onSection={chooseSection}
+          onAddSection={duration > 0 ? () => setSheet('sections') : undefined}
           sheetOpen={sheet !== null} />
           : <SongBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
             percent={percent} onSpeed={() => setSheet('speed')} onOptions={() => setSheet('options')}
@@ -380,9 +415,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             </label>
             <SectionsButton found={null} own={current.sections.length} onOpen={() => setSheet('sections')} />
             {a !== null && <button type="button" className="text-button" onClick={() => {
-              enable(false);
-              setFirst(null);
-              persist({ loop: null });
+              clearLoop();
               close();
             }}>Clear loop</button>}
           </section>

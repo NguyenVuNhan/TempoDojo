@@ -152,8 +152,10 @@ describe('FillBar section name', () => {
     act(() => vi.advanceTimersByTime(3000));
     expect(left().getAttribute('data-dimmed')).toBe('true');
 
+    const layer = container.querySelector('.fill-touch') as HTMLElement;
     act(() => {
-      fireEvent.pointerDown(window);
+      fireEvent.pointerDown(layer);
+      fireEvent.pointerUp(layer, { isPrimary: true });
     });
     expect(left().getAttribute('data-dimmed')).toBeNull();
 
@@ -191,7 +193,7 @@ describe('YoutubePlayerScreen fullscreen section name', () => {
     });
     await waitFor(() => expect(nameShown()).toBe('Verse 2'));
     const left = document.querySelector('.fill-left') as HTMLElement;
-    expect(left.textContent).not.toMatch(/then|Chorus|fill/);
+    expect(left.textContent).not.toMatch(/Chorus|fill/);
   });
 
   it('applies shift and shows names from mine', async () => {
@@ -269,7 +271,8 @@ describe('YoutubePlayerScreen fullscreen section name', () => {
     for (const finding of cases) {
       await setupScreen({ finding });
       fill();
-      expect(document.querySelector('.fill-now')).toBeNull();
+      expect(screen.queryByRole('button', { name: 'All sections' })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Add section' })).toBeTruthy();
       cleanup();
     }
   });
