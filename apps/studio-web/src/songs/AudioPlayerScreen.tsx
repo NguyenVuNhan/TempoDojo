@@ -366,7 +366,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         <button type="button" className="back-button" onClick={onBack}>Back</button>
         {art}
         <div className="song-id">
-          <SongName title={current.title} onRename={(title) => rename(song.id, title)} />
+          <SongName title={current.title} onRename={(title) => rename(song.id, title)} onOpenRename={sectionChoice.endChoice} />
           <p className="song-sub">
             {current.audio.artist && <span>{current.audio.artist}</span>}
             <span>{formatBytes(current.audio.size)}</span>

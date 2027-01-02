@@ -56,7 +56,7 @@ function fakeLibrary(song: Song): SongLibrary {
   };
 }
 
-async function setupYoutube(opts: { found?: FoundSections; song?: Partial<Song> } = {}) {
+async function setupYoutube(opts: { found?: FoundSections; song?: Partial<Song>; withSplit?: boolean } = {}) {
   const song = songRow('y', {
     title: 'Night bus home',
     kind: 'youtube',
@@ -90,7 +90,7 @@ async function setupYoutube(opts: { found?: FoundSections; song?: Partial<Song> 
       onBack={vi.fn()}
       onOpenExercise={vi.fn()}
       pollMs={10}
-      split={split}
+      split={opts.withSplit === false ? undefined : split}
       finding={makeTools(opts.found ?? makeFound())}
     />,
   );
@@ -405,6 +405,53 @@ describe('Multi-section looping integration (Tests 3, 9, 10, 11 + Review A regre
     fireEvent.click(within(dialog2).getByRole('button', { name: 'Loop Chorus 1' }), { detail: 1 });
     expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('50');
     expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
+  });
+
+  it.each([
+    { withSplit: true, activation: 'click' },
+    { withSplit: false, activation: 'Enter' },
+  ])('ends the choice on opening Rename via $activation even when the title stays unchanged', async ({ withSplit, activation }) => {
+    vi.useFakeTimers({ now: 10_000 });
+    const { library } = await setupYoutube({ withSplit });
+    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 1/ }), { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(350));
+
+    const rename = screen.getByRole('button', { name: 'Rename Night bus home' });
+    rename.focus();
+    fireEvent.click(rename, { detail: activation === 'Enter' ? 0 : 1 });
+    const dialog = screen.getByRole('dialog', { name: 'Rename song' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    expect(library.rename).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 2/ }), { detail: 1 });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('74');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('98');
+  });
+
+  it('adds times to repeated own mark names and retains the existing names for other marks', async () => {
+    vi.useFakeTimers();
+    await setupYoutube({
+      song: {
+        sections: [
+          { id: 'a', name: 'Verse 1', startSec: 20, endSec: 30 },
+          { id: 'b', name: 'Verse 1', startSec: 60, endSec: 70 },
+          { id: 'c', name: 'Intro', startSec: 5, endSec: 10 },
+        ].map(({ id, name, startSec, endSec }) => ({
+          id, name, range: { kind: 'time', startSec, endSec },
+          bestCleanPercent: null, exerciseId: null, fromFile: false,
+        })),
+      },
+    });
+
+    const own = within(screen.getByRole('group', { name: 'My sections' }));
+    expect(own.getAllByRole('button').map((button) => button.getAttribute('aria-label')).sort()).toEqual([
+      'Loop Intro',
+      'Loop Verse 1, 0:20 to 0:30',
+      'Loop Verse 1, 1:00 to 1:10',
+    ]);
+    const found = within(screen.getByRole('group', { name: 'Sections of the song' }));
+    expect(found.getByRole('button', { name: 'Loop Verse 1, 0:14 to 0:38' })).toBeTruthy();
+    expect(found.getByRole('button', { name: 'Loop Intro, 0:00 to 0:14' })).toBeTruthy();
   });
 
   it('A6: Stop loop in the section popover turns the loop off, while tapping the mark itself still keeps it looping', async () => {

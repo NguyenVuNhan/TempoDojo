@@ -1417,7 +1417,7 @@ export function YoutubePlayerScreen({
           Back
         </button>
         <div className="song-id">
-          <SongName title={current.title} onRename={handleRename} />
+          <SongName title={current.title} onRename={handleRename} onOpenRename={sectionChoice.endChoice} />
           <p className="song-sub">
             {/* The hint stands where the loop's times will. */}
             {!ready && !unavailable && (

@@ -7,10 +7,11 @@ const MAX_TITLE_LENGTH = 200;
 export interface SongNameProps {
   title: string;
   onRename: (title: string) => void | Promise<void>;
+  onOpenRename?: () => void;
 }
 
 /** Song heading button that opens a modal sheet to rename the song. */
-export function SongName({ title, onRename }: SongNameProps) {
+export function SongName({ title, onRename, onOpenRename }: SongNameProps) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -21,7 +22,10 @@ export function SongName({ title, onRename }: SongNameProps) {
           className="song-name-button"
           aria-label={`Rename ${title}`}
           title={title}
-          onClick={() => setOpen(true)}
+          onClick={() => {
+            onOpenRename?.();
+            setOpen(true);
+          }}
         >
           <span className="song-name-text">{title}</span>
         </button>

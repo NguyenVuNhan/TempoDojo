@@ -267,6 +267,16 @@ export function SectionStrip({
     return packOwnLanes(items, railWidth > 0 ? duration / railWidth : 0);
   }, [usable, own, duration, railWidth]);
 
+  const duplicateOwnNames = useMemo(() => {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const { name } of ownPacked.flat) {
+      if (seen.has(name)) duplicates.add(name);
+      seen.add(name);
+    }
+    return duplicates;
+  }, [ownPacked.flat]);
+
   const foundParts = useMemo(() => foundView?.parts ?? [], [foundView]);
   const hasParts = foundParts.length > 0;
   const hasMarks = Boolean(
@@ -962,7 +972,9 @@ export function SectionStrip({
                     }}
                     type="button"
                     className="section-strip-own-item"
-                    aria-label={`Loop ${item.name}`}
+                    aria-label={duplicateOwnNames.has(item.name)
+                      ? `Loop ${item.name}, ${formatTime(item.start)} to ${formatTime(item.end)}`
+                      : `Loop ${item.name}`}
                     aria-pressed={looping(item.start, item.end)}
                     onClick={(e) => handleMarkClick(e, 'own', item.flatIndex)}
                     onKeyDown={(e) => handleOwnKeyDown(e, item.flatIndex)}
