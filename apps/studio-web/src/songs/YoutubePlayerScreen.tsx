@@ -1181,17 +1181,21 @@ export function YoutubePlayerScreen({
 
   const handleClickVolumePreview = (level: number) => {
     const clamped = Math.min(100, Math.max(0, Math.round(level)));
-    if (clamped > 0) lastClickLevelRef.current = clamped;
     splitPlayerRef.current?.setClick(clamped);
   };
 
   const handleClickVolumeCommit = (level: number) => {
     const clamped = Math.min(100, Math.max(0, Math.round(level)));
-    if (clamped > 0) lastClickLevelRef.current = clamped;
     const prev = currentRef.current.mix ?? DEFAULT_MIX;
-    const next: SongMix = { ...prev, click: clamped > 0, clickLevel: clamped };
-    splitPlayerRef.current?.setClick(clamped);
-    persist({ mix: next });
+    if (clamped > 0) {
+      lastClickLevelRef.current = clamped;
+      splitPlayerRef.current?.setClick(clamped);
+      persist({ mix: { ...prev, click: true, clickLevel: clamped } });
+    } else {
+      const keepLevel = prev.clickLevel > 0 ? prev.clickLevel : lastClickLevelRef.current;
+      splitPlayerRef.current?.setClick(0);
+      persist({ mix: { ...prev, click: false, clickLevel: keepLevel } });
+    }
   };
 
   const handleMixPreview = (next: SongMix) => {

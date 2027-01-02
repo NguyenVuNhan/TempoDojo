@@ -114,9 +114,7 @@ export class ClickTrack {
           // Cosine, so the very first sample is already audible.
           const sample = Math.cos(step * t) * Math.exp((-90 * t) / this.sampleRate) * peak;
           // Eased in over a millisecond, or the step itself would be heard.
-          const duckScale = Math.min(1, vol / 0.1);
-          const music =
-            1 - DUCK * duckScale * Math.min(1, t / (this.sampleRate / 1000)) * Math.exp((-60 * t) / this.sampleRate);
+          const music = 1 - DUCK * Math.min(1, t / (this.sampleRate / 1000)) * Math.exp((-60 * t) / this.sampleRate);
           outL[i] = outL[i] * music + sample;
           outR[i] = outR[i] * music + sample;
         }

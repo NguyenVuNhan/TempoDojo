@@ -279,8 +279,13 @@ button.fill-access:focus-visible {
   gap: 6px;
   border-radius: 24px;
   background: rgb(0 0 0 / 0.92);
+  overflow: hidden;
   pointer-events: auto;
   transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.fill-metronome[data-crowded='true'] {
+  display: none;
 }
 
 .fill-metronome[data-dimmed='true'] {
@@ -397,7 +402,7 @@ button.fill-access:focus-visible {
 }
 
 .song-screen[data-docked='true'] .fill-metronome {
-  max-width: calc(100% - 2 * max(calc(72px + var(--fill-safe-left)), calc(72px + var(--fill-safe-right))));
+  max-width: calc(100% - 2 * max(calc(136px + var(--fill-safe-left)), calc(72px + var(--fill-safe-right))));
 }
 
 .song-screen[data-docked='true'] .fill-metro-slider {

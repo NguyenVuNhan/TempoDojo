@@ -183,6 +183,18 @@ describe('ClickTrack over music', () => {
     const { out, music } = over(0.5, 0);
     expect(out).toEqual(music);
   });
+
+  test('ducks the music at quiet click volumes the same as at louder volumes', () => {
+    const quiet = over(0.5, 0.05);
+    const ref = over(0.5, 0.1);
+    // 10 ms plus a quarter cycle of the 100 Hz hum so the music sits near its peak.
+    const at = SR + 441 + 110;
+    const t = at - SR;
+    const wave = Math.cos((2 * Math.PI * 1100 * t) / SR) * Math.exp((-90 * t) / SR);
+    const duckQuiet = (quiet.out[at] - quiet.click * wave) / quiet.music[at];
+    const duckRef = (ref.out[at] - ref.click * wave) / ref.music[at];
+    expect(duckQuiet).toBeCloseTo(duckRef, 4);
+  });
 });
 
 describe('Timeline', () => {

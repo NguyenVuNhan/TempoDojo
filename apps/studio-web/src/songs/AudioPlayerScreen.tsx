@@ -278,14 +278,19 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     : undefined;
   const onClickVolumePreview = (level: number) => {
     const clamped = Math.min(100, Math.max(0, Math.round(level)));
-    if (clamped > 0) lastClickLevelRef.current = clamped;
     player?.setClick(clamped);
   };
   const onClickVolumeCommit = (level: number) => {
     const clamped = Math.min(100, Math.max(0, Math.round(level)));
-    if (clamped > 0) lastClickLevelRef.current = clamped;
-    player?.setClick(clamped);
-    persist({ mix: { ...mix, click: clamped > 0, clickLevel: clamped } });
+    if (clamped > 0) {
+      lastClickLevelRef.current = clamped;
+      player?.setClick(clamped);
+      persist({ mix: { ...mix, click: true, clickLevel: clamped } });
+    } else {
+      const keepLevel = mix.clickLevel > 0 ? mix.clickLevel : lastClickLevelRef.current;
+      player?.setClick(0);
+      persist({ mix: { ...mix, click: false, clickLevel: keepLevel } });
+    }
   };
   const failure = failed && <p role="alert">{IMPORT_MESSAGES[failed]}</p>;
   const short = tooShort && <p role="status" className="deck-hint">{TOO_SHORT}</p>;
