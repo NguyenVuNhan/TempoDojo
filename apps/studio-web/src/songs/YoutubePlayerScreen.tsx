@@ -925,7 +925,7 @@ export function YoutubePlayerScreen({
     sectionChoiceRef.current?.endChoice(false);
     const range = normalizeRange({ kind: 'time', startSec: a, endSec: b }, { durationSec: clock.duration });
     if (range.kind !== 'time') return;
-    setLoopPoints(roundTenth(range.startSec), roundTenth(range.endSec));
+    setLoopPoints(range.startSec, range.endSec);
     setLoopOn(true);
   };
 
@@ -1544,7 +1544,7 @@ export function YoutubePlayerScreen({
           sheetOpen={anySheetOpen || filling}
           onLoop={handleSectionMark}
         >
-          <LoopTrack
+          <LoopTrack borders={allSections}
             length={clock.duration}
             a={pointA}
             b={pointB}

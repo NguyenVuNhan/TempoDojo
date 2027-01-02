@@ -348,7 +348,48 @@
   color: rgb(200 255 0 / 0.7);
 }
 
-/* Dragged times already appear beside Loop. */
+/* The floating tag replaces inline edge readouts on timed tracks. */
+.loop-track:has(.loop-border-tag) .loop-drag-label,
 .loop-track[data-slim='true'] .loop-drag-label {
   display: none;
+}
+
+.loop-track[data-line='true'] .loop-bracket[data-caught]::before {
+  height: 28px;
+}
+
+.loop-track[data-slim='true'] .loop-bracket[data-caught]::before {
+  height: 26px;
+}
+
+.loop-track:has(.loop-border-tag) .loop-playhead {
+  opacity: 0;
+}
+
+.loop-border-tag {
+  position: absolute;
+  z-index: 9;
+  box-sizing: border-box;
+  height: 36px;
+  padding: 0 11px;
+  border: 1px solid var(--lime-edge);
+  border-radius: var(--radius);
+  color: white;
+  background: black;
+  font: 700 16px/34px var(--font);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+}
+
+.loop-border-tag[data-caught='true'] {
+  background: var(--lime);
+  color: black;
+  border-color: var(--lime);
+}
+
+/* Keep the raised tag above the central play control on short screens. */
+.hud-screen.song-screen[data-fill='true'] > .deck:has(.loop-border-tag) {
+  z-index: 4;
 }

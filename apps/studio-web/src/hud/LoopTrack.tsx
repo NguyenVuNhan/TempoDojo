@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { bordersFor, catchBorder, type Border, type BorderSection, type Edge } from './loop-borders';
 import './loop-track.css';
 
 export interface LoopTrackProps {
@@ -28,6 +29,7 @@ export interface LoopTrackProps {
   levels?: number[];
   /** Ruler marks in track units. */
   marks: number[];
+  borders?: BorderSection[];
   describe: (edge: 'a' | 'b', value: number) => string;
   /** Commits a new loop, once per drag or key press. */
   onChange: (a: number, b: number) => void;
@@ -41,9 +43,23 @@ export interface LoopTrackProps {
   onMark?: (edge: 'a' | 'b') => void;
 }
 
-type Edge = 'a' | 'b';
+interface Motion {
+  axis: number;
+  down: number;
+  raw: number;
+  exact: boolean;
+  caught?: Border;
+}
+
+function clockText(value: number, exact = false) {
+  const ticks = Math.round(value * 10);
+  const sec = exact ? Math.floor(ticks / 10) : Math.floor(value);
+  const time = Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0');
+  return exact ? time + '.' + ticks % 10 + ' exact' : time;
+}
 
 interface Draft {
+  motion: Motion;
   ignoreTap: boolean;
   edge: Edge;
   value: number;
@@ -69,6 +85,7 @@ const keyStep = (key: string): number =>
 
 /** A press on the rail: a tap until it moves (then it scrubs) or is held still inside the loop (then it carries it). */
 interface Press {
+  motion: Motion;
   ignoreTap: boolean;
   id: number;
   startAxis: number;
@@ -117,7 +134,7 @@ function placeLabels(
 }
 
 /** The song from end to end with a playhead and draggable A/B handles. */
-export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onHeld, turned, step, minGap, levels, marks, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
+export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onHeld, turned, step, minGap, levels, marks, borders, describe, onChange, onMark, onSeek, onPreview, onDraft }: LoopTrackProps) {
   const isLine = ends !== undefined;
   const rail = useRef<HTMLDivElement>(null);
   /** The rail as it lay when the finger came down: a notice that moves it must not move what is being dragged. */
@@ -140,9 +157,19 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
   };
 
   const usable = length > 0;
-  const start = draft?.edge === 'a' ? draft.value : (a ?? 0) + offset;
-  const end = draft?.edge === 'b' ? draft.value : (b ?? length) + offset;
+  const [tag, setTag] = useState<{edge: Edge; exact: boolean; caught?: Border; y: number} | null>(null);
+  const caught = tag?.caught;
+  const start = caught?.edge === 'a' ? caught.time : draft?.edge === 'a' ? draft.value : (a ?? 0) + offset;
+  const end = caught?.edge === 'b' ? caught.time : draft?.edge === 'b' ? draft.value : (b ?? length) + offset;
   const drafting = draft?.moved === true || offset !== 0;
+  const [hint, setHint] = useState(false);
+  useEffect(() => {
+    setHint(false);
+    if (caught?.time === undefined) return;
+    const timer = window.setTimeout(() => setHint(true), 900);
+    return () => window.clearTimeout(timer);
+  }, [caught?.time, caught?.edge]);
+
   const showLabelA = (draft?.edge === 'a' && draft.moved) || carrying;
   const showLabelB = (draft?.edge === 'b' && draft.moved) || carrying;
   const labelAText = showLabelA ? `A ${describe('a', start)}` : '';
@@ -167,8 +194,8 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
     setRailSize(box ? (turned ? box.height : box.width) : 0);
   };
 
-  const clampEdge = (edge: Edge, raw: number) => {
-    const snapped = Math.round(raw / step) * step;
+  const clampEdge = (edge: Edge, raw: number, exact = false) => {
+    const snapped = exact ? Math.round(raw * 10) / 10 : Math.round(raw / step) * step;
     return edge === 'a' ? Math.max(0, Math.min(end - minGap, snapped)) : Math.min(length, Math.max(start + minGap, snapped));
   };
 
@@ -184,6 +211,36 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
 
   const timeAt = (axis: number) => Math.max(0, Math.min(length, valueAt(axis)));
 
+  const targets = (edge: Edge) => bordersFor(borders ?? [], edge,
+    edge === 'a' ? 0 : start + minGap, edge === 'a' ? end - minGap : length);
+
+  const vertical = (e: PointerEvent<HTMLDivElement>) => turned ? -e.clientX : e.clientY;
+  const begin = (e: PointerEvent<HTMLDivElement>): Motion => ({
+    axis: pointerAxis(e), down: vertical(e), raw: 0, exact: false,
+  });
+
+  // Accumulate unrounded travel. Switching sensitivity anchors at the displayed point.
+  function travel(e: PointerEvent<HTMLDivElement>, motion: Motion, base: Record<Edge, number>,
+    displayedDelta: number, candidates: Border[], edge: Edge) {
+    const axis = pointerAxis(e);
+    const up = motion.down - vertical(e);
+    const exact = e.shiftKey || up >= (motion.exact ? 44 : 60);
+    if (exact !== motion.exact) motion.raw = displayedDelta;
+    motion.exact = exact;
+    motion.raw += (valueAt(axis) - valueAt(motion.axis)) / (exact ? 4 : 1);
+    motion.axis = axis;
+    const box = held.current;
+    const size = box ? (turned ? box.height : box.width) : 0;
+    const hit = exact || !size ? undefined : catchBorder(
+      { a: base.a + motion.raw, b: base.b + motion.raw }, size / length, candidates, motion.caught);
+    if (hit && (hit.time !== motion.caught?.time || hit.edge !== motion.caught.edge)) {
+      navigator.vibrate?.(8);
+    }
+    motion.caught = hit;
+    setTag({ edge: hit?.edge ?? edge, caught: hit, exact, y: vertical(e) });
+    return hit ? hit.time - base[hit.edge] : motion.raw;
+  }
+
   const commit = (edge: Edge, value: number) => onChange(edge === 'a' ? value : start, edge === 'b' ? value : end);
 
   const finishPress = (e: PointerEvent<HTMLDivElement>, cancel = false) => {
@@ -192,13 +249,18 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
     press.current = null;
     onHeld?.(false);
     window.clearTimeout(p.hold);
+    setTag(null);
     setOffset(0);
     setCarrying(false);
     setScrub(null);
     if (p.mode === 'scrub') onPreview?.(null);
     if (cancel || (p.ignoreTap && p.mode === 'tap')) return;
     if (p.mode !== 'move') onSeek?.(timeAt(pointerAxis(e)));
-    else if (p.offset && a !== null && b !== null) onChange(a + p.offset, b + p.offset);
+    else if (p.offset && a !== null && b !== null) {
+      // Preserve the actual border even if subtracting and adding the offset loses precision.
+      const hit = p.motion.caught;
+      onChange(hit?.edge === 'a' ? hit.time : a + p.offset, hit?.edge === 'b' ? hit.time : b + p.offset);
+    }
   };
 
   const handle = (edge: Edge) => {
@@ -207,11 +269,14 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
     const cancel = (e: PointerEvent<HTMLDivElement>) => {
       const d = draftRef.current;
       if (d?.edge !== edge || d.pointer !== e.pointerId) return;
+      setTag(null);
       setDraft(null);
       onHeld?.(false);
       if (d.moved) onPreview?.(null);
     };
+    const at = borders && targets(edge).find(t => Math.abs(t.time - value) < 1e-9);
     return {
+      'data-caught': caught?.edge === edge || undefined,
       role: 'slider',
       tabIndex: usable ? 0 : -1,
       'data-set': isSet,
@@ -219,7 +284,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
       'aria-valuemin': edge === 'a' ? 0 : Math.min(length, start + minGap),
       'aria-valuemax': edge === 'a' ? Math.max(0, end - minGap) : length,
       'aria-valuenow': value,
-      'aria-valuetext': !isSet ? 'Not set' : describe(edge, value),
+      'aria-valuetext': !isSet ? 'Not set' : at ? at.text + ' ' + clockText(at.time) : describe(edge, value),
       'aria-disabled': !usable,
       onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
         e.stopPropagation();
@@ -228,7 +293,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
         captureRail();
         const startAxis = pointerAxis(e);
         setDraft({
-          edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value,
+          motion: begin(e), edge, value, pointer: e.pointerId, startAxis, grab: valueAt(startAxis) - value,
           moved: false, ignoreTap: e.defaultPrevented,
         });
       },
@@ -236,14 +301,21 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
         const d = draftRef.current;
         if (d?.edge !== edge || d.pointer !== e.pointerId) return;
         const axis = pointerAxis(e);
-        if (!d.moved && Math.abs(axis - d.startAxis) < TAP_SLOP) return;
-        const next = clampEdge(edge, valueAt(axis) - d.grab);
+        if (!d.moved && Math.abs(axis - d.startAxis) < TAP_SLOP &&
+            !(borders && d.motion.down - vertical(e) >= 60)) return;
+        const base = edge === 'a' ? a ?? 0 : b ?? length;
+        const motion = { ...d.motion };
+        const raw = borders
+          ? base + travel(e, motion, {a: base, b: base}, d.value - base, targets(edge), edge)
+          : valueAt(axis) - d.grab;
+        const next = motion.caught?.time ?? clampEdge(edge, raw, motion.exact);
         if (!d.moved || next !== d.value) onPreview?.(next);
-        setDraft({ ...d, moved: true, value: next });
+        setDraft({ ...d, motion, moved: true, value: next });
       },
       onPointerUp: (e: PointerEvent<HTMLDivElement>) => {
         const d = draftRef.current;
         if (d?.edge !== edge || d.pointer !== e.pointerId) return;
+        setTag(null);
         setDraft(null);
         onHeld?.(false);
         if (d.moved) onPreview?.(null);
@@ -257,6 +329,15 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
         if (e.key === 'Enter' && usable && onMark) {
           e.preventDefault();
           onMark(edge);
+          return;
+        }
+        if (usable && borders?.length && (e.key === 'PageUp' || e.key === 'PageDown')) {
+          e.preventDefault();
+          e.stopPropagation();
+          const direction = e.key === 'PageUp' ? 1 : -1;
+          const next = targets(edge).map(t => t.time).filter(t => direction * (t - value) > 1e-9)
+            .sort((x,y) => direction * (x-y))[0];
+          if (next !== undefined) commit(edge, next);
           return;
         }
         const by = keyStep(e.key);
@@ -368,6 +449,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
           e.currentTarget.setPointerCapture?.(e.pointerId);
           captureRail();
           const p: Press = {
+            motion: begin(e),
             id: e.pointerId, startAxis: pointerAxis(e), mode: 'tap', offset: 0, ignoreTap: e.defaultPrevented,
           };
           press.current = p;
@@ -395,7 +477,12 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
             return;
           }
           if (a === null || b === null) return;
-          const delta = Math.round((valueAt(axis) - valueAt(p.startAxis)) / step) * step;
+          const span = b - a;
+          const raw = borders ? travel(e, p.motion, {a,b}, p.offset, [
+            ...bordersFor(borders, 'a', 0, length - span),
+            ...bordersFor(borders, 'b', span, length),
+          ], 'a') : valueAt(axis) - valueAt(p.startAxis);
+          const delta = p.motion.caught ? raw : p.motion.exact ? Math.round(raw * 10) / 10 : Math.round(raw / step) * step;
           p.offset = Math.max(-a, Math.min(length - b, delta));
           setOffset(p.offset);
         }}
@@ -471,6 +558,11 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
             {describe('a', scrub)}
           </span>
         )}
+        {tag && held.current && (
+          <DragTag box={held.current} turned={turned} slim={slim} finger={tag.y}
+            value={tag.edge === 'a' ? start : end} length={length} exact={tag.exact}
+            caught={caught} hint={hint} />
+        )}
         {showLabelA && (
           <span
             ref={labelARef}
@@ -501,4 +593,27 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
       )}
     </div>
   );
+}
+
+function DragTag({box, turned, slim, finger, value, length, exact, caught, hint}: {
+  box: DOMRect; turned?: boolean; slim?: boolean; finger: number; value: number;
+  length: number; exact: boolean; caught?: Border; hint: boolean;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const width = turned ? window.innerHeight : window.innerWidth;
+  const height = turned ? window.innerWidth : window.innerHeight;
+  const x = turned ? box.top : box.left;
+  const y = turned ? -box.right : box.top;
+  const bottom = turned ? 0 : height;
+  const center = (turned ? box.height : box.width) * value / length;
+  const base = slim ? bottom - 106 : y - 44;
+  const top = Math.max(bottom - height + 8, Math.min(base, exact ? finger - 44 : base) - 36);
+  useLayoutEffect(() => {
+    const label = ref.current!;
+    label.style.left = Math.max(8-x, Math.min(width-8-x-label.offsetWidth, center-label.offsetWidth/2)) + 'px';
+  });
+  return <span ref={ref} aria-hidden="true" className="loop-border-tag" data-caught={!!caught}
+    style={{top: top-y, maxWidth: width-16}}>
+    {caught ? caught.text + ' ' + (hint ? 'Pull up for exact' : clockText(value)) : clockText(value,exact)}
+  </span>;
 }

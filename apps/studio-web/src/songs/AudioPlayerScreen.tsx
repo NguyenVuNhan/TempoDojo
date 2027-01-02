@@ -237,7 +237,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   }
   function mark(edge: 'a' | 'b') {
     sectionChoiceRef.current?.endChoice(false);
-    const t = player?.time() ?? 0;
+    const t = Math.round((player?.time() ?? 0) * 10) / 10;
     const other = edge === 'a' ? b : (a ?? 0);
     if (other === null) setFirst(t);
     else if (Math.abs(t - other) < 1 - 1e-9) setTooShort(true);
@@ -409,9 +409,9 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
             onChooseSection={sectionChoice.tapSection} onEndChoice={sectionChoice.endChoice}
             sheetOpen={sheet !== null || filling}
             onLoop={chooseSection}>
-            <LoopTrack lit={lit} onHeld={setTrackHeld} slim={filling} turned={fill.turned} length={duration} position={time} a={a} b={b} loopOn={loopOn}
+            <LoopTrack borders={allSections} lit={lit} onHeld={setTrackHeld} slim={filling} turned={fill.turned} length={duration} position={time} a={a} b={b} loopOn={loopOn}
               ends={{ now: formatTime(time), total: formatTime(duration) }}
-              step={0.01} minGap={1} marks={filling ? parts.map((part) => part.startSec) : []} describe={(_, t) => t.toFixed(2) + ' s'}
+              step={0.5} minGap={1} marks={filling ? parts.map((part) => part.startSec) : []} describe={(_, t) => t.toFixed(2) + ' s'}
               onChange={loop} onDraft={setDraft} onMark={mark} onSeek={(t) => {
                 if (active && (t < active.startSec || t >= active.endSec)) enable(false);
                 seek(t);
