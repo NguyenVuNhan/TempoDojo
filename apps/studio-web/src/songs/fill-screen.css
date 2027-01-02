@@ -263,6 +263,144 @@ button.fill-access:focus-visible {
   background: rgb(0 0 0 / 0.85);
 }
 
+/* Top-center metronome group: [Icon] [BPM] [Volume], on the same line as All settings. */
+.fill-metronome {
+  grid-area: stage;
+  position: absolute;
+  z-index: 2;
+  top: calc(14px + var(--fill-safe-top));
+  left: 50%;
+  transform: translateX(-50%);
+  height: 48px;
+  max-width: calc(100% - 2 * max(calc(136px + var(--fill-safe-left)), calc(72px + var(--fill-safe-right))));
+  padding: 0 10px 0 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 24px;
+  background: rgb(0 0 0 / 0.92);
+  overflow: hidden;
+  pointer-events: auto;
+  transition: opacity 220ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.song-screen[data-docked='true'] .fill-metronome {
+  display: none;
+}
+
+.fill-metronome[data-dimmed='true'] {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease-in;
+}
+
+.fill-metro-toggle {
+  position: relative;
+  flex: none;
+  width: 48px;
+  height: 48px;
+  min-width: 48px;
+  min-height: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 24px;
+  background: transparent;
+  color: var(--fg);
+  cursor: pointer;
+}
+
+.fill-metro-toggle .fill-face {
+  width: 40px;
+  min-width: 40px;
+  height: 32px;
+  padding: 0;
+  border-radius: 16px;
+}
+
+.fill-metro-toggle svg {
+  width: 20px;
+  height: 20px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.fill-metro-toggle[aria-checked='true'] .fill-face {
+  border-color: var(--lime);
+  background: var(--lime);
+  color: #000;
+}
+
+.fill-metro-bpm {
+  flex: none;
+  width: 3.4ch;
+  color: var(--fg);
+  font: 700 1rem/1 var(--font);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: nowrap;
+  user-select: none;
+}
+
+.fill-metro-slider {
+  --fill: 0%;
+  position: relative;
+  flex: 1 1 98px;
+  width: 98px;
+  min-width: 62px;
+  max-width: 112px;
+  height: 48px;
+  min-height: 44px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  touch-action: none;
+  cursor: pointer;
+  border-radius: var(--radius);
+}
+
+.fill-metro-track {
+  position: relative;
+  width: 100%;
+  height: 4px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 0.24);
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.fill-metro-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: var(--fill);
+  background: var(--lime);
+}
+
+.fill-metro-thumb {
+  position: absolute;
+  top: 50%;
+  left: calc(9px + (100% - 18px) * var(--fill-ratio, 0));
+  width: 18px;
+  height: 18px;
+  transform: translate(-50%, -50%);
+  border: 2px solid #000;
+  border-radius: 50%;
+  background: var(--lime);
+  pointer-events: none;
+}
+
+.fill-metro-slider[data-muted='true'] .fill-metro-fill {
+  background: var(--lime-edge);
+}
+
+.fill-metro-slider[data-muted='true'] .fill-metro-thumb {
+  background: var(--lime-edge);
+}
+
 .fill-time {
   z-index: 2;
   padding: 0 10px;
@@ -443,6 +581,7 @@ button.fill-access:focus-visible {
 /* Leave the player clear before the song starts and during a standstill.
    Exit remains available next to the top edge, away from the advert row. */
 .song-screen[data-waiting='true'] > .deck,
+.song-screen[data-waiting='true'] .fill-metronome,
 .song-screen[data-waiting='true'] .fill-left > :is(.fill-time, .fill-now, .fill-loop) {
   visibility: hidden;
 }
@@ -505,7 +644,7 @@ button.fill-access:focus-visible {
   transition: opacity 160ms ease-in;
 }
 
-:is(.fill-btn, .fill-now, .fill-list button, button.fill-access):focus-visible {
+:is(.fill-btn, .fill-now, .fill-list button, button.fill-access, .fill-metro-toggle, .fill-metro-slider):focus-visible {
   outline: 3px solid var(--lime);
   outline-offset: 0;
 }
@@ -700,6 +839,7 @@ button.fill-access:focus-visible {
   .fill-loop,
   .fill-time,
   .fill-scrim,
+  .fill-metronome,
   .hud-screen.song-screen[data-fill='true'] > .deck {
     transition: none !important;
   }

@@ -101,18 +101,34 @@ describe('FillBar', () => {
     expect(props.onLoop).toHaveBeenCalledWith(true);
   });
 
-  it('has no Drums without its props and puts the Click switch there when given', () => {
+  it('has no Drums without its props and places the Click switch in the top metronome group when given', () => {
     const { container, rerender } = render(<FillBar {...baseProps({ drums: undefined, onDrums: undefined })} />);
     expect(screen.queryByRole('button', { name: 'Drums' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Click' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Click' })).toBeNull();
 
-    const onClickTrack = vi.fn();
-    rerender(<FillBar {...baseProps({ drums: undefined, onDrums: undefined, click: true, onClickTrack })} />);
-    const click = within(container.querySelector('.fill-right') as HTMLElement).getByRole('button', { name: 'Click' });
-    expect(click.getAttribute('aria-pressed')).toBe('true');
+    const onToggle = vi.fn();
+    rerender(
+      <FillBar
+        {...baseProps({
+          drums: undefined,
+          onDrums: undefined,
+          metronome: {
+            on: true,
+            bpm: 120,
+            volume: 60,
+            onToggle,
+            onPreviewVolume: vi.fn(),
+            onCommitVolume: vi.fn(),
+          },
+        })}
+      />,
+    );
+    expect(within(container.querySelector('.fill-right') as HTMLElement).queryByRole('button', { name: 'Click' })).toBeNull();
+    const click = within(container.querySelector('.fill-metronome') as HTMLElement).getByRole('switch', { name: 'Click' });
+    expect(click.getAttribute('aria-checked')).toBe('true');
     expect(click.querySelector('.fill-off')).toBeNull();
     fireEvent.click(click);
-    expect(onClickTrack).toHaveBeenCalledWith(false);
+    expect(onToggle).toHaveBeenCalledOnce();
   });
 
   it('renders count in the right strip and notice in the left strip beside the video', () => {

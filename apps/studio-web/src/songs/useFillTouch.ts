@@ -7,7 +7,7 @@ export const HIDE_MS = 3000,
 
 /** The part of the picture on each side where a double tap skips. */
 const SIDE = 0.35;
-const LOWER_BUTTONS = '.fill-now, .fill-loop button, .fill-btn--toggle, .fill-btn--exit';
+const LOWER_BUTTONS = '.fill-now, .fill-loop button, .fill-btn--toggle, .fill-btn--exit, .fill-metronome';
 
 export interface FillTouchOptions {
   playing: boolean;
