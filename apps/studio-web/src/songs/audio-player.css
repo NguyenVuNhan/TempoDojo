@@ -194,6 +194,11 @@
   margin-top: calc(14px + var(--fill-safe-top));
 }
 
+/* Clear the 48px metronome group (top 14px + 48px) with an 8px gap. */
+.song-screen.local-recording[data-fill]:has(> .fill-metronome) .audio-clock {
+  margin-top: calc(70px + var(--fill-safe-top));
+}
+
 .song-screen.local-recording[data-fill] .audio-details {
   grid-row: 3;
   margin-bottom: calc(92px + var(--fill-safe-bottom));

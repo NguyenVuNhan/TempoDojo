@@ -28,6 +28,8 @@ export class ClickTrack {
   private frames: Int32Array = new Int32Array(0);
   private downs: Uint8Array = new Uint8Array(0);
   private volume = 0;
+  private targetVolume = 0;
+  private readonly rampStep: number;
   /** Mean square of the music, smoothed. */
   private loudness = 0;
   private outFrame = 0;
@@ -47,6 +49,7 @@ export class ClickTrack {
     this.inputLatency = inputLatency;
     this.outputLatency = outputLatency;
     this.length = Math.round(sampleRate * 0.04);
+    this.rampStep = 1 / Math.max(1, Math.round(sampleRate * 0.004));
   }
 
   /** Beat positions in song frames, ascending. */
@@ -56,11 +59,13 @@ export class ClickTrack {
   }
 
   setVolume(volume: number): void {
-    this.volume = volume;
+    this.targetVolume = volume;
+    if (this.outFrame === 0) this.volume = volume;
   }
 
   reset(): void {
     this.head = this.tail = this.outFrame = this.loudness = 0;
+    this.volume = this.targetVolume;
     this.voiceStart.fill(-Infinity);
   }
 
@@ -84,17 +89,28 @@ export class ClickTrack {
       this.nextVoice = (this.nextVoice + 1) % VOICES;
     }
     this.listen(outL, outR);
-    if (this.volume > 0) {
+    if (this.volume > 0 || this.targetVolume > 0) {
       const lift = Math.min(MAX_LIFT, Math.max(1, Math.sqrt(this.loudness) / QUIET));
+      const ramp = this.volume !== this.targetVolume;
+      const blockStartVol = this.volume;
       for (let v = 0; v < VOICES; v++) {
         const start = this.voiceStart[v] - this.outFrame;
         if (start >= n || start + this.length <= 0) continue;
         // One loudness for the whole click, set where it begins.
         if (start >= 0) this.voiceLift[v] = lift;
-        const peak = Math.min(MAX_PEAK, this.volume * 0.5 * this.voiceLift[v]);
         const step = (2 * Math.PI * (this.voiceDown[v] ? 1760 : 1100)) / this.sampleRate;
-        for (let i = Math.max(0, start); i < Math.min(n, start + this.length); i++) {
+        const iStart = Math.max(0, start);
+        const iEnd = Math.min(n, start + this.length);
+        for (let i = iStart; i < iEnd; i++) {
+          let vol = blockStartVol;
+          if (ramp) {
+            const delta = this.targetVolume - blockStartVol;
+            const moved = Math.min(Math.abs(delta), (i + 1) * this.rampStep);
+            vol = blockStartVol + Math.sign(delta) * moved;
+          }
+          if (vol <= 0) continue;
           const t = i - start;
+          const peak = Math.min(MAX_PEAK, vol * 0.5 * this.voiceLift[v]);
           // Cosine, so the very first sample is already audible.
           const sample = Math.cos(step * t) * Math.exp((-90 * t) / this.sampleRate) * peak;
           // Eased in over a millisecond, or the step itself would be heard.
@@ -102,6 +118,11 @@ export class ClickTrack {
           outL[i] = outL[i] * music + sample;
           outR[i] = outR[i] * music + sample;
         }
+      }
+      if (ramp) {
+        const delta = this.targetVolume - blockStartVol;
+        const moved = Math.min(Math.abs(delta), n * this.rampStep);
+        this.volume = blockStartVol + Math.sign(delta) * moved;
       }
     }
     this.outFrame += n;

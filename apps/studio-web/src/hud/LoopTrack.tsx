@@ -615,7 +615,7 @@ function DragTag({box, turned, slim, finger, value, length, exact, caught, hint}
     const label = ref.current!;
     label.style.left = Math.max(8-x, Math.min(width-8-x-label.offsetWidth, center-label.offsetWidth/2)) + 'px';
   });
-  return <span ref={ref} aria-hidden="true" className="loop-border-tag" data-caught={!!caught}
+  return <span ref={ref} aria-hidden="true" className="loop-border-tag" data-caught={!!caught} data-exact={exact}
     style={{top: top-y, maxWidth: width-16}}>
     {caught ? caught.text + ' ' + (hint ? 'Pull up for exact' : clockText(value)) : clockText(value,exact)}
   </span>;

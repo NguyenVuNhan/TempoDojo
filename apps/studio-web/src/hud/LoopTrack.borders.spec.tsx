@@ -98,9 +98,9 @@ it.each([false, true])('pulls up for quarter speed until below 44px, turned %s',
   move(200);
   move(200, 60);
   move(216, 44);
-  expect(screen.getByText(/0:20.6 exact/)).toBeTruthy();
+  expect(screen.getByText(/0:20.6 exact/).getAttribute('data-exact')).toBe('true');
   move(216, 43);
-  expect(screen.getByText(/Verse starts/)).toBeTruthy();
+  expect(screen.getByText(/Verse starts/).getAttribute('data-exact')).toBe('false');
 });
 
 it('supports Shift and keeps half-second steps without sections', () => {

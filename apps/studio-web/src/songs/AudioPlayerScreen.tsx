@@ -183,7 +183,9 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const oneSec = preview ? preview.oneSec : current.audio.oneSec;
   const { countIn } = current.audio;
   const grid = useMemo(() => audioBeats({ ...opened, bpm, audio: { ...opened.audio, oneSec } }), [opened, bpm, oneSec]);
-  const click = !!grid.length && (!!preview || mix.click);
+  const click = !!grid.length && (!!preview || (mix.click && mix.clickLevel > 0));
+  const lastClickLevelRef = useRef(mix.clickLevel > 0 ? mix.clickLevel : DEFAULT_MIX.clickLevel);
+  if (mix.clickLevel > 0) lastClickLevelRef.current = mix.clickLevel;
   useEffect(() => player?.setGrid(grid, bpm, countIn), [player, grid, bpm, countIn]);
   useEffect(() => player?.setClick(click ? mix.clickLevel : 0), [player, click, mix.clickLevel]);
   useEffect(() => player?.setRate(rate), [player, rate]);
@@ -313,9 +315,26 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   const onClickTrack = grid.length
     ? (on: boolean) => {
         sectionChoiceRef.current.endChoice(false);
-        persist({ mix: { ...mix, click: on } });
+        const clickLevel = on && !(mix.clickLevel > 0) ? lastClickLevelRef.current : mix.clickLevel;
+        persist({ mix: { ...mix, click: on, clickLevel } });
       }
     : undefined;
+  const onClickVolumePreview = (level: number) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(level)));
+    player?.setClick(clamped);
+  };
+  const onClickVolumeCommit = (level: number) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(level)));
+    if (clamped > 0) {
+      lastClickLevelRef.current = clamped;
+      player?.setClick(clamped);
+      persist({ mix: { ...mix, click: true, clickLevel: clamped } });
+    } else {
+      const keepLevel = mix.clickLevel > 0 ? mix.clickLevel : lastClickLevelRef.current;
+      player?.setClick(0);
+      persist({ mix: { ...mix, click: false, clickLevel: keepLevel } });
+    }
+  };
   const failure = failed && <p role="alert">{IMPORT_MESSAGES[failed]}</p>;
   const short = tooShort && <p role="status" className="deck-hint">{TOO_SHORT}</p>;
   // A choice in the list does what the section's mark does: pressed again, the song goes on.
@@ -436,7 +455,15 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         {filling ? <FillBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
           loopText={fillLoopLabel?.text} loopDescription={fillLoopLabel?.description} onRemoveLoop={a !== null ? clearLoop : undefined}
           touch="ours" turned={fill.turned} held={trackHeld} editing={draft !== null} onPick={setLit} onSkip={duration > 0 ? skip : undefined}
-          click={click} onClickTrack={onClickTrack} onExit={fill.exit} onSettings={() => setSheet('all')}
+          metronome={grid.length && sheet !== 'sections' ? {
+            on: click,
+            bpm: bpm ? Math.round(bpm * rate) : null,
+            volume: mix.clickLevel,
+            onToggle: () => onClickTrack?.(!click),
+            onPreviewVolume: onClickVolumePreview,
+            onCommitVolume: onClickVolumeCommit,
+          } : undefined}
+          onExit={fill.exit} onSettings={() => setSheet('all')}
           points={{ a, b }} onMark={player ? mark : undefined} onUndoLoop={undoLoop} percent={percent}
           notice={failure || short || undefined} sections={allSections} time={time} duration={duration}
           loop={active && { start: active.startSec, end: active.endSec }} onSection={chooseSection}

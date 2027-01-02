@@ -218,10 +218,10 @@ it('fills the screen without drums or a sheet and leaves with the same player', 
 it('switches the click from the fullscreen bar once a beat is set', async () => {
   const { player, saved } = await setup(beat);
   press('Fill screen');
-  const click = screen.getByRole('button', { name: 'Click' });
-  expect(click.getAttribute('aria-pressed')).toBe('false');
+  const click = screen.getByRole('switch', { name: 'Click' });
+  expect(click.getAttribute('aria-checked')).toBe('false');
   fireEvent.click(click);
-  expect(click.getAttribute('aria-pressed')).toBe('true');
+  expect(click.getAttribute('aria-checked')).toBe('true');
   expect(player.setClick).toHaveBeenLastCalledWith(DEFAULT_MIX.clickLevel);
   expect((await saved())?.mix?.click).toBe(true);
 });

@@ -1180,13 +1180,41 @@ export function YoutubePlayerScreen({
     splitRef.current?.onDrums(on);
   };
 
+  const lastClickLevelRef = useRef(
+    (current.mix?.clickLevel ?? DEFAULT_MIX.clickLevel) > 0
+      ? (current.mix?.clickLevel ?? DEFAULT_MIX.clickLevel)
+      : DEFAULT_MIX.clickLevel,
+  );
+  if ((current.mix?.clickLevel ?? 0) > 0) {
+    lastClickLevelRef.current = current.mix!.clickLevel;
+  }
+
   const handleClickTrack = (on: boolean) => {
     sectionChoiceRef.current?.endChoice(false);
     const prev = currentRef.current.mix ?? DEFAULT_MIX;
-    const clickLevel = on && !(prev.clickLevel > 0) ? DEFAULT_MIX.clickLevel : prev.clickLevel;
+    const clickLevel = on && !(prev.clickLevel > 0) ? lastClickLevelRef.current : prev.clickLevel;
     const next: SongMix = { ...prev, click: on, clickLevel };
     splitPlayerRef.current?.setClick(on ? clickLevel : 0);
     persist({ mix: next });
+  };
+
+  const handleClickVolumePreview = (level: number) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(level)));
+    splitPlayerRef.current?.setClick(clamped);
+  };
+
+  const handleClickVolumeCommit = (level: number) => {
+    const clamped = Math.min(100, Math.max(0, Math.round(level)));
+    const prev = currentRef.current.mix ?? DEFAULT_MIX;
+    if (clamped > 0) {
+      lastClickLevelRef.current = clamped;
+      splitPlayerRef.current?.setClick(clamped);
+      persist({ mix: { ...prev, click: true, clickLevel: clamped } });
+    } else {
+      const keepLevel = prev.clickLevel > 0 ? prev.clickLevel : lastClickLevelRef.current;
+      splitPlayerRef.current?.setClick(0);
+      persist({ mix: { ...prev, click: false, clickLevel: keepLevel } });
+    }
   };
 
   const handleMixPreview = (next: SongMix) => {
@@ -1628,6 +1656,18 @@ export function YoutubePlayerScreen({
           onRemoveLoop={pointA !== null && !unavailable ? clearLoop : undefined}
           drums={drums}
           onDrums={split ? handleDrums : undefined}
+          metronome={
+            hasBeats && !sectionsOpen
+              ? {
+                  on: clickOn,
+                  bpm: headBaseBpm !== null ? Math.round(headBaseBpm * effectiveRate) : null,
+                  volume: mix.clickLevel,
+                  onToggle: () => handleClickTrack(!clickOn),
+                  onPreviewVolume: handleClickVolumePreview,
+                  onCommitVolume: handleClickVolumeCommit,
+                }
+              : undefined
+          }
           onExit={fill.exit}
           viewButton={viewButton}
           onSettings={() => {

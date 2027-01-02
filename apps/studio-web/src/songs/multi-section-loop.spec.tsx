@@ -117,6 +117,50 @@ describe('Multi-section looping integration (Tests 3, 9, 10, 11 + Review A regre
     vi.restoreAllMocks();
   });
 
+  it.each(['switch', 'slider', 'keyboard'])('ends the choice on metronome %s input without changing the loop', async (input) => {
+    vi.useFakeTimers();
+    await setupYoutube();
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+    await act(async () => vi.advanceTimersByTime(400));
+    const list = screen.getByRole('group', { name: 'Sections' });
+    for (const name of [/Verse 1/, /Chorus 1/]) {
+      fireEvent.click(within(list).getByRole('button', { name }), { detail: 1 });
+      await act(async () => vi.advanceTimersByTime(400));
+    }
+    expect(list.isConnected).toBe(true);
+    const volume = screen.getByRole('slider', { name: 'Click volume' });
+    if (input === 'switch') fireEvent.click(screen.getByRole('switch', { name: 'Click' }));
+    else if (input === 'slider') fireEvent.pointerDown(volume, { button: 0, pointerId: 1 });
+    else fireEvent.keyDown(volume, { key: 'ArrowRight' });
+    expect(list.isConnected).toBe(false);
+    if (input === 'slider') fireEvent.pointerUp(volume, { pointerId: 1 });
+    if (input === 'keyboard') fireEvent.keyUp(volume, { key: 'ArrowRight' });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('14');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
+  });
+
+  it('yields to an overlapping section list and returns when the list fits or closes', async () => {
+    vi.useFakeTimers();
+    await setupYoutube();
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    const group = document.querySelector<HTMLElement>('.fill-metronome')!;
+    let left = 250;
+    const original = HTMLElement.prototype.getBoundingClientRect;
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      if (this === group) return new DOMRect(left, 14, 220, 48);
+      if (this.matches('.fill-list')) return new DOMRect(16, 14, 292, 340);
+      return original.call(this);
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+    expect(group.style.visibility).toBe('hidden');
+    fireEvent.click(document.querySelector('.fill-away')!);
+    expect(group.style.visibility).toBe('');
+    left = 340;
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+    expect(group.style.visibility).toBe('');
+  });
+
   it('Test 3: extending calls no seek while inside, seeks once to A while outside, and neither starts nor stops an active count-in', async () => {
     vi.useFakeTimers({ now: 10_000 });
     const { player, engine } = await setupYoutube();
