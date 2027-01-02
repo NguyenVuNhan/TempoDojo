@@ -44,6 +44,7 @@ import { useStem } from '../stem/useStem';
 import { TodayScreen } from '../today/TodayScreen';
 import { StatusSlot } from '../hud/StatusLine';
 import { ModeBar } from './ModeBar';
+import { PanelWait } from './PanelWait';
 import { useLastTab } from './useLastTab';
 import './app.css';
 
@@ -95,9 +96,27 @@ function getDefaultDeps(): AppDeps {
 export function App({ deps }: { deps?: AppDeps }) {
   const resolved = useMemo(() => deps ?? getDefaultDeps(), [deps]);
   const [tab, setTabState] = useLastTab(resolved.kv);
-  const [open, setOpen] = useState<Exercise | null>(null);
   // Bumped after a backup import so every screen re-reads storage.
   const [generation, setGeneration] = useState(0);
+  const update = useUpdate(resolved.registerSW);
+  const stem = useStem(resolved.kv, resolved.stemApi ?? null);
+  return (
+    <Session key={generation} resolved={resolved} tab={tab} setTabState={setTabState}
+      update={update} stem={stem} onImported={() => setGeneration((g) => g + 1)} />
+  );
+}
+
+// A restore can reuse every song and exercise ID. Drop the players, split checks
+// and cached progress together, keeping device settings and navigation.
+function Session({ resolved, tab, setTabState, update, stem, onImported }: {
+  resolved: AppDeps;
+  tab: ReturnType<typeof useLastTab>[0];
+  setTabState: ReturnType<typeof useLastTab>[1];
+  update: ReturnType<typeof useUpdate>;
+  stem: ReturnType<typeof useStem>;
+  onImported: () => void;
+}) {
+  const [open, setOpen] = useState<Exercise | null>(null);
   const { record: logTransport } = usePracticeLog(resolved.events);
   // Whatever is playing (metronome, exercise or song), from the last transport event; updates wait for Stop.
   const [playing, setPlaying] = useState(false);
@@ -109,14 +128,13 @@ export function App({ deps }: { deps?: AppDeps }) {
     [logTransport],
   );
   const [statusSlot, setStatusSlot] = useState<HTMLElement | null>(null);
-  const update = useUpdate(resolved.registerSW);
   const metronomeDeps = useMemo(
     () => ({ engine: resolved.engine, repo: resolved.presets }),
     [resolved.engine, resolved.presets],
   );
   const ladderRepos = useMemo(
-    () => ({ progress: resolved.progress, prefs: resolved.prefs, generation }),
-    [resolved.progress, resolved.prefs, generation],
+    () => ({ progress: resolved.progress, prefs: resolved.prefs }),
+    [resolved.progress, resolved.prefs],
   );
   const ladder = useLadder(ladderRepos);
 
@@ -124,8 +142,8 @@ export function App({ deps }: { deps?: AppDeps }) {
   const playersRef = useRef(players);
   playersRef.current = players;
   const songRepos = useMemo(
-    () => ({ songs: resolved.songs, files: resolved.files, audio: resolved.audio, usage: resolved.usage, generation }),
-    [resolved.songs, resolved.files, resolved.audio, resolved.usage, generation],
+    () => ({ songs: resolved.songs, files: resolved.files, sheets: resolved.sheets, audio: resolved.audio, usage: resolved.usage }),
+    [resolved.songs, resolved.files, resolved.sheets, resolved.audio, resolved.usage],
   );
   const probe = useCallback(
     async (bytes: Uint8Array) => (playersRef.current ?? (await loadDefaultPlayers())).probeScore(bytes),
@@ -149,15 +167,22 @@ export function App({ deps }: { deps?: AppDeps }) {
       setSongRemoved(true);
     }
   }, [openAudioRemoved]);
-  const stem = useStem(resolved.kv, resolved.stemApi ?? null);
-  const splits = useSplits(library, stem, tab === 'songs' && !openSong);
+  const splits = useSplits(library, stem, library.loaded && tab === 'songs' && !openSong);
+  const [playersFailed, setPlayersFailed] = useState(false);
   useEffect(() => {
+    let active = true;
     if (tab === 'songs' && !players) {
+      setPlayersFailed(false);
       // Only this import blocks the entire tab. Optional imports handle their own errors.
-      void loadDefaultPlayers().then(setPlayers, () => {
+      void loadDefaultPlayers().then((loaded) => {
+        if (active) setPlayers(loaded);
+      }, () => {
+        if (!active) return;
+        setPlayersFailed(true);
         window.dispatchEvent(new Event('tempodojo:load-error'));
       });
     }
+    return () => { active = false; };
   }, [tab, players]);
 
   const setTab = useCallback(
@@ -175,10 +200,8 @@ export function App({ deps }: { deps?: AppDeps }) {
       {resolved.archive && (
         <BackupSection
           archive={resolved.archive}
-          onImported={() => {
-            setOpenSong(null);
-            setGeneration((g) => g + 1);
-          }}
+          applyRestore={library.applyRestore}
+          onImported={onImported}
         />
       )}
       {stem && <CodeSection stem={stem} />}
@@ -196,7 +219,17 @@ export function App({ deps }: { deps?: AppDeps }) {
   let screen: ReactNode = null;
   if (tab === 'songs') {
     if (!library.loaded || !players) {
-      screen = null;
+      screen = (
+        <PanelWait
+          label="Loading songs…"
+          announced={playersFailed && !library.failed}
+          error={
+            library.failed ? 'Your songs couldn’t be read. Please try again.'
+              : playersFailed ? 'Part of TempoDojo couldn’t load. Please try again.'
+                : undefined
+          }
+        />
+      );
     } else if (!openSong) {
       screen = (
         <SongsScreen
@@ -228,7 +261,7 @@ export function App({ deps }: { deps?: AppDeps }) {
             {...common}
             kv={kv}
             stem={stem}
-            sheets={resolved.sheets}
+            sheets={library.sheets}
             engine={resolved.engine}
             exercises={ladder.catalogue}
             onOpenExercise={openExerciseFromSong}
@@ -251,7 +284,7 @@ export function App({ deps }: { deps?: AppDeps }) {
       }
     }
   } else if (tab === 'metro') {
-    screen = <MetronomeScreen key={generation} deps={metronomeDeps} onTransport={record} tip={<AppleSoundTip kv={resolved.kv} />} />;
+    screen = <MetronomeScreen deps={metronomeDeps} onTransport={record} tip={<AppleSoundTip kv={resolved.kv} />} />;
   } else if (!ladder.loaded) {
     screen = null;
   } else if (open) {
@@ -268,7 +301,6 @@ export function App({ deps }: { deps?: AppDeps }) {
   } else if (tab === 'today') {
     screen = (
       <TodayScreen
-        key={generation}
         ladder={ladder}
         events={resolved.events}
         onOpen={setOpen}

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   parseYoutubeId,
   sectionsFromMarkers,
@@ -46,6 +46,56 @@ function withoutProtected(song: Song): Song {
   return copy;
 }
 
+// One instance per read of the store. Old player callbacks keep the old instance.
+class LibrarySession {
+  readonly sheets?: SongRepos['sheets'];
+
+  constructor({ sheets }: SongRepos) {
+    // Receipts for uploaded marks can arrive after the player closes.
+    if (sheets) {
+      this.sheets = {
+        get: (id) => sheets.get(id),
+        all: () => sheets.all(),
+        update: async (id, change) => {
+          if (this.writable) await this.save(() => sheets.update(id, change));
+        },
+      };
+    }
+  }
+
+  rows: Song[] = [];
+  ready = false;
+  restoring = false;
+  private pending = new Set<Promise<unknown>>();
+
+  get writable() {
+    return this.ready && !this.restoring;
+  }
+
+  async save<T>(start: () => Promise<T>): Promise<T> {
+    if (!this.writable) throw new DOMException('Library changed', 'AbortError');
+    const request = start();
+    this.pending.add(request);
+    try {
+      return await request;
+    } finally {
+      this.pending.delete(request);
+    }
+  }
+
+  // Close the gate before storage changes, even while the result sheet is still open.
+  async applyRestore(apply: () => Promise<void>) {
+    this.restoring = true;
+    try {
+      await Promise.allSettled(this.pending);
+      await apply();
+    } catch (error) {
+      this.restoring = false;
+      throw error;
+    }
+  }
+}
+
 /** Manages the persisted song library, file imports, YouTube links, and sort order. */
 export function useSongs(
   repos: SongRepos,
@@ -53,12 +103,16 @@ export function useSongs(
   now: () => number = Date.now,
   makeId: () => string = () => crypto.randomUUID(),
   inspect?: PlayerFactories['inspectAudio'],
-): StemLibrary & { watchRemoval(id: string): (() => void) | undefined } {
+): StemLibrary & {
+  failed: boolean;
+  sheets?: SongRepos['sheets'];
+  applyRestore: LibrarySession['applyRestore'];
+  watchRemoval(id: string): (() => void) | undefined;
+} {
   const { audio } = repos;
-  const [songs, setSongs] = useState<Song[]>([]);
-  const [loaded, setLoaded] = useState(false);
-
-  const songsRef = useRef(songs);
+  const session = useMemo(() => new LibrarySession(repos), [repos]);
+  const [snapshot, setSnapshot] = useState<{ session: LibrarySession; songs: Song[] | null }>();
+  const current = snapshot?.session === session ? snapshot.songs : undefined;
   const nowRef = useRef(now);
   nowRef.current = now;
   const makeIdRef = useRef(makeId);
@@ -67,35 +121,39 @@ export function useSongs(
   probeRef.current = probe;
 
   const setSongsNow = useCallback((fn: (prev: Song[]) => Song[]) => {
-    const next = fn(songsRef.current);
-    songsRef.current = next;
-    setSongs(next);
-  }, []);
+    if (!session.writable) return;
+    session.rows = fn(session.rows);
+    setSnapshot({ session, songs: session.rows });
+  }, [session]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     let cancelled = false;
     repos.songs.list().then((list) => {
       if (cancelled) return;
-      setSongsNow(() => sortSongs(list.filter((s) => s.kind !== 'audio' || (audio && isAudioSong(s)))));
-      setLoaded(true);
+      session.ready = true;
+      session.rows = sortSongs(list.filter((s) => s.kind !== 'audio' || (audio && isAudioSong(s))));
+      setSnapshot({ session, songs: session.rows });
+    }, () => {
+      if (!cancelled) setSnapshot({ session, songs: null });
     });
     return () => {
       cancelled = true;
+      session.ready = false;
     };
-  }, [repos, audio, setSongsNow]);
+  }, [repos, audio, session]);
 
   const hasOriginal = useCallback(async (fileId: string) => !!(await audio?.open(fileId)), [audio]);
 
   const readRecording = useCallback(
     async (file: File, signal: AbortSignal, songId?: string) => {
       if (!audio || !inspect) throw new SongImportError('unsupported');
-      const current = songsRef.current.find((s) => s.id === songId);
+      const current = session.rows.find((s) => s.id === songId);
       const original = current && isAudioSong(current) ? current : undefined;
       if (songId && !original) throw new SongImportError('wrong-original');
-      const song = await saveRecording(
+      const song = await session.save(() => saveRecording(
         { audio, inspect, usage: repos.usage, now: nowRef.current, makeId: makeIdRef.current },
         file, signal, original,
-      ).catch(async (error) => {
+      )).catch(async (error) => {
         // A different tab can win the save race after this library loaded.
         if (error instanceof DuplicateAudioError) {
           const owner = await repos.songs.get(error.songId);
@@ -110,7 +168,7 @@ export function useSongs(
         : sortSongs([...prev, song]));
       return song;
     },
-    [audio, inspect, repos.songs, repos.usage, setSongsNow],
+    [session, audio, inspect, repos.songs, repos.usage, setSongsNow],
   );
 
   const relink = useCallback(async (id: string, file: File, signal = new AbortController().signal) => {
@@ -155,17 +213,17 @@ export function useSongs(
       const title = info && info.title.trim() ? info.title : base;
       const timestamp = nowRef.current();
 
-      await repos.files.put({
+      await session.save(() => repos.files.put({
         id: fileId,
         name: file.name,
         type: file.type || 'application/octet-stream',
         bytes,
         size: bytes.length,
         addedAt: timestamp,
-      });
+      }));
 
       if (signal.aborted) {
-        await repos.files.remove(fileId);
+        await session.save(() => repos.files.remove(fileId));
         signal.throwIfAborted();
       }
 
@@ -184,11 +242,11 @@ export function useSongs(
         lastOpenedAt: null,
       };
 
-      await repos.songs.put(song);
+      await session.save(() => repos.songs.put(song));
       setSongsNow((prev) => sortSongs([...prev, song]));
       return song;
     },
-    [repos, setSongsNow, audio, readRecording],
+    [session, repos, setSongsNow, audio, readRecording],
   );
 
   const addYoutube = useCallback(
@@ -219,11 +277,11 @@ export function useSongs(
         lastOpenedAt: null,
       };
 
-      await repos.songs.put(song);
+      await session.save(() => repos.songs.put(song));
       setSongsNow((prev) => sortSongs([...prev, song]));
       return song;
     },
-    [repos, setSongsNow],
+    [session, repos, setSongsNow],
   );
 
   const forgetRemoved = useCallback((id: string) => {
@@ -236,14 +294,15 @@ export function useSongs(
   // Another tab may have removed the song since this one read it.
   const write = useCallback(
     async (song: Song) => {
-      if (!(await repos.songs.replace(song))) forgetRemoved(song.id);
+      if (!session.writable) return;
+      if (!(await session.save(() => repos.songs.replace(song)))) forgetRemoved(song.id);
     },
-    [repos, forgetRemoved],
+    [session, repos, forgetRemoved],
   );
 
   const fill = useCallback<StemLibrary['fill']>(
     async (songId, found) => {
-      const existing = songsRef.current.find((s) => s.id === songId);
+      const existing = session.rows.find((s) => s.id === songId);
       if (!existing) return;
       const title = existing.title === 'YouTube video' && found.title ? found.title : existing.title;
       const bpm =
@@ -255,12 +314,12 @@ export function useSongs(
       setSongsNow((prev) => prev.map((s) => (s.id === songId ? updated : s)));
       await write(updated);
     },
-    [setSongsNow, write],
+    [session, setSongsNow, write],
   );
 
   const update = useCallback(
     async (song: Song): Promise<void> => {
-      const existing = songsRef.current.find((s) => s.id === song.id) ?? (await repos.songs.get(song.id));
+      const existing = session.rows.find((s) => s.id === song.id) ?? (await repos.songs.get(song.id));
       const merged = withoutProtected(song);
       if (existing) {
         merged.bpm ??= existing.bpm;
@@ -275,31 +334,31 @@ export function useSongs(
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === merged.id ? merged : s))));
       await write(merged);
     },
-    [repos, setSongsNow, write],
+    [session, repos, setSongsNow, write],
   );
 
   const rename = useCallback(
     async (id: string, title: string): Promise<void> => {
       const nextTitle = title.trim();
       if (!nextTitle) return;
-      const existing = songsRef.current.find((s) => s.id === id) ?? (await repos.songs.get(id));
+      const existing = session.rows.find((s) => s.id === id) ?? (await repos.songs.get(id));
       if (!existing || existing.title === nextTitle) return;
       const updated: Song = { ...existing, title: nextTitle };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === id ? updated : s))));
       await write(updated);
     },
-    [repos, setSongsNow, write],
+    [session, repos, setSongsNow, write],
   );
 
   const setStem = useCallback(
     async (songId: string, stem: SongStem | null): Promise<void> => {
-      const existing = songsRef.current.find((s) => s.id === songId) ?? (await repos.songs.get(songId));
+      const existing = session.rows.find((s) => s.id === songId) ?? (await repos.songs.get(songId));
       if (!existing) return;
       const updated: Song = { ...existing, stem };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === songId ? updated : s))));
       await write(updated);
     },
-    [repos, setSongsNow, write],
+    [session, repos, setSongsNow, write],
   );
 
   const setFound = useCallback(
@@ -307,7 +366,7 @@ export function useSongs(
       songId: string,
       make: (now: FoundSections | null) => FoundSections | null,
     ): Promise<void> => {
-      const existing = songsRef.current.find((s) => s.id === songId) ?? (await repos.songs.get(songId));
+      const existing = session.rows.find((s) => s.id === songId) ?? (await repos.songs.get(songId));
       if (!existing) return;
       const now = existing.found ?? null;
       const next = make(now);
@@ -316,33 +375,36 @@ export function useSongs(
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === songId ? updated : s))));
       await write(updated);
     },
-    [repos, setSongsNow, write],
+    [session, repos, setSongsNow, write],
   );
 
   const touch = useCallback(
     async (id: string): Promise<void> => {
-      const existing = songsRef.current.find((s) => s.id === id) ?? (await repos.songs.get(id));
+      const existing = session.rows.find((s) => s.id === id) ?? (await repos.songs.get(id));
       if (!existing) return;
       const updated: Song = { ...existing, lastOpenedAt: nowRef.current() };
       setSongsNow((prev) => sortSongs(prev.map((s) => (s.id === id ? updated : s))));
       await write(updated);
     },
-    [repos, setSongsNow, write],
+    [session, repos, setSongsNow, write],
   );
 
   const remove = useCallback(
     async (id: string): Promise<void> => {
       setSongsNow((prev) => prev.filter((s) => s.id !== id));
-      await repos.songs.remove(id);
+      if (session.writable) await session.save(() => repos.songs.remove(id));
     },
-    [repos, setSongsNow],
+    [session, repos, setSongsNow],
   );
 
   const file = useCallback((id: string) => repos.files.get(id), [repos]);
 
   return {
-    loaded,
-    songs,
+    loaded: !!current,
+    failed: current === null,
+    songs: current ?? [],
+    sheets: session.sheets,
+    applyRestore: (apply) => session.applyRestore(apply),
     watchRemoval,
     importFile,
     relink: audio && inspect ? relink : undefined,

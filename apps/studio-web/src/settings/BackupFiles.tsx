@@ -12,6 +12,7 @@ import './backup-files.css';
 export interface BackupFilesProps {
   archive: ArchivePort;
   onImported: () => void;
+  applyRestore?: (apply: () => Promise<void>) => Promise<void>;
   confirm?: (message: string) => boolean;
   env?: SaveEnv;
   now?: () => number;
@@ -89,6 +90,7 @@ export function BackupFiles(props: BackupFilesProps) {
 function Backup({
   archive,
   onImported,
+  applyRestore = (apply) => apply(),
   confirm = (message) => window.confirm(message),
   env: given,
   now = Date.now,
@@ -295,7 +297,7 @@ function Backup({
         return;
       }
       setWork({ title: 'Restoring' });
-      await staged.apply();
+      await applyRestore(() => staged.apply());
       refresh.current = onImported;
       setRestored({ withoutMusic });
     });
