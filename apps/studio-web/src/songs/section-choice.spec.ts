@@ -144,6 +144,73 @@ describe('section-choice reducer (Test 1: tap table with found and own sections)
     expect(r4.choice?.was).toEqual(initial);
   });
 
+  it('A3: third tap on the end section of a run restarts after the double-tap guard, while a true double tap stays inert', () => {
+    const r1 = tap(null, 'found-2', { now: 1000, playhead: 0 });
+    const r2 = tap(r1.choice, 'found-5', {
+      now: 1500,
+      currentLoop: { start: 14, end: 38, on: true },
+      playhead: 20,
+    });
+    expect(r2.effect).toEqual({ kind: 'loop', start: 14, end: 98, seek: null, isExtend: true });
+
+    // True double tap within 300 ms stays without effect.
+    const dbl = tap(r2.choice, 'found-5', {
+      now: 1500 + BOUNCE_GUARD_MS - 50,
+      currentLoop: { start: 14, end: 98, on: true },
+      playhead: 25,
+    });
+    expect(dbl.effect).toEqual({ kind: 'none' });
+    expect(dbl.choice?.single).toBe(false);
+    expect(dbl.announcement).toBeNull();
+
+    // Deliberate third tap (>= 400 ms later) on the same end section restarts with only that section.
+    const r3 = tap(dbl.choice, 'found-5', {
+      now: 1900,
+      currentLoop: { start: 14, end: 98, on: true },
+      playhead: 25,
+    });
+    expect(r3.effect).toEqual({ kind: 'loop', start: 74, end: 98, seek: 74, isExtend: false });
+    expect(r3.choice?.single).toBe(true);
+    expect(r3.choice?.first.id).toBe('found-5');
+    expect(r3.announcement).toBe('Verse 2, looping. Choose another section to loop up to it.');
+
+    // Keyboard third tap on the end section also restarts immediately.
+    const r3Key = tap(r2.choice, 'found-5', {
+      now: 1550,
+      byKey: true,
+      currentLoop: { start: 14, end: 98, on: true },
+      playhead: 25,
+    });
+    expect(r3Key.effect).toEqual({ kind: 'loop', start: 74, end: 98, seek: 74, isExtend: false });
+    expect(r3Key.choice?.single).toBe(true);
+  });
+
+  it('A9: nested sections span from the earlier-starting start to the later-starting end in either tap order', () => {
+    const nested: FillSection[] = [
+      { id: 'own-outer', title: 'Outer', start: 0, end: 30, own: true },
+      { id: 'found-inner', title: 'Inner', start: 10, end: 18, own: false },
+    ];
+    // Outer then Inner -> 0..18
+    const a1 = tap(null, 'own-outer', { now: 1000, list: nested, playhead: 0 });
+    const a2 = tap(a1.choice, 'found-inner', {
+      now: 1500,
+      list: nested,
+      currentLoop: { start: 0, end: 30, on: true },
+      playhead: 5,
+    });
+    expect(a2.effect).toEqual({ kind: 'loop', start: 0, end: 18, seek: null, isExtend: true });
+
+    // Inner then Outer -> 0..18
+    const b1 = tap(null, 'found-inner', { now: 1000, list: nested, playhead: 0 });
+    const b2 = tap(b1.choice, 'own-outer', {
+      now: 1500,
+      list: nested,
+      currentLoop: { start: 10, end: 18, on: true },
+      playhead: 12,
+    });
+    expect(b2.effect).toEqual({ kind: 'loop', start: 0, end: 18, seek: null, isExtend: true });
+  });
+
   it('tapping the same section twice in a row makes no change and does not jump', () => {
     const r1 = tap(null, 'found-2', { now: 1000, playhead: 0 });
     const r2 = tap(r1.choice, 'found-2', {
@@ -269,6 +336,27 @@ describe('Undo on ending a choice (Test 10)', () => {
 
     const run: LoopSnapshot = { start: 14, end: 74, on: true };
     expect(shouldOfferUndo(run, { start: 14, end: 74 }, rows)).toBe(false);
+  });
+
+  it('A4: starting without a loop never offers Undo for an intermediate run created during the choice', () => {
+    const r1 = tap(null, 'found-2', { now: 1000, currentLoop: null, playhead: 0 });
+    const r2 = tap(r1.choice, 'found-4', {
+      now: 1500,
+      currentLoop: { start: 14, end: 38, on: true },
+      playhead: 20,
+    });
+    const r3 = tap(r2.choice, 'found-6', {
+      now: 2000,
+      currentLoop: { start: 14, end: 74, on: true },
+      playhead: 25,
+    });
+    expect(r3.choice?.was).toBeNull();
+    const ended = reduceSectionChoice(r3.choice, {
+      type: 'end',
+      currentLoop: { start: 98, end: 130 },
+      rows,
+    });
+    expect(ended.undo).toBeNull();
   });
 
   it('exports the 4 second wait constant', () => {

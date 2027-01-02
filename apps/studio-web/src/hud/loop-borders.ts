@@ -31,8 +31,9 @@ export function catchBorder(points: Record<Edge, number>, scale: number, borders
   let nearest = Infinity;
   for (const border of borders) {
     const distance = Math.abs(points[border.edge] - border.time) * scale;
-    if (border.edge === held?.edge && border.time === held.time && distance <= 16 + 1e-9) return border;
-    if (distance > 12 + 1e-9) continue;
+    const isHeld = border.edge === held?.edge && border.time === held.time && border.own === held.own;
+    const limit = isHeld ? 16 : 12;
+    if (distance > limit + 1e-9) continue;
     if (distance < nearest - 1e-9 || (Math.abs(distance - nearest) < 1e-9 && best?.own && !border.own)) {
       best = border;
       nearest = distance;

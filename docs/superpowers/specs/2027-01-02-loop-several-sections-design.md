@@ -82,7 +82,7 @@ The name of a loop is worked out, not stored: A within 0.06 s of a section start
 - Held still on a border for 0.9 s the label says "Pull up for exact".
 - Mouse: the same, or hold Shift while dragging.
 - **Tap a bracket:** it goes exactly where the song is, 0.1 s. No catching: this is how you set a loop by ear.
-- Keyboard: arrows 0.5 s (Shift 2 s) as today. **New:** Page Up and Page Down go to the next and previous border.
+- Keyboard: arrows 0.5 s (Shift 2 s) as today; Ctrl+arrows move the whole loop as today. **New:** Shift+Page Up and Shift+Page Down go to the next and previous border (plain Page Up and Page Down always belong to the page-turner pedal).
 
 **Moving the whole loop** (press and hold inside it): it keeps its length, and whichever edge is nearest a border catches.
 
@@ -119,7 +119,7 @@ The name of a loop is worked out, not stored: A within 0.06 s of a section start
 8. Tapped bracket does not catch.
 9. Words: run, one section, off a border, names too long, sections corrected under a saved loop.
 10. Undo after a run was replaced; none after a single section; × as before.
-11. Keys: arrows in the list, Shift+Enter, Page Up and Down, Escape returns the focus to the name.
+11. Keys: arrows in the list, Shift+Enter, Shift+Page Up and Down (plain Page Up/Down stay with the pedal), Escape returns the focus to the name.
 12. Existing tests that say the list closes after one tap, or that a second press switches the loop off, are updated to match the 2 January decisions.
 
 Then on a real phone: 12 px and 60 px with a thumb, and the vibration.

@@ -23,6 +23,8 @@ export interface ChoiceAnchor {
   end: number;
 }
 
+export type ChoiceSource = 'list' | 'sheet' | 'marks';
+
 export interface ChoiceState {
   first: ChoiceAnchor;
   lastId: string | null;
@@ -33,6 +35,8 @@ export interface ChoiceState {
   tapAt: number;
   /** True when driven by keyboard or screen reader (`detail === 0`): no auto-close timer. */
   byKey: boolean;
+  /** Where the choice was started (list, sheet, or marks). */
+  source?: ChoiceSource;
   /** The loop before this choice began, kept across "start again" for Undo. */
   was: LoopSnapshot | null;
 }
@@ -60,6 +64,7 @@ export type ChoiceAction =
       now: number;
       byKey: boolean;
       extend: boolean;
+      source?: ChoiceSource;
       currentLoop: LoopSnapshot | null;
       rows: readonly FillSection[];
       playhead: number;
@@ -177,7 +182,7 @@ export function reduceSectionChoice(state: ChoiceState | null, action: ChoiceAct
     return { choice: null, effect: NONE, announcement: null, undo };
   }
 
-  const { row, now, byKey, extend, currentLoop, rows, playhead } = action;
+  const { row, now, byKey, extend, source, currentLoop, rows, playhead } = action;
   const loop: LoopBounds | null = currentLoop ? { start: currentLoop.start, end: currentLoop.end } : null;
   const on = currentLoop?.on ?? false;
 
@@ -202,23 +207,37 @@ export function reduceSectionChoice(state: ChoiceState | null, action: ChoiceAct
       single: true,
       tapAt: now,
       byKey,
+      source,
       was: { ...currentLoop! },
     };
   }
 
-  // Same section tapped twice in a row: no change, no jump, refresh timer.
+  // Same section tapped again:
+  // - While still on a single tap (or Shift+extend): no change, no jump, refresh timer.
+  // - On the end section of an existing run: a true double tap (< 300 ms) stays without effect;
+  //   a deliberate third tap later (or by keyboard) falls through and starts again on that section.
   if (active && row.id === active.lastId) {
-    return {
-      choice: { ...active, tapAt: now, byKey },
-      effect: NONE,
-      announcement: null,
-      undo: null,
-    };
+    if (active.single || extend) {
+      return {
+        choice: { ...active, tapAt: now, byKey, source: source ?? active.source },
+        effect: NONE,
+        announcement: null,
+        undo: null,
+      };
+    }
+    if (!byKey && now - active.tapAt < BOUNCE_GUARD_MS) {
+      return {
+        choice: active,
+        effect: NONE,
+        announcement: null,
+        undo: null,
+      };
+    }
   }
 
   // Third tap after a run (not Shift+extend): start again with this section, keeping pre-choice `was`.
   const startingAgain = active !== null && !active.single && !extend;
-  const prevWas = active?.was ?? (currentLoop ? { ...currentLoop } : null);
+  const prevWas = active ? active.was : (currentLoop ? { ...currentLoop } : null);
 
   if (!active || startingAgain) {
     const alreadyLoopingSingle = !startingAgain && on && isSingleSectionLoop(loop, row);
@@ -229,6 +248,7 @@ export function reduceSectionChoice(state: ChoiceState | null, action: ChoiceAct
       single: true,
       tapAt: now,
       byKey,
+      source: source ?? active?.source,
       was: prevWas,
     };
     return {
@@ -245,9 +265,12 @@ export function reduceSectionChoice(state: ChoiceState | null, action: ChoiceAct
     };
   }
 
-  // Extend from `active.first` to `row`.
-  const start = Math.min(active.first.start, row.start);
-  const end = Math.max(active.first.end, row.end);
+  // Extend from the start of the earlier-starting section to the end of the later-starting one.
+  const firstIsEarlier =
+    active.first.start < row.start ||
+    (active.first.start === row.start && active.first.end <= row.end);
+  const start = firstIsEarlier ? active.first.start : row.start;
+  const end = firstIsEarlier ? row.end : active.first.end;
   const seek = playhead < start || playhead >= end ? start : null;
   const nextChoice: ChoiceState = {
     first: active.first,
@@ -256,6 +279,7 @@ export function reduceSectionChoice(state: ChoiceState | null, action: ChoiceAct
     single: false,
     tapAt: now,
     byKey,
+    source: source ?? active.source,
     was: active.was,
   };
   const named = loopName({ start, end }, rows)?.text ?? 'Loop';

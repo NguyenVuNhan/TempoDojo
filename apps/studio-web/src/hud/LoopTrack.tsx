@@ -170,8 +170,8 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
     return () => window.clearTimeout(timer);
   }, [caught?.time, caught?.edge]);
 
-  const showLabelA = (draft?.edge === 'a' && draft.moved) || carrying;
-  const showLabelB = (draft?.edge === 'b' && draft.moved) || carrying;
+  const showLabelA = (draft?.edge === 'a' && draft.moved) || (!borders && carrying);
+  const showLabelB = (draft?.edge === 'b' && draft.moved) || (!borders && carrying);
   const labelAText = showLabelA ? `A ${describe('a', start)}` : '';
   const labelBText = showLabelB ? `B ${describe('b', end)}` : '';
 
@@ -221,7 +221,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
 
   // Accumulate unrounded travel. Switching sensitivity anchors at the displayed point.
   function travel(e: PointerEvent<HTMLDivElement>, motion: Motion, base: Record<Edge, number>,
-    displayedDelta: number, candidates: Border[], edge: Edge) {
+    displayedDelta: number, candidates: Border[], edge: Edge, minRaw: number, maxRaw: number) {
     const axis = pointerAxis(e);
     const up = motion.down - vertical(e);
     const exact = e.shiftKey || up >= (motion.exact ? 44 : 60);
@@ -231,8 +231,9 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
     motion.axis = axis;
     const box = held.current;
     const size = box ? (turned ? box.height : box.width) : 0;
+    const clamped = Math.max(minRaw, Math.min(maxRaw, motion.raw));
     const hit = exact || !size ? undefined : catchBorder(
-      { a: base.a + motion.raw, b: base.b + motion.raw }, size / length, candidates, motion.caught);
+      { a: base.a + clamped, b: base.b + clamped }, size / length, candidates, motion.caught);
     if (hit && (hit.time !== motion.caught?.time || hit.edge !== motion.caught.edge)) {
       navigator.vibrate?.(8);
     }
@@ -306,7 +307,7 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
         const base = edge === 'a' ? a ?? 0 : b ?? length;
         const motion = { ...d.motion };
         const raw = borders
-          ? base + travel(e, motion, {a: base, b: base}, d.value - base, targets(edge), edge)
+          ? base + travel(e, motion, { a: base, b: base }, d.value - base, targets(edge), edge, -base, length - base)
           : valueAt(axis) - d.grab;
         const next = motion.caught?.time ?? clampEdge(edge, raw, motion.exact);
         if (!d.moved || next !== d.value) onPreview?.(next);
@@ -331,13 +332,15 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
           onMark(edge);
           return;
         }
-        if (usable && borders?.length && (e.key === 'PageUp' || e.key === 'PageDown')) {
+        if (e.shiftKey && (e.key === 'PageUp' || e.key === 'PageDown')) {
           e.preventDefault();
           e.stopPropagation();
-          const direction = e.key === 'PageUp' ? 1 : -1;
-          const next = targets(edge).map(t => t.time).filter(t => direction * (t - value) > 1e-9)
-            .sort((x,y) => direction * (x-y))[0];
-          if (next !== undefined) commit(edge, next);
+          if (usable && borders?.length) {
+            const direction = e.key === 'PageUp' ? 1 : -1;
+            const next = targets(edge).map(t => t.time).filter(t => direction * (t - value) > 1e-9)
+              .sort((x, y) => direction * (x - y))[0];
+            if (next !== undefined) commit(edge, next);
+          }
           return;
         }
         const by = keyStep(e.key);
@@ -478,10 +481,10 @@ export function LoopTrack({ length, a, b, loopOn, position, ends, slim, lit, onH
           }
           if (a === null || b === null) return;
           const span = b - a;
-          const raw = borders ? travel(e, p.motion, {a,b}, p.offset, [
+          const raw = borders ? travel(e, p.motion, { a, b }, p.offset, [
             ...bordersFor(borders, 'a', 0, length - span),
             ...bordersFor(borders, 'b', span, length),
-          ], 'a') : valueAt(axis) - valueAt(p.startAxis);
+          ], 'a', -a, length - b) : valueAt(axis) - valueAt(p.startAxis);
           const delta = p.motion.caught ? raw : p.motion.exact ? Math.round(raw * 10) / 10 : Math.round(raw / step) * step;
           p.offset = Math.max(-a, Math.min(length - b, delta));
           setOffset(p.offset);

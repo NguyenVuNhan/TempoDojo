@@ -28,6 +28,7 @@ import {
   visibleFoundParts,
   zoneIndexAt,
 } from './section-marks';
+import { markKeyboardFocus } from '../platform/useKeyboardTransport';
 import { fillSections, type FillSection } from './FillSections';
 import { loopName, sectionInLoop, type ChoiceState } from './section-choice';
 import type { TapOptions } from './useSectionChoice';
@@ -393,9 +394,9 @@ export function SectionStrip({
     [ownPacked.lanes, ownPacked.flat.length, duration, usable],
   );
 
-  // End a keyboard-driven choice when focus leaves the marks/own sections, or on Escape.
+  // End a keyboard-driven choice made on the marks when focus leaves the marks/own sections, or on Escape.
   useEffect(() => {
-    if (!choice || popover) return;
+    if (sheetOpen || !choice || popover || (choice.source && choice.source !== 'marks')) return;
     const onKeyDown = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       e.preventDefault();
@@ -422,7 +423,7 @@ export function SectionStrip({
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('focusout', onFocusOut);
     };
-  }, [choice, popover, onEndChoice]);
+  }, [sheetOpen, choice, popover, onEndChoice]);
 
   const triggerFoundLoop = useCallback(
     (index: number, opts: TapOptions = {}) => {
@@ -437,7 +438,7 @@ export function SectionStrip({
             end: part.videoEnd,
             own: false,
           },
-          opts,
+          { ...opts, source: 'marks' },
         );
         return;
       }
@@ -459,7 +460,7 @@ export function SectionStrip({
             end: item.end,
             own: true,
           },
-          opts,
+          { ...opts, source: 'marks' },
         );
         return;
       }
@@ -632,6 +633,7 @@ export function SectionStrip({
     e.preventDefault();
     e.stopPropagation();
     e.nativeEvent.stopPropagation();
+    markKeyboardFocus();
     pointerFocusRef.current = false;
     setActiveFoundIdx(next);
     partButtonsRef.current[next]?.focus({ preventScroll: true });
@@ -747,7 +749,14 @@ export function SectionStrip({
               focusMain: false,
             })
           }
-          onToggleLoop={() => triggerOwnLoop(popover.index)}
+          onToggleLoop={() => {
+            if (ownPopoverData.looping) {
+              onEndChoice?.(false);
+              onLoop?.(ownPopoverData.item.start, ownPopoverData.item.end, true);
+            } else {
+              triggerOwnLoop(popover.index);
+            }
+          }}
         />
       );
     }
@@ -879,7 +888,14 @@ export function SectionStrip({
                   setActiveFoundIdx(next);
                   setPopover({ kind: 'found', index: next, focusMain: false });
                 }}
-                onToggleLoop={() => triggerFoundLoop(popover.index)}
+                onToggleLoop={() => {
+                  if (foundPopoverData.looping) {
+                    onEndChoice?.(false);
+                    onLoop?.(foundPopoverData.part.videoStart, foundPopoverData.part.videoEnd, true);
+                  } else {
+                    triggerFoundLoop(popover.index);
+                  }
+                }}
               />
             )}
           </div>

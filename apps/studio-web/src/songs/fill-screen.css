@@ -735,6 +735,11 @@ button.fill-access:focus-visible {
   animation: fill-list-countdown 4000ms linear forwards;
 }
 
+.fill-list-left[data-holding='true'] {
+  animation: none;
+  transform: scaleX(1);
+}
+
 @keyframes fill-list-countdown {
   from {
     transform: scaleX(1);

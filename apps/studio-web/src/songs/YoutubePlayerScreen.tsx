@@ -832,6 +832,7 @@ export function YoutubePlayerScreen({
   };
 
   const skip = (by: number) => {
+    sectionChoiceRef.current?.endChoice(false);
     const video = videoRef.current;
     if (!video || !clock.duration) return;
     const counting = countInRunningRef.current;
@@ -975,6 +976,7 @@ export function YoutubePlayerScreen({
   };
 
   const togglePlay = () => {
+    sectionChoiceRef.current?.endChoice(false);
     const video = videoRef.current;
     if (!video || unavailable || !ready) return;
     setStalled(false);
@@ -999,6 +1001,7 @@ export function YoutubePlayerScreen({
   };
 
   const chooseSpeed = (percent: number) => {
+    sectionChoiceRef.current?.endChoice(false);
     setLive(null);
     // With only the marks, a quick speed chosen before the refusal plays the nearest one: that is what is kept.
     const kept = listed ? snapSpeed(percent, steps) : percent;
@@ -1012,11 +1015,13 @@ export function YoutubePlayerScreen({
     // The loop trainer sets the speed itself while it is on.
     // At an end of the track or beyond it, the pad that way is off, and so is the arrow.
     if (!ready || activeTrainer || (delta > 0 ? shown >= SPEED_MAX : shown <= SPEED_MIN)) return;
+    sectionChoiceRef.current?.endChoice(false);
     const next = nextSpeed(shown, delta > 0 ? 1 : -1, steps);
     if (next !== shown) chooseSpeed(next);
   };
 
   const correct = () => {
+    sectionChoiceRef.current?.endChoice(false);
     const sheet = tools?.sheet;
     const player = splitPlayerRef.current;
     if (!sheet || !player) return;
@@ -1035,11 +1040,15 @@ export function YoutubePlayerScreen({
   };
 
   // Tapped along with the video, so the song's own tempo is the tapped one at full speed.
-  const { tap, taps } = useTaps((tapped) => {
+  const { tap: tapTempo, taps } = useTaps((tapped) => {
     const bpm = Math.min(MAX_BPM, Math.max(MIN_BPM, Math.round(tapped / effectiveRateRef.current)));
     setBpmInput(String(bpm));
     persist({ bpm });
   });
+  const tap = () => {
+    sectionChoiceRef.current?.endChoice(false);
+    tapTempo();
+  };
 
   useKeyboardTransport({
     toggle: togglePlay,
@@ -1110,6 +1119,7 @@ export function YoutubePlayerScreen({
         return (videoRef.current?.time() ?? 0) - shiftRef.current;
       },
       onHear(at: number) {
+        sectionChoiceRef.current?.endChoice(false);
         const video = videoRef.current;
         if (!video || unavailableRef.current || !readyRef.current) return;
         const target = Math.max(0, at + shiftRef.current);
@@ -1164,12 +1174,14 @@ export function YoutubePlayerScreen({
   };
 
   const handleDrums = (on: boolean) => {
+    sectionChoiceRef.current?.endChoice(false);
     setDrums(on);
     splitPlayerRef.current?.setDrums(on);
     splitRef.current?.onDrums(on);
   };
 
   const handleClickTrack = (on: boolean) => {
+    sectionChoiceRef.current?.endChoice(false);
     const prev = currentRef.current.mix ?? DEFAULT_MIX;
     const clickLevel = on && !(prev.clickLevel > 0) ? DEFAULT_MIX.clickLevel : prev.clickLevel;
     const next: SongMix = { ...prev, click: on, clickLevel };
@@ -1297,7 +1309,7 @@ export function YoutubePlayerScreen({
 
   useEffect(() => {
     sectionChoiceRef.current.endChoice(false);
-  }, [filling]);
+  }, [filling, speedOpen, optionsOpen, sectionsOpen, soundsOpen, allSettingsOpen, showingSheet]);
 
   useEffect(() => {
     if (trackHeld) sectionChoiceRef.current.endChoice(false);
@@ -1579,7 +1591,15 @@ export function YoutubePlayerScreen({
           />
         </SectionStrip>
 
-        <SectionClean sections={current.sections} range={currentRange} percent={Math.round(effectiveRate * 100)} onChange={(sections) => persist({ sections })} />
+        <SectionClean
+          sections={current.sections}
+          range={currentRange}
+          percent={Math.round(effectiveRate * 100)}
+          onChange={(sections) => {
+            sectionChoiceRef.current.endChoice(false);
+            persist({ sections });
+          }}
+        />
 
       </section>
 
@@ -1631,6 +1651,7 @@ export function YoutubePlayerScreen({
           onSection={handleSectionMark}
           choice={sectionChoice.choice}
           choiceTimerTick={sectionChoice.timerTick}
+          choiceHolding={sectionChoice.holding}
           onChooseSection={sectionChoice.tapSection}
           onChooseSingle={sectionChoice.chooseSingle}
           onEndChoice={sectionChoice.endChoice}
@@ -1838,10 +1859,12 @@ export function YoutubePlayerScreen({
           song={current}
           currentRange={setRange}
           looping={loopOn}
+          time={clock.time}
           exercises={exercises}
           onChange={(sections: Section[]) => persist({ sections })}
           onLoop={handleLoopSection}
           onChooseSection={sectionChoice.tapSection}
+          onEndChoice={sectionChoice.endChoice}
           onOpenExercise={onOpenExercise}
           onClose={handleSectionsClose}
           finding={sheetFinding}

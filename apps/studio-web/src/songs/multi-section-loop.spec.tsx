@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { FoundSections, Song } from '@tempodojo/core-songlab';
 import { FakeEngine } from '../metronome/test-utils';
@@ -95,64 +95,99 @@ async function setupYoutube(opts: { found?: FoundSections; song?: Partial<Song> 
     />,
   );
 
-  await act(async () => undefined);
-  await waitFor(() =>
-    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuemax')).toBe('240'),
-  );
+  // Flush microtasks + one poll interval deterministically under fake or real timers.
+  await act(async () => {
+    vi.advanceTimersByTime?.(20);
+  });
+  expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuemax')).toBe('240');
   return { player, engine, library };
 }
 
-describe('Multi-section looping integration (Tests 3, 9, 10, 11)', () => {
+function describedByText(el: HTMLElement): string {
+  const ids = (el.getAttribute('aria-describedby') ?? '').trim().split(/\s+/).filter(Boolean);
+  return ids
+    .map((id) => document.getElementById(id)?.textContent ?? '')
+    .join(' ')
+    .trim();
+}
+
+describe('Multi-section looping integration (Tests 3, 9, 10, 11 + Review A regressions)', () => {
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
-  it('Test 3: extending calls no seek while inside, seeks once to A while outside, and starts no second count-in', async () => {
+  it('Test 3: extending calls no seek while inside, seeks once to A while outside, and neither starts nor stops an active count-in', async () => {
+    vi.useFakeTimers({ now: 10_000 });
     const { player, engine } = await setupYoutube();
     const startSpy = vi.spyOn(engine, 'start');
-    vi.spyOn(performance, 'now').mockReturnValue(10_000);
+    const stopSpy = vi.spyOn(engine, 'stop');
+
+    // Enable count-in in Song options, then close.
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Count-in' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
     // Tap Verse 1 mark on normal page -> loops 14..38 and seeks to 14.
     const verse1 = screen.getByRole('button', { name: /Loop Verse 1/ });
     const chorus1 = screen.getByRole('button', { name: /Loop Chorus 1/ });
 
-    fireEvent.click(verse1);
+    fireEvent.click(verse1, { detail: 1 });
     expect(player.seek).toHaveBeenLastCalledWith(14);
     player.seek.mockClear();
 
-    // Playhead is inside (20 s). Advance past 300 ms bounce guard and tap Chorus 1 to extend.
+    // Start playing through Verse 1 so a pass completes and starts an active count-in.
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    for (let t = 14; t <= 38.2; t += 2) {
+      player.t = t;
+      await act(async () => vi.advanceTimersByTime(20));
+    }
+    player.t = 38.2;
+    await act(async () => vi.advanceTimersByTime(20));
+    expect(startSpy).toHaveBeenCalledTimes(1);
+    startSpy.mockClear();
+    stopSpy.mockClear();
+    player.seek.mockClear();
+
+    // Start a choice on Verse 1 (already looping single -> no seek), advance past 300 ms bounce guard,
+    // and extend to Chorus 1 while playhead is inside (20 s) during the active count-in.
     player.t = 20;
-    vi.spyOn(performance, 'now').mockReturnValue(10_500);
-    fireEvent.click(chorus1);
+    fireEvent.click(verse1, { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(chorus1, { detail: 1 });
     expect(player.seek).not.toHaveBeenCalled();
     expect(startSpy).not.toHaveBeenCalled();
+    expect(stopSpy).not.toHaveBeenCalled();
     expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('14');
     expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
 
-    // End choice, then start fresh on Verse 2 (seeks to 74), move playhead outside (10 s), extend to Solo -> seeks once to A (74).
+    // End choice, start fresh on Verse 2 (seeks to 74), let poll see arrival at 74 so requested clears,
+    // move playhead outside (10 s), advance 400 ms (still inside 4 s choice window), extend to Solo -> seeks once to A (74).
     fireEvent.keyDown(window, { key: 'Escape' });
-    vi.spyOn(performance, 'now').mockReturnValue(11_500);
-    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 2/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 2/ }), { detail: 1 });
     expect(player.seek).toHaveBeenLastCalledWith(74);
     player.seek.mockClear();
+    // Arrival at 74 clears requested target without advancing past the 4 s timer.
+    player.t = 74;
+    await act(async () => vi.advanceTimersByTime(20));
     player.t = 10;
-    // Past the 4 s seek-target hold so readTime reads the playhead (10 s, outside 74..130).
-    vi.spyOn(performance, 'now').mockReturnValue(16_000);
-    fireEvent.click(screen.getByRole('button', { name: /Loop Solo/ }));
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(screen.getByRole('button', { name: /Loop Solo/ }), { detail: 1 });
     expect(player.seek).toHaveBeenCalledTimes(1);
     expect(player.seek).toHaveBeenLastCalledWith(74);
   });
 
-  it('Test 9: shows run name in normal page head, fullscreen Loop button (with aria-description), and Sections sheet save suggestion', async () => {
-    vi.spyOn(performance, 'now').mockReturnValue(10_000);
+  it('Test 9 & A7: shows run name in normal page head, Sections sheet save suggestion, and exposes name + times via aria-describedby even when only times fit', async () => {
+    vi.useFakeTimers({ now: 10_000 });
     await setupYoutube();
 
-    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 1/ }));
-    vi.spyOn(performance, 'now').mockReturnValue(10_500);
-    fireEvent.click(screen.getByRole('button', { name: /Loop Chorus 1/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 1/ }), { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(screen.getByRole('button', { name: /Loop Chorus 1/ }), { detail: 1 });
 
-    // Normal page head shows run name instead of A/B times.
-    expect(screen.getAllByText('Verse 1 to Chorus 1').length).toBeGreaterThan(0);
+    // Normal page head (not only tooltip) shows run name instead of A/B times.
+    const head = document.querySelector('.song-head') as HTMLElement;
+    expect(within(head).getByText('Verse 1 to Chorus 1')).toBeTruthy();
 
     // Sections sheet suggests "Verse 1 to Chorus 1" for saving the run.
     fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
@@ -161,78 +196,278 @@ describe('Multi-section looping integration (Tests 3, 9, 10, 11)', () => {
     expect(input.value).toBe('Verse 1 to Chorus 1');
     fireEvent.click(screen.getByRole('button', { name: 'Done' }));
 
-    // Fullscreen Loop button has aria-description with both name and times.
+    // Fullscreen Loop button exposes BOTH name and times via aria-describedby (no conflicting aria-description).
+    Object.defineProperty(window, 'innerWidth', { value: 1280, configurable: true });
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
-    const loopBtn = screen.getByRole('button', { name: 'Loop' });
-    expect(loopBtn.getAttribute('aria-description')).toBe('Verse 1 to Chorus 1, 0:14\u20131:14');
+    let loopBtn = screen.getByRole('button', { name: 'Loop' });
+    expect(loopBtn.getAttribute('aria-description')).toBeNull();
+    expect(describedByText(loopBtn)).toBe('Verse 1 to Chorus 1, 0:14\u20131:14');
+
+    // Narrow landscape viewport where only times fit visually: aria-describedby still exposes both name and times.
+    fireEvent.click(screen.getByRole('button', { name: 'Exit fill screen' }));
+    Object.defineProperty(window, 'innerWidth', { value: 500, configurable: true });
+    Object.defineProperty(window, 'innerHeight', { value: 400, configurable: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    loopBtn = screen.getByRole('button', { name: 'Loop' });
+    expect(loopBtn.textContent).toBe('0:14\u20131:14');
+    expect(loopBtn.getAttribute('aria-description')).toBeNull();
+    expect(describedByText(loopBtn)).toBe('Verse 1 to Chorus 1, 0:14\u20131:14');
   });
 
   it('Test 10: offers Undo after replacing a run (including after start again), not after a single section', async () => {
+    vi.useFakeTimers({ now: 10_000 });
     await setupYoutube({
       song: { loop: { kind: 'time', startSec: 14, endSec: 74 } },
     });
 
-    // Open fullscreen, turn the saved run loop on, then replace with Verse 2 -> Solo -> start again on Intro.
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
     fireEvent.click(screen.getByRole('button', { name: 'Loop' }));
-    vi.spyOn(performance, 'now').mockReturnValue(10_000);
     fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
-    vi.spyOn(performance, 'now').mockReturnValue(10_500);
+    await act(async () => vi.advanceTimersByTime(400));
     const list = screen.getByRole('group', { name: 'Sections' });
-    fireEvent.click(within(list).getByRole('button', { name: /Verse 2/ }));
-    vi.spyOn(performance, 'now').mockReturnValue(11_000);
-    fireEvent.click(within(list).getByRole('button', { name: /Solo/ }));
-    vi.spyOn(performance, 'now').mockReturnValue(11_500);
-    fireEvent.click(within(list).getByRole('button', { name: /Intro/ }));
-    // End choice by tapping outside.
+    fireEvent.click(within(list).getByRole('button', { name: /Verse 2/ }), { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(within(list).getByRole('button', { name: /Solo/ }), { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(within(list).getByRole('button', { name: /Intro/ }), { detail: 1 });
     fireEvent.click(document.querySelector('.fill-away')!);
 
-    // Undo restores the pre-choice run (14..74).
     expect(screen.getByText('Loop replaced.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
     expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('14');
     expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
   });
 
-  it('Test 11: keyboard arrows/Home/End in list, Shift+Enter extends, Escape returns focus to name, Shift+Space does not play/stop', async () => {
+  it('Test 11 & A1: keyboard arrows/Enter inside fullscreen list and Sections sheet do not end the choice when focus moves between rows', async () => {
+    vi.useFakeTimers({ now: 10_000 });
     const { player } = await setupYoutube();
     fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
 
     const allSectionsBtn = screen.getByRole('button', { name: 'All sections' });
-    // Open list by keyboard (detail: 0).
     fireEvent.click(allSectionsBtn, { detail: 0 });
     const list = screen.getByRole('group', { name: 'Sections' });
     const items = within(list).getAllByRole('button');
 
-    // Focus first item and navigate with ArrowDown, End, Home, ArrowUp.
+    // Open by keyboard, ArrowDown to Verse 1, Enter (click detail 0), then ArrowDown to Pre-chorus 1:
+    // list MUST remain open and choice MUST remain active so Enter on Chorus 1 extends!
     items[0].focus();
     fireEvent.keyDown(items[0], { key: 'ArrowDown' });
     expect(document.activeElement).toBe(items[1]);
-    fireEvent.keyDown(items[1], { key: 'End' });
+    fireEvent.click(items[1], { detail: 0 });
+    fireEvent.keyDown(items[1], { key: 'ArrowDown' });
+    // Flush deferred focusout timer from hidden SectionStrip (the A1 defect).
+    await act(async () => vi.advanceTimersByTime(20));
+    expect(screen.queryByRole('group', { name: 'Sections' })).not.toBeNull();
+    expect(document.activeElement).toBe(items[2]);
+
+    fireEvent.keyDown(items[2], { key: 'ArrowDown' });
+    await act(async () => vi.advanceTimersByTime(20));
+    expect(document.activeElement).toBe(items[3]);
+    fireEvent.click(items[3], { detail: 0 });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('14');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
+
+    // Home/End + Shift+Space does not play/stop.
+    fireEvent.keyDown(items[3], { key: 'End' });
     expect(document.activeElement).toBe(items[items.length - 1]);
     fireEvent.keyDown(items[items.length - 1], { key: 'Home' });
     expect(document.activeElement).toBe(items[0]);
-
-    // Shift+Space must not play or stop.
     fireEvent.keyDown(items[0], { key: ' ', shiftKey: true });
     expect(player.play).not.toHaveBeenCalled();
-
-    // First loop Verse 1 via click, then Shift+Enter on Chorus 1 extends at once.
-    fireEvent.click(items[1], { detail: 0 });
-    // Close list, reopen, and use Shift+Enter on Chorus 1 without a first tap.
-    fireEvent.keyDown(window.document.body, { key: 'Escape' });
-    expect(document.activeElement).toBe(allSectionsBtn);
-
-    fireEvent.click(allSectionsBtn, { detail: 0 });
-    const list2 = screen.getByRole('group', { name: 'Sections' });
-    const chorusBtn = within(list2).getByRole('button', { name: /Chorus 1/ });
-    fireEvent.keyDown(chorusBtn, { key: 'Enter', shiftKey: true });
-    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('14');
-    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
 
     // Escape closes list and returns focus to All sections.
     fireEvent.keyDown(window.document.body, { key: 'Escape' });
     expect(screen.queryByRole('group', { name: 'Sections' })).toBeNull();
     expect(document.activeElement).toBe(allSectionsBtn);
+
+    // Shift+Enter without a first tap extends the running loop at once.
+    fireEvent.click(allSectionsBtn, { detail: 0 });
+    const list2 = screen.getByRole('group', { name: 'Sections' });
+    const verse2Btn = within(list2).getByRole('button', { name: /Verse 2/ });
+    fireEvent.keyDown(verse2Btn, { key: 'Enter', shiftKey: true });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('14');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('98');
+    fireEvent.keyDown(window.document.body, { key: 'Escape' });
+    fireEvent.click(screen.getByRole('button', { name: 'Exit fill screen' }));
+
+    // A1 in Sections sheet: Enter on Verse 1, focus moves to Chorus 1 inside sheet, Enter extends!
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sections/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Sections' });
+    const sheetVerse1 = within(dialog).getByRole('button', { name: 'Loop Verse 1' });
+    const sheetChorus1 = within(dialog).getByRole('button', { name: 'Loop Chorus 1' });
+    sheetVerse1.focus();
+    fireEvent.click(sheetVerse1, { detail: 0 });
+    sheetChorus1.focus();
+    await act(async () => vi.advanceTimersByTime(20));
+    fireEvent.click(sheetChorus1, { detail: 0 });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('14');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
+  });
+
+  it('A2: small scroll steps in FillSections add up to reset the 4 s timer', async () => {
+    vi.useFakeTimers({ now: 10_000 });
+    await setupYoutube();
+    fireEvent.click(screen.getByRole('button', { name: 'Fill screen' }));
+    fireEvent.click(screen.getByRole('button', { name: 'All sections' }));
+    await act(async () => vi.advanceTimersByTime(400));
+
+    const list = screen.getByRole('group', { name: 'Sections' });
+    const scrollEl = list.querySelector('.fill-list-scroll') as HTMLDivElement;
+    fireEvent.click(within(list).getByRole('button', { name: /Verse 1/ }), { detail: 1 });
+
+    // Wait 3 s, then scroll in 2 px steps (0 -> 2 -> 4 -> 6): cumulative 6 px > 2 px must restart the 4 s wait!
+    await act(async () => vi.advanceTimersByTime(3000));
+    for (const top of [2, 4, 6]) {
+      scrollEl.scrollTop = top;
+      fireEvent.scroll(scrollEl);
+    }
+    // 2 s later (5 s since tap, 2 s since small scroll): list must still be open!
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(screen.queryByRole('group', { name: 'Sections' })).not.toBeNull();
+  });
+
+  it('A5: Play, closing Sections sheet, or opening Song options -> Sections ends the active choice so the next tap starts fresh', async () => {
+    vi.useFakeTimers({ now: 10_000 });
+    await setupYoutube();
+
+    // 1. Tap Verse 1 -> Play -> tap Verse 2 within 4 s -> loops Verse 2 alone (74..98), not 14..98.
+    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 1/ }), { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(screen.getByRole('button', { name: 'Play' }));
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 2/ }), { detail: 1 });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('74');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('98');
+
+    // 2. Tap Verse 1 in Sections sheet -> Done -> tap Verse 2 on normal page within 4 s -> loops Verse 2 alone.
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sections/ }));
+    const dialog1 = screen.getByRole('dialog', { name: 'Sections' });
+    fireEvent.click(within(dialog1).getByRole('button', { name: 'Loop Verse 1' }), { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(screen.getByRole('button', { name: 'Done' }));
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(screen.getByRole('button', { name: /Loop Verse 2/ }), { detail: 1 });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('74');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('98');
+
+    // 3. Tap Intro on normal page -> Song options -> Sections -> tap Chorus 1 -> loops Chorus 1 alone (50..74), not 0..74.
+    fireEvent.click(screen.getByRole('button', { name: /Loop Intro/ }), { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sections/ }));
+    const dialog2 = screen.getByRole('dialog', { name: 'Sections' });
+    fireEvent.click(within(dialog2).getByRole('button', { name: 'Loop Chorus 1' }), { detail: 1 });
+    expect(screen.getByRole('slider', { name: 'Loop start A' }).getAttribute('aria-valuenow')).toBe('50');
+    expect(screen.getByRole('slider', { name: 'Loop end B' }).getAttribute('aria-valuenow')).toBe('74');
+  });
+
+  it('A6: Stop loop in the section popover turns the loop off, while tapping the mark itself still keeps it looping', async () => {
+    vi.useFakeTimers({ now: 10_000 });
+    await setupYoutube();
+    const verse1 = screen.getByRole('button', { name: /Loop Verse 1/ });
+    const loopCheckbox = () => screen.getByRole('checkbox', { name: 'Loop' }) as HTMLInputElement;
+
+    // Tap Verse 1 -> looping. Tap again -> still looping.
+    fireEvent.click(verse1, { detail: 1 });
+    expect(loopCheckbox().checked).toBe(true);
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(verse1, { detail: 1 });
+    expect(loopCheckbox().checked).toBe(true);
+
+    // Open popover with ArrowDown and press Stop loop -> loop turns OFF.
+    fireEvent.keyDown(verse1, { key: 'ArrowDown' });
+    const popover = screen.getByRole('dialog', { name: 'Verse 1' });
+    fireEvent.click(within(popover).getByRole('button', { name: 'Stop loop' }));
+    expect(loopCheckbox().checked).toBe(false);
+    expect(verse1.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('A8: Sections sheet uses aria-pressed for loop membership, aria-current only for playing section, and includes time when own and found share a title', async () => {
+    vi.useFakeTimers({ now: 10_000 });
+    const { player } = await setupYoutube({
+      song: {
+        sections: [
+          {
+            id: 'own-dup',
+            name: 'Verse 1',
+            range: { kind: 'time', startSec: 20, endSec: 30 },
+            bestCleanPercent: null,
+            exerciseId: null,
+            fromFile: false,
+          },
+        ],
+      },
+    });
+    // Put playback inside Verse 1 (22 s -> found Verse 1 is 14..38, own Verse 1 is 20..30; found wins for sectionNow).
+    player.t = 22;
+    await act(async () => vi.advanceTimersByTime(20));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Song options' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sections/ }));
+    const dialog = screen.getByRole('dialog', { name: 'Sections' });
+
+    // Own and found "Verse 1" are distinguished by their times in their accessible names.
+    const foundVerse1 = within(dialog).getByRole('button', { name: 'Loop Verse 1, 0:14\u20130:38' });
+    const ownVerse1 = within(dialog).getByRole('button', { name: 'Loop Verse 1, 0:20\u20130:30' });
+    const introBtn = within(dialog).getByRole('button', { name: 'Loop Intro' });
+    const chorusBtn = within(dialog).getByRole('button', { name: 'Loop Chorus 1' });
+
+    // Loop Intro through Chorus 1.
+    fireEvent.click(introBtn, { detail: 1 });
+    await act(async () => vi.advanceTimersByTime(400));
+    fireEvent.click(chorusBtn, { detail: 1 });
+
+    // Move playback inside Verse 1 (22 s -> found Verse 1 is 14..38, own Verse 1 is 20..30; found wins for sectionNow).
+    player.t = 22;
+    await act(async () => vi.advanceTimersByTime(20));
+
+    // All looped rows have aria-pressed="true".
+    expect(introBtn.getAttribute('aria-pressed')).toBe('true');
+    expect(foundVerse1.getAttribute('aria-pressed')).toBe('true');
+    expect(ownVerse1.getAttribute('aria-pressed')).toBe('true');
+    expect(chorusBtn.getAttribute('aria-pressed')).toBe('true');
+
+    // Only the section currently playing (found Verse 1 at 22 s) has aria-current="true".
+    expect(foundVerse1.getAttribute('aria-current')).toBe('true');
+    expect(introBtn.getAttribute('aria-current')).toBeNull();
+    expect(ownVerse1.getAttribute('aria-current')).toBeNull();
+    expect(chorusBtn.getAttribute('aria-current')).toBeNull();
+  });
+
+  it('May-wait: Space still toggles playback on a mouse-focused button after a tempo nudge with ArrowUp', async () => {
+    vi.useFakeTimers({ now: 10_000 });
+    const { player } = await setupYoutube();
+    const speedBtn = screen.getByRole('button', { name: /^Speed/ });
+
+    // Mouse-focus Speed button, then nudge tempo with ArrowUp, then press Space.
+    fireEvent.pointerDown(speedBtn);
+    speedBtn.focus();
+    fireEvent.keyDown(speedBtn, { key: 'ArrowUp' });
+    fireEvent.keyDown(speedBtn, { key: ' ' });
+    expect(player.play).toHaveBeenCalledTimes(1);
+  });
+
+  it('B2 integration: plain PageUp/PageDown on a focused bracket toggles playback for the pedal, while Shift+PageUp steps borders without toggling playback', async () => {
+    vi.useFakeTimers({ now: 10_000 });
+    const { player } = await setupYoutube({
+      song: { loop: { kind: 'time', startSec: 5, endSec: 60 } },
+    });
+    const bracketA = screen.getByRole('slider', { name: 'Loop start A' });
+    bracketA.focus();
+
+    // Plain PageUp reaches useKeyboardTransport and starts playback without moving bracket A.
+    fireEvent.keyDown(bracketA, { key: 'PageUp' });
+    expect(player.play).toHaveBeenCalledTimes(1);
+    expect(bracketA.getAttribute('aria-valuenow')).toBe('5');
+
+    // Shift+PageUp steps bracket A to the next section start (Verse 1 at 14 s) without toggling playback.
+    player.play.mockClear();
+    player.pause.mockClear();
+    fireEvent.keyDown(bracketA, { key: 'PageUp', shiftKey: true });
+    expect(bracketA.getAttribute('aria-valuenow')).toBe('14');
+    expect(player.play).not.toHaveBeenCalled();
+    expect(player.pause).not.toHaveBeenCalled();
   });
 });

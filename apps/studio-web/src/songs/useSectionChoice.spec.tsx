@@ -71,7 +71,64 @@ describe('useSectionChoice (Test 2: 4 s timer, reset, keyboard, pointer-down, li
     expect(onChoiceEnd).toHaveBeenCalledWith(true);
   });
 
-  it('does not end the choice while a finger is down, then ends once lifted', () => {
+  it('A2: keeps the choice alive across pointercancel while a finger stays down during scroll, then starts 4 s on touchend', () => {
+    vi.useFakeTimers();
+    const onChoiceEnd = vi.fn();
+    const { result } = renderHook(() =>
+      useSectionChoice({
+        rows,
+        loop: null,
+        getPlayhead: () => 0,
+        onApplyLoop: vi.fn(),
+        onChoiceEnd,
+      }),
+    );
+
+    act(() => result.current.tapSection(rows[1]));
+    act(() => vi.advanceTimersByTime(2500));
+
+    // Finger touches down and Chrome takes over scrolling (fires pointercancel while touch stays down).
+    fireEvent.touchStart(window, { touches: [{ identifier: 1 }] });
+    fireEvent.pointerDown(window, { pointerId: 1, pointerType: 'touch' });
+    fireEvent.pointerCancel(window, { pointerId: 1, pointerType: 'touch' });
+    act(() => result.current.resetTimer());
+
+    // Keep finger down well past 4 s: choice must stay open.
+    act(() => vi.advanceTimersByTime(CHOICE_WAIT_MS + 1500));
+    expect(result.current.choice).not.toBeNull();
+    expect(onChoiceEnd).not.toHaveBeenCalled();
+
+    // Lift finger: fresh 4 s countdown starts from touchend.
+    fireEvent.touchEnd(window, { touches: [] });
+    act(() => vi.advanceTimersByTime(CHOICE_WAIT_MS - 100));
+    expect(result.current.choice).not.toBeNull();
+    act(() => vi.advanceTimersByTime(100));
+    expect(result.current.choice).toBeNull();
+    expect(onChoiceEnd).toHaveBeenCalledTimes(1);
+  });
+
+  it('A5: starting a tap from another place ends the previous choice and treats the tap as a first tap', () => {
+    vi.useFakeTimers();
+    const onApplyLoop = vi.fn();
+    const { result } = renderHook(() =>
+      useSectionChoice({
+        rows,
+        loop: null,
+        getPlayhead: () => 0,
+        onApplyLoop,
+      }),
+    );
+
+    act(() => result.current.tapSection(rows[0], { source: 'sheet' }));
+    act(() => vi.advanceTimersByTime(500));
+    // Tap in a different place (marks): must start fresh on Verse 1 alone, not extend Intro..Verse 1.
+    act(() => result.current.tapSection(rows[1], { source: 'marks' }));
+    expect(onApplyLoop).toHaveBeenLastCalledWith(14, 38, 14, false);
+    expect(result.current.choice?.single).toBe(true);
+    expect(result.current.choice?.first.id).toBe('found-2');
+  });
+
+  it('does not end the choice while a finger is down, then starts 4 s once lifted', () => {
     vi.useFakeTimers();
     const onChoiceEnd = vi.fn();
     const { result } = renderHook(() =>
@@ -90,6 +147,8 @@ describe('useSectionChoice (Test 2: 4 s timer, reset, keyboard, pointer-down, li
     expect(result.current.choice).not.toBeNull();
 
     fireEvent.pointerUp(window);
+    act(() => vi.advanceTimersByTime(CHOICE_WAIT_MS - 100));
+    expect(result.current.choice).not.toBeNull();
     act(() => vi.advanceTimersByTime(100));
     expect(result.current.choice).toBeNull();
     expect(onChoiceEnd).toHaveBeenCalledTimes(1);

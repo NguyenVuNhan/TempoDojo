@@ -301,7 +301,7 @@ describe('SectionsSheet with FoundSections', () => {
     expect(within(chorus1Row).getByText('Drums change at 1:05')).toBeTruthy();
     expect(within(chorus1Row).getByText('Fill at the end')).toBeTruthy();
     expect(within(chorus1Row).getByText('Looping')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Loop Chorus 1' }).getAttribute('aria-current')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Loop Chorus 1' }).getAttribute('aria-pressed')).toBe('true');
 
     const chorus2Row = rowOf('Chorus 2');
     expect(within(chorus2Row).queryByText('Fill at the end')).toBeNull();

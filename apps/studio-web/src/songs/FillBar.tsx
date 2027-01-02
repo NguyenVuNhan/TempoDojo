@@ -80,6 +80,7 @@ export interface FillBarProps {
   /** Shared multi-section choice state when managed by the parent screen. */
   choice?: ChoiceState | null;
   choiceTimerTick?: number;
+  choiceHolding?: boolean;
   onChooseSection?: (row: FillSection, opts: TapOptions) => void;
   onChooseSingle?: (row: FillSection) => void;
   onEndChoice?: (byKey?: boolean) => void;
@@ -133,6 +134,7 @@ export function FillBar({
   onSection,
   choice: externalChoice,
   choiceTimerTick: externalTimerTick,
+  choiceHolding: externalHolding,
   onChooseSection,
   onChooseSingle,
   onEndChoice,
@@ -151,6 +153,7 @@ export function FillBar({
   const settingsRef = useRef<HTMLButtonElement>(null);
   const speedId = useId();
   const loopTextId = useId();
+  const loopDescId = useId();
   const [undo, setUndo] = useBrief<{ text: string; was: LoopWas }>();
   const whole =
     points && points.a !== null && points.b !== null ? { start: points.a, end: points.b, on: loopOn } : null;
@@ -183,6 +186,7 @@ export function FillBar({
 
   const activeChoice = controlled ? (externalChoice ?? null) : localChoice.choice;
   const activeTimerTick = controlled ? (externalTimerTick ?? 0) : localChoice.timerTick;
+  const activeHolding = controlled ? Boolean(externalHolding) : localChoice.holding;
   const activeUndo = undo ?? (controlled ? (choiceUndo ?? null) : localChoice.undo);
   const clearAllUndo = () => {
     setUndo(null);
@@ -315,8 +319,9 @@ export function FillBar({
   const choose = (row: FillSection, opts: TapOptions = {}) => {
     setChosen(row.id);
     setUndo(null);
-    if (controlled) onChooseSection?.(row, opts);
-    else localChoice.tapSection(row, opts);
+    const withSource: TapOptions = { ...opts, source: 'list' };
+    if (controlled) onChooseSection?.(row, withSource);
+    else localChoice.tapSection(row, withSource);
     show();
   };
 
@@ -324,7 +329,7 @@ export function FillBar({
     setListOpen(false);
     setChosen(row.id);
     setUndo(null);
-    if (controlled) (onChooseSingle ?? onChooseSection)?.(row, { byKey: false, extend: false });
+    if (controlled) (onChooseSingle ?? onChooseSection)?.(row, { byKey: false, extend: false, source: 'list' });
     else localChoice.chooseSingle(row);
     show();
   };
@@ -390,7 +395,10 @@ export function FillBar({
             className="fill-access"
             disabled={!onSkip}
             aria-keyshortcuts="J"
-            onClick={() => skip(-1)}
+            onClick={() => {
+              endActiveChoice(false);
+              skip(-1);
+            }}
           >
             Back 10 seconds
           </button>
@@ -399,7 +407,10 @@ export function FillBar({
             className="fill-access"
             disabled={!onSkip}
             aria-keyshortcuts="L"
-            onClick={() => skip(1)}
+            onClick={() => {
+              endActiveChoice(false);
+              skip(1);
+            }}
           >
             Forward 10 seconds
           </button>
@@ -456,7 +467,15 @@ export function FillBar({
         )}
 
         {!hasSections && onAddSection && (
-          <button type="button" className="fill-now" aria-haspopup="dialog" onClick={onAddSection}>
+          <button
+            type="button"
+            className="fill-now"
+            aria-haspopup="dialog"
+            onClick={() => {
+              endActiveChoice(false);
+              onAddSection();
+            }}
+          >
             <svg viewBox="0 0 16 16" aria-hidden="true" focusable="false">
               <path d="M8 3v10M3 8h10" />
             </svg>
@@ -469,8 +488,7 @@ export function FillBar({
             type="button"
             className="fill-btn fill-btn--toggle"
             aria-label="Loop"
-            aria-describedby={loopText ? loopTextId : undefined}
-            aria-description={loopDescription}
+            aria-describedby={loopDescription ? loopDescId : loopText ? loopTextId : undefined}
             aria-pressed={loopOn}
             disabled={loopDisabled && !(next && onMark)}
             onClick={() => {
@@ -509,6 +527,11 @@ export function FillBar({
             </button>
           )}
         </div>
+        {loopDescription && (
+          <span id={loopDescId} className="visually-hidden">
+            {loopDescription}
+          </span>
+        )}
 
         {(notice || (activeUndo && !showList)) && (
           <div className="fill-notice">
@@ -613,6 +636,7 @@ export function FillBar({
           loopOn={Boolean(activeLoop)}
           choice={activeChoice}
           timerTick={activeTimerTick}
+          holding={activeHolding}
           focusCurrent={keyboardList}
           onChoose={choose}
           onActivity={controlled ? onChoiceActivity : localChoice.resetTimer}

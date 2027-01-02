@@ -77,8 +77,8 @@ describe('SectionsSheet', () => {
 
   it('marks the section that is looping, and does not offer to save it twice', () => {
     setup({ currentRange: { kind: 'bars', startBar: 1, endBar: 4 } });
-    expect(screen.getByRole('button', { name: 'Loop Intro' }).getAttribute('aria-current')).toBe('true');
-    expect(screen.getByRole('button', { name: 'Loop Fill into chorus' }).getAttribute('aria-current')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Loop Intro' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('button', { name: 'Loop Fill into chorus' }).getAttribute('aria-pressed')).toBe('false');
     expect(screen.getByText('This loop is saved as Intro.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Save loop' })).toBeNull();
   });

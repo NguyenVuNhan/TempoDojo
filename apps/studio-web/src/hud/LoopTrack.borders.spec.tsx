@@ -130,7 +130,7 @@ it.each([
   else expect(a).toBe(start);
 });
 
-it('leaves marking and scrubbing free and jumps to starts or ends with Page keys', () => {
+it('leaves marking and scrubbing free, lets plain Page keys reach the pedal, and steps borders with Shift+Page keys', () => {
   const { a, b, rail, drag, mark, seek, change } = setup();
   drag(a, 100).release(100);
   expect(mark).toHaveBeenCalledWith('a');
@@ -139,10 +139,128 @@ it('leaves marking and scrubbing free and jumps to starts or ends with Page keys
   release(200);
   expect(seek).toHaveBeenCalledWith(20);
   expect(change).not.toHaveBeenCalled();
-  fireEvent.keyDown(a, { key: 'PageUp' });
-  fireEvent.keyDown(b, { key: 'PageDown' });
-  expect(change.mock.calls).toEqual([
-    [20.2, 50],
-    [10, 44.3],
+
+  const windowKeys: string[] = [];
+  const onWinKey = (e: KeyboardEvent) => windowKeys.push(`${e.shiftKey ? 'Shift+' : ''}${e.key}`);
+  window.addEventListener('keydown', onWinKey);
+  try {
+    // B2: Plain PageUp / PageDown belong to the pedal everywhere and do nothing on a bracket.
+    fireEvent.keyDown(a, { key: 'PageUp' });
+    fireEvent.keyDown(b, { key: 'PageDown' });
+    expect(change).not.toHaveBeenCalled();
+    expect(windowKeys).toEqual(['PageUp', 'PageDown']);
+
+    // B2: Shift+PageUp / Shift+PageDown step between valid borders without reaching the pedal.
+    windowKeys.length = 0;
+    fireEvent.keyDown(a, { key: 'PageUp', shiftKey: true });
+    fireEvent.keyDown(b, { key: 'PageDown', shiftKey: true });
+    expect(change.mock.calls).toEqual([
+      [20.2, 50],
+      [10, 44.3],
+    ]);
+    expect(windowKeys).toEqual([]);
+  } finally {
+    window.removeEventListener('keydown', onWinKey);
+  }
+});
+
+it('B2: Shift+PageUp/PageDown does nothing and never reaches the pedal when there are no borders', () => {
+  const { a, change } = setup([]);
+  const windowKeys: string[] = [];
+  const onWinKey = (e: KeyboardEvent) => windowKeys.push(e.key);
+  window.addEventListener('keydown', onWinKey);
+  try {
+    fireEvent.keyDown(a, { key: 'PageUp', shiftKey: true });
+    fireEvent.keyDown(a, { key: 'PageDown', shiftKey: true });
+    expect(change).not.toHaveBeenCalled();
+    expect(windowKeys).toEqual([]);
+  } finally {
+    window.removeEventListener('keydown', onWinKey);
+  }
+});
+
+it('B1: close borders (< 16 px apart) each catch in turn without getting stuck or skipping a middle border', () => {
+  // On a 600 px rail for 60 s (10 px/s), 0.8 s apart = 8 px apart (< 16 px hold threshold).
+  const { a, drag, change } = setup([
+    { title: 'First', start: 20.0, end: 20.8, own: false },
+    { title: 'Middle', start: 20.8, end: 21.6, own: false },
+    { title: 'Third', start: 21.6, end: 30.0, own: false },
   ]);
+  const { move, release } = drag(a, 100);
+  move(200);
+  expect(screen.getByText(/First starts/)).toBeTruthy();
+  expect(a.getAttribute('aria-valuenow')).toBe('20');
+
+  // Drag directly onto Middle (8 px away from First, 0 px from Middle): must catch Middle, not stay stuck on First.
+  move(208);
+  expect(screen.getByText(/Middle starts/)).toBeTruthy();
+  expect(a.getAttribute('aria-valuenow')).toBe('20.8');
+
+  // Drag onto Third (8 px away from Middle, 0 px from Third): must catch Third.
+  move(216);
+  expect(screen.getByText(/Third starts/)).toBeTruthy();
+  release(216);
+  expect(change).toHaveBeenCalledWith(21.6, 50);
+});
+
+it('B3 & B5: dragging bracket A/B past song start (0) or end (length) keeps catching start/end borders and updates aria-valuetext', () => {
+  const { a, b, drag, change } = setup([
+    { title: 'Intro', start: 0, end: 20, own: false },
+    verse,
+    { title: 'Outro', start: 44.3, end: 60, own: false },
+  ]);
+
+  // Off a border initially (a=10, b=50): aria-valuetext uses describe().
+  expect(a.getAttribute('aria-valuetext')).toBe('10');
+  expect(b.getAttribute('aria-valuetext')).toBe('50');
+
+  // Drag A to 0:00 and pull 30 px past the left edge of the rail: must stay caught on Intro starts.
+  const dragA = drag(a, 100);
+  dragA.move(0);
+  expect(screen.getByText(/Intro starts 0:00/)).toBeTruthy();
+  expect(a.getAttribute('aria-valuetext')).toBe('Intro starts 0:00');
+  dragA.move(-30);
+  expect(a.getAttribute('data-caught')).toBe('true');
+  expect(screen.getByText(/Intro starts 0:00/)).toBeTruthy();
+  dragA.release(-30);
+  expect(change).toHaveBeenLastCalledWith(0, 50);
+
+  // Drag B onto Verse ends (44.3) and then past the right edge onto Outro ends (60).
+  const dragB = drag(b, 500);
+  dragB.move(443);
+  expect(screen.getByText(/Verse ends 0:44/)).toBeTruthy();
+  expect(b.getAttribute('aria-valuetext')).toBe('Verse ends 0:44');
+  dragB.move(630);
+  expect(b.getAttribute('data-caught')).toBe('true');
+  expect(screen.getByText(/Outro ends 1:00/)).toBeTruthy();
+  dragB.release(630);
+  expect(change).toHaveBeenLastCalledWith(10, 60);
+});
+
+it('B4: holding inside the loop to carry on a timed track does not flash legacy inline .loop-drag-label tags', () => {
+  vi.useFakeTimers();
+  const { container } = render(
+    <LoopTrack
+      length={60}
+      a={10}
+      b={50}
+      position={20}
+      loopOn
+      borders={[verse]}
+      ends={{ now: '0:20', total: '1:00' }}
+      step={0.5}
+      minGap={1}
+      marks={[]}
+      describe={(_, v) => String(v)}
+      onChange={vi.fn()}
+      onSeek={vi.fn()}
+      onMark={vi.fn()}
+    />,
+  );
+  const rail = screen.getByRole('slider', { name: 'Position' }).parentElement!;
+  vi.spyOn(rail, 'getBoundingClientRect').mockReturnValue(new DOMRect(0, 0, 600, 32));
+  fireEvent.pointerDown(rail, { pointerId: 1, clientX: 300, clientY: 16 });
+  act(() => vi.advanceTimersByTime(350));
+  expect(container.querySelectorAll('.loop-drag-label')).toHaveLength(0);
+  fireEvent.pointerUp(rail, { pointerId: 1, clientX: 300, clientY: 16 });
 });

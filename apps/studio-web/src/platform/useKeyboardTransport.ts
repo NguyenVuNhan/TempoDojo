@@ -25,20 +25,14 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 /** The focused control was reached with the keyboard, so Space is meant for it. After a click or a tap it is not. */
 let byKeyboard = false;
+/** Marks the focused control as keyboard-reached (e.g. vertical arrows inside a section list). */
+export function markKeyboardFocus(): void {
+  byKeyboard = true;
+}
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => (byKeyboard = false), true);
   window.addEventListener('keydown', (e) => {
-    if (
-      e.key === 'Tab' ||
-      e.key === 'ArrowLeft' ||
-      e.key === 'ArrowRight' ||
-      e.key === 'ArrowUp' ||
-      e.key === 'ArrowDown' ||
-      e.key === 'Home' ||
-      e.key === 'End'
-    ) {
-      byKeyboard = true;
-    }
+    if (e.key === 'Tab' || e.key === 'ArrowLeft' || e.key === 'ArrowRight') byKeyboard = true;
   }, true);
 }
 
@@ -75,9 +69,10 @@ export function useKeyboardTransport(handlers: KeyboardTransportHandlers): void 
           spent = true;
           handlersRef.current.toggle();
           break;
-        // Bluetooth pedals send these, so they work from anywhere.
+        // Bluetooth pedals send these, so they work from anywhere. Shift+PageUp/PageDown belongs to loop brackets.
         case 'PageDown':
         case 'PageUp':
+          if (e.shiftKey) return;
           e.preventDefault();
           handlersRef.current.toggle();
           break;

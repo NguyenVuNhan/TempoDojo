@@ -3,6 +3,7 @@ import type { FillSection } from './FillSections';
 import {
   CHOICE_WAIT_MS,
   reduceSectionChoice,
+  type ChoiceSource,
   type ChoiceState,
   type LoopSnapshot,
   type UndoOffer,
@@ -12,6 +13,7 @@ import { useBrief } from './useBrief';
 export interface TapOptions {
   byKey?: boolean;
   extend?: boolean;
+  source?: ChoiceSource;
 }
 
 export interface UseSectionChoiceOptions {
@@ -25,8 +27,6 @@ export interface UseSectionChoiceOptions {
   /** Called when an active choice ends (timer, tap outside, Escape, bar touch, etc.). */
   onChoiceEnd?: (byKey: boolean) => void;
 }
-
-const DEFER_MS = 80;
 
 function rowsSignature(rows: readonly FillSection[]): string {
   return rows.map((r) => `${r.id}:${r.start}:${r.end}:${r.title}`).join('|');
@@ -45,6 +45,7 @@ export function useSectionChoice({
 }: UseSectionChoiceOptions) {
   const [choice, setChoice] = useState<ChoiceState | null>(null);
   const [timerTick, setTimerTick] = useState(0);
+  const [holding, setHolding] = useState(false);
   const [undo, setUndo] = useBrief<UndoOffer>();
   const [announcement, setAnnouncement] = useState<{ id: number; text: string } | null>(null);
 
@@ -63,30 +64,15 @@ export function useSectionChoice({
 
   const timerRef = useRef<number | undefined>(undefined);
   const pointerDownRef = useRef(false);
+  const touchDownRef = useRef(false);
   const announceSeqRef = useRef(0);
+
+  const isHeld = () => pointerDownRef.current || touchDownRef.current;
 
   const clearWait = useCallback(() => {
     window.clearTimeout(timerRef.current);
     timerRef.current = undefined;
   }, []);
-
-  useEffect(() => {
-    const down = () => {
-      pointerDownRef.current = true;
-    };
-    const up = () => {
-      pointerDownRef.current = false;
-    };
-    window.addEventListener('pointerdown', down, true);
-    window.addEventListener('pointerup', up, true);
-    window.addEventListener('pointercancel', up, true);
-    return () => {
-      window.removeEventListener('pointerdown', down, true);
-      window.removeEventListener('pointerup', up, true);
-      window.removeEventListener('pointercancel', up, true);
-      clearWait();
-    };
-  }, [clearWait]);
 
   const endChoice = useCallback(
     (byKey = false) => {
@@ -109,17 +95,67 @@ export function useSectionChoice({
 
   const scheduleWait = useCallback(() => {
     clearWait();
-    const fire = () => {
+    if (isHeld()) return;
+    timerRef.current = window.setTimeout(() => {
       if (!choiceRef.current) return;
-      if (pointerDownRef.current) {
-        timerRef.current = window.setTimeout(fire, DEFER_MS);
-        return;
-      }
+      if (isHeld()) return;
       endChoice(false);
-    };
-    timerRef.current = window.setTimeout(fire, CHOICE_WAIT_MS);
+    }, CHOICE_WAIT_MS);
     setTimerTick((n) => n + 1);
   }, [clearWait, endChoice]);
+
+  useEffect(() => {
+    const syncHeld = (wasHeld: boolean) => {
+      const nowHeld = isHeld();
+      if (nowHeld === wasHeld) return;
+      setHolding(nowHeld);
+      const active = choiceRef.current;
+      if (!active || active.byKey) return;
+      if (nowHeld) {
+        clearWait();
+      } else {
+        // The 4 s countdown starts afresh once the finger/pointer is lifted.
+        scheduleWait();
+      }
+    };
+    const onPointerDown = () => {
+      const was = isHeld();
+      pointerDownRef.current = true;
+      syncHeld(was);
+    };
+    const onPointerEnd = () => {
+      const was = isHeld();
+      pointerDownRef.current = false;
+      // If a touch finger is still down (e.g. Chrome sent pointercancel when taking over scrolling),
+      // touchDownRef stays true and keeps the choice alive until touchend.
+      syncHeld(was);
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      const was = isHeld();
+      touchDownRef.current = e.touches.length > 0;
+      syncHeld(was);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      const was = isHeld();
+      touchDownRef.current = e.touches.length > 0;
+      syncHeld(was);
+    };
+    window.addEventListener('pointerdown', onPointerDown, true);
+    window.addEventListener('pointerup', onPointerEnd, true);
+    window.addEventListener('pointercancel', onPointerEnd, true);
+    window.addEventListener('touchstart', onTouchStart, true);
+    window.addEventListener('touchend', onTouchEnd, true);
+    window.addEventListener('touchcancel', onTouchEnd, true);
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown, true);
+      window.removeEventListener('pointerup', onPointerEnd, true);
+      window.removeEventListener('pointercancel', onPointerEnd, true);
+      window.removeEventListener('touchstart', onTouchStart, true);
+      window.removeEventListener('touchend', onTouchEnd, true);
+      window.removeEventListener('touchcancel', onTouchEnd, true);
+      clearWait();
+    };
+  }, [clearWait, scheduleWait]);
 
   const resetTimer = useCallback(() => {
     const active = choiceRef.current;
@@ -131,12 +167,18 @@ export function useSectionChoice({
     (row: FillSection, opts: TapOptions = {}) => {
       const byKey = Boolean(opts.byKey);
       const extend = Boolean(opts.extend);
+      const source = opts.source;
+      // Starting a choice in another place (list, sheet, marks) ends the previous one without changing the loop.
+      if (choiceRef.current && source && choiceRef.current.source && choiceRef.current.source !== source) {
+        endChoice(false);
+      }
       const res = reduceSectionChoice(choiceRef.current, {
         type: 'tap',
         row,
         now: performance.now(),
         byKey,
         extend,
+        source,
         currentLoop: loopRef.current,
         rows: rowsRef.current,
         playhead: getPlayheadRef.current(),
@@ -167,7 +209,7 @@ export function useSectionChoice({
         clearWait();
       }
     },
-    [clearWait, scheduleWait, setUndo],
+    [clearWait, endChoice, scheduleWait, setUndo],
   );
 
   /** Single-section pick (e.g. SectionDock hold-and-slide): loops it and ends the choice immediately. */
@@ -216,6 +258,7 @@ export function useSectionChoice({
   return {
     choice,
     timerTick,
+    holding,
     undo,
     setUndo,
     announcement,

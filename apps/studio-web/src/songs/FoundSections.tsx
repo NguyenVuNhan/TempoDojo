@@ -491,7 +491,12 @@ export interface FoundSectionsProps {
   batch: StepBatch;
   currentRange: LoopRange | null;
   looping: boolean;
+  /** ID of the section currently playing (e.g. `found-s1`), for `aria-current`. */
+  nowId?: string | null;
+  /** Section titles that appear more than once in the sheet (own + found), disambiguated with their time. */
+  duplicateTitles?: ReadonlySet<string>;
   onChooseSection?: (row: FillSection, opts: TapOptions) => void;
+  onEndChoice?: (byKey?: boolean) => void;
   editingId: string | null;
   onEditChange(id: string | null): void;
   makeId: () => string;
@@ -505,7 +510,10 @@ export function FoundSections({
   batch,
   currentRange,
   looping,
+  nowId = null,
+  duplicateTitles,
   onChooseSection,
+  onEndChoice,
   editingId,
   onEditChange,
   makeId,
@@ -561,11 +569,13 @@ export function FoundSections({
   };
 
   const toggleEdit = (id: string) => {
+    onEndChoice?.(false);
     batch.flush();
     onEditChange(editingId === id ? null : id);
   };
 
   const handleRight = () => {
+    onEndChoice?.(false);
     batch.flush();
     setWasChecked(true);
     finding.tools.right();
@@ -594,6 +604,9 @@ export function FoundSections({
                     true,
                     { id: `found-${part.id}`, title, start: videoStart, end: videoEnd, own: false },
                   )));
+            const isPlaying = nowId === `found-${part.id}`;
+            const rangeText = rangeLabel({ kind: 'time', startSec: videoStart, endSec: videoEnd });
+            const buttonLabel = duplicateTitles?.has(title) ? `Loop ${title}, ${rangeText}` : `Loop ${title}`;
             const changed = isPartChanged(part, found, batch.pendingId);
             const editing = editingId === part.id;
 
@@ -616,14 +629,14 @@ export function FoundSections({
                   <button
                     type="button"
                     className="section-loop"
-                    aria-label={`Loop ${title}`}
-                    aria-current={matches ? 'true' : undefined}
+                    aria-label={buttonLabel}
+                    aria-current={isPlaying ? 'true' : undefined}
                     aria-pressed={matches}
                     onClick={(e) => {
                       if (onChooseSection) {
                         onChooseSection(
                           { id: `found-${part.id}`, title, start: videoStart, end: videoEnd, own: false },
-                          { byKey: e.detail === 0, extend: e.shiftKey },
+                          { byKey: e.detail === 0, extend: e.shiftKey, source: 'sheet' },
                         );
                         return;
                       }
@@ -632,9 +645,7 @@ export function FoundSections({
                   >
                     <span className="section-name">{title}</span>
                     <span className="section-meta">
-                      <span>
-                        {rangeLabel({ kind: 'time', startSec: videoStart, endSec: videoEnd })}
-                      </span>
+                      <span>{rangeText}</span>
                       <span>{changed ? 'Changed by you' : 'Found by STEM'}</span>
                       {drumChanges.map((t, i) => (
                         <span key={`${t}-${i}`}>

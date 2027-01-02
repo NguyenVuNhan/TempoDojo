@@ -17,7 +17,7 @@ import {
   useStepBatch,
   type FoundFinding,
 } from './FoundSections';
-import { type FillSection } from './FillSections';
+import { sectionNow, type FillSection } from './FillSections';
 import { loopName, sectionInLoop } from './section-choice';
 import type { TapOptions } from './useSectionChoice';
 import { sameRange } from './SectionClean';
@@ -31,11 +31,15 @@ export interface SectionsSheetProps {
   currentRange: LoopRange | null;
   /** The range is playing round, not only set. */
   looping?: boolean;
+  /** Current playback time in seconds, for `aria-current` on the playing section. */
+  time?: number;
   exercises: Exercise[];
   onChange: (sections: Section[]) => void;
   onLoop: (s: Section) => void;
   /** Shared multi-section choice handler when controlled by the parent screen. */
   onChooseSection?: (row: FillSection, opts: TapOptions) => void;
+  /** Ends any active multi-section choice when another control or sheet close is used. */
+  onEndChoice?: (byKey?: boolean) => void;
   onOpenExercise: (ex: Exercise) => void;
   onClose: () => void;
   confirm?: (m: string) => boolean;
@@ -147,10 +151,12 @@ export function SectionsSheet({
   song,
   currentRange,
   looping = true,
+  time,
   exercises,
   onChange,
   onLoop,
   onChooseSection,
+  onEndChoice,
   onOpenExercise,
   onClose,
   confirm = defaultConfirm,
@@ -185,6 +191,19 @@ export function SectionsSheet({
     }
     return rows.sort((a, b) => a.start - b.start || a.end - b.end);
   }, [readyFound, batch.list, foundTitles, song.sections]);
+
+  const nowId = useMemo(
+    () => (time !== undefined ? sectionNow(allTimeRows, time)?.id ?? null : null),
+    [allTimeRows, time],
+  );
+
+  const duplicateTitles = useMemo(() => {
+    const counts = new Map<string, number>();
+    const add = (title: string) => counts.set(title, (counts.get(title) ?? 0) + 1);
+    if (readyFound) foundTitles.forEach(add);
+    song.sections.forEach((s) => add(s.name));
+    return new Set([...counts.entries()].filter(([, n]) => n > 1).map(([title]) => title));
+  }, [readyFound, foundTitles, song.sections]);
 
   const suggestedName = useMemo(() => {
     if (!looping || !currentRange || currentRange.kind !== 'time') return null;
@@ -224,6 +243,7 @@ export function SectionsSheet({
 
   const handleSave = () => {
     if (!currentRange) return;
+    onEndChoice?.(false);
     const trimmed = newName.trim() || defaultName;
     const section = newSection(
       trimmed,
@@ -234,6 +254,7 @@ export function SectionsSheet({
   };
 
   const handleClose = () => {
+    onEndChoice?.(false);
     batch.flush();
     onClose();
   };
@@ -244,7 +265,10 @@ export function SectionsSheet({
       type="button"
       className="sheet-done sheet-undo"
       disabled={!batch.canUndo}
-      onClick={batch.undo}
+      onClick={() => {
+        onEndChoice?.(false);
+        batch.undo();
+      }}
     >
       Undo
     </button>
@@ -266,7 +290,10 @@ export function SectionsSheet({
           batch={batch}
           currentRange={currentRange}
           looping={looping}
+          nowId={nowId}
+          duplicateTitles={duplicateTitles}
           onChooseSection={onChooseSection}
+          onEndChoice={onEndChoice}
           editingId={editingFoundId}
           onEditChange={(id) => {
             if (id) setEditingId(null);
@@ -337,6 +364,11 @@ export function SectionsSheet({
                       own: true,
                     },
                   )));
+            const isPlaying = nowId === `own-${section.id}`;
+            const rangeText = rangeLabel(section.range);
+            const buttonLabel = duplicateTitles.has(section.name)
+              ? `Loop ${section.name}, ${rangeText}`
+              : `Loop ${section.name}`;
             const editing = editingId === section.id;
 
             return (
@@ -349,8 +381,8 @@ export function SectionsSheet({
                   <button
                     type="button"
                     className="section-loop"
-                    aria-label={`Loop ${section.name}`}
-                    aria-current={matches ? 'true' : undefined}
+                    aria-label={buttonLabel}
+                    aria-current={isPlaying ? 'true' : undefined}
                     aria-pressed={matches}
                     onClick={(e) => {
                       if (onChooseSection && section.range.kind === 'time') {
@@ -362,7 +394,7 @@ export function SectionsSheet({
                             end: Math.max(section.range.startSec, section.range.endSec),
                             own: true,
                           },
-                          { byKey: e.detail === 0, extend: e.shiftKey },
+                          { byKey: e.detail === 0, extend: e.shiftKey, source: 'sheet' },
                         );
                         return;
                       }
@@ -371,7 +403,7 @@ export function SectionsSheet({
                   >
                     <span className="section-name">{section.name}</span>
                     <span className="section-meta">
-                      <span>{rangeLabel(section.range)}</span>
+                      <span>{rangeText}</span>
                       {section.bestCleanPercent !== null && (
                         <span>Best {section.bestCleanPercent} %</span>
                       )}
@@ -384,6 +416,7 @@ export function SectionsSheet({
                     aria-expanded={editing}
                     aria-label={`Edit ${section.name}`}
                     onClick={() => {
+                      onEndChoice?.(false);
                       if (!editing) {
                         batch.flush();
                         setEditingFoundId(null);
@@ -399,7 +432,10 @@ export function SectionsSheet({
                   <button
                     type="button"
                     className="section-exercise-link"
-                    onClick={() => onOpenExercise(linked)}
+                    onClick={() => {
+                      onEndChoice?.(false);
+                      onOpenExercise(linked);
+                    }}
                   >
                     Practise {linked.name}
                   </button>

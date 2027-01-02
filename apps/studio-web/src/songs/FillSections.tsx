@@ -1,5 +1,6 @@
 import { useEffect, useRef, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import type { FoundSections, Section } from '@tempodojo/core-songlab';
+import { markKeyboardFocus } from '../platform/useKeyboardTransport';
 import { formatTime, visibleFoundParts } from './section-marks';
 import {
   SECTION_EPS,
@@ -58,8 +59,10 @@ interface FillSectionsProps {
   choice?: ChoiceState | null;
   /** Incremented whenever the 4 s wait timer restarts, to restart the countdown bar. */
   timerTick?: number;
+  /** True while a finger or pointer is held down, pausing the countdown bar until release. */
+  holding?: boolean;
   focusCurrent?: boolean;
-  onChoose: (row: FillSection, opts: { byKey: boolean; extend: boolean }) => void;
+  onChoose: (row: FillSection, opts: { byKey: boolean; extend: boolean; source: 'list' }) => void;
   /** Called on scrolling or mouse motion over the list so the 4 s wait restarts. */
   onActivity?: () => void;
   /** A press elsewhere, or Escape: ends the choice and closes the list. */
@@ -77,6 +80,7 @@ export function FillSections({
   loopOn = true,
   choice = null,
   timerTick = 0,
+  holding = false,
   focusCurrent,
   onChoose,
   onActivity,
@@ -119,6 +123,7 @@ export function FillSections({
       e.preventDefault();
       e.stopPropagation();
       e.nativeEvent.stopPropagation();
+      markKeyboardFocus();
       const buttons = [...(scrollRef.current?.querySelectorAll<HTMLButtonElement>('button') ?? [])];
       const idx = buttons.indexOf(e.currentTarget);
       if (idx < 0 || buttons.length === 0) return;
@@ -135,7 +140,7 @@ export function FillSections({
       e.preventDefault();
       e.stopPropagation();
       e.nativeEvent.stopPropagation();
-      onChoose(row, { byKey: true, extend: true });
+      onChoose(row, { byKey: true, extend: true, source: 'list' });
     }
   };
 
@@ -156,10 +161,14 @@ export function FillSections({
           className="fill-list-scroll"
           onScroll={(e) => {
             const top = e.currentTarget.scrollTop;
-            if (lastScrollTopRef.current !== null && Math.abs(top - lastScrollTopRef.current) > 2) {
+            if (lastScrollTopRef.current === null) {
+              lastScrollTopRef.current = top;
+              return;
+            }
+            if (Math.abs(top - lastScrollTopRef.current) > 2) {
+              lastScrollTopRef.current = top;
               onActivity?.();
             }
-            lastScrollTopRef.current = top;
           }}
         >
           {rows.map((row) => {
@@ -180,7 +189,7 @@ export function FillSections({
                 onKeyDown={(e) => handleRowKeyDown(e, row)}
                 onClick={(e) => {
                   if (e.detail && performance.now() - openedAt.current < OPEN_GUARD_MS) return;
-                  onChoose(row, { byKey: e.detail === 0, extend: e.shiftKey });
+                  onChoose(row, { byKey: e.detail === 0, extend: e.shiftKey, source: 'list' });
                 }}
               >
                 {isPlaying && (
@@ -203,7 +212,9 @@ export function FillSections({
             );
           })}
         </div>
-        {choice && !choice.byKey && <i key={timerTick} className="fill-list-left" aria-hidden="true" />}
+        {choice && !choice.byKey && (
+          <i key={timerTick} className="fill-list-left" data-holding={holding || undefined} aria-hidden="true" />
+        )}
       </div>
     </>
   );

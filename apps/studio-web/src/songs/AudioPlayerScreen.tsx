@@ -193,6 +193,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   }, [player, loopEnabled, a, b]);
 
   function toggle() {
+    sectionChoiceRef.current?.endChoice(false);
     setFailed(false);
     if (playing) player?.pause();
     else if (player) {
@@ -201,12 +202,14 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     }
   }
   function choose(next: number) {
+    sectionChoiceRef.current?.endChoice(false);
     setLive(null);
     persist({ lastPercent: next });
   }
   function nudge(delta: number) {
     // At an end of the track or beyond it, the pad that way is off, and so is the arrow.
     if (activeTrainer || !player || (delta > 0 ? percent >= SPEED_MAX : percent <= SPEED_MIN)) return;
+    sectionChoiceRef.current?.endChoice(false);
     const next = nextSpeed(percent, delta > 0 ? 1 : -1, 'fine');
     if (next !== percent) choose(next);
   }
@@ -227,6 +230,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     if (on && range && (now < range.startSec || now >= range.endSec)) seek(range.startSec);
   }
   function loop(startSec: number, endSec: number, fromStart = false) {
+    sectionChoiceRef.current?.endChoice(false);
     if (endSec - startSec < 1 - 1e-9) return;
     setTooShort(null);
     persist({ loop: { kind: 'time', startSec, endSec } });
@@ -285,7 +289,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
   sectionChoiceRef.current = sectionChoice;
   useEffect(() => {
     sectionChoiceRef.current.endChoice(false);
-  }, [filling]);
+  }, [filling, sheet]);
   useEffect(() => {
     if (trackHeld) sectionChoiceRef.current.endChoice(false);
   }, [trackHeld]);
@@ -301,11 +305,17 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
     : null;
   // Seeking the recording cancels its count-in in the audio engine and preserves playback.
   const skip = (by: number) => {
+    sectionChoiceRef.current.endChoice(false);
     if (!player || !duration) return;
     const bounds = active && { a: active.startSec, b: active.endSec };
     seek(skipTarget(player.time(), by, duration, bounds));
   };
-  const onClickTrack = grid.length ? (on: boolean) => persist({ mix: { ...mix, click: on } }) : undefined;
+  const onClickTrack = grid.length
+    ? (on: boolean) => {
+        sectionChoiceRef.current.endChoice(false);
+        persist({ mix: { ...mix, click: on } });
+      }
+    : undefined;
   const failure = failed && <p role="alert">{IMPORT_MESSAGES[failed]}</p>;
   const short = tooShort && <p role="status" className="deck-hint">{TOO_SHORT}</p>;
   // A choice in the list does what the section's mark does: pressed again, the song goes on.
@@ -413,11 +423,15 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
               ends={{ now: formatTime(time), total: formatTime(duration) }}
               step={0.5} minGap={1} marks={filling ? parts.map((part) => part.startSec) : []} describe={(_, t) => t.toFixed(2) + ' s'}
               onChange={loop} onDraft={setDraft} onMark={mark} onSeek={(t) => {
+                sectionChoiceRef.current.endChoice(false);
                 if (active && (t < active.startSec || t >= active.endSec)) enable(false);
                 seek(t);
               }} />
           </SectionStrip>
-          <SectionClean sections={current.sections} range={active} percent={percent} onChange={(sections) => persist({ sections })} />
+          <SectionClean sections={current.sections} range={active} percent={percent} onChange={(sections) => {
+            sectionChoiceRef.current.endChoice(false);
+            persist({ sections });
+          }} />
         </section>
         {filling ? <FillBar playing={playing} onToggle={toggle} loopOn={loopOn} loopDisabled={!range} onLoop={enable}
           loopText={fillLoopLabel?.text} loopDescription={fillLoopLabel?.description} onRemoveLoop={a !== null ? clearLoop : undefined}
@@ -426,7 +440,7 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
           points={{ a, b }} onMark={player ? mark : undefined} onUndoLoop={undoLoop} percent={percent}
           notice={failure || short || undefined} sections={allSections} time={time} duration={duration}
           loop={active && { start: active.startSec, end: active.endSec }} onSection={chooseSection}
-          choice={sectionChoice.choice} choiceTimerTick={sectionChoice.timerTick}
+          choice={sectionChoice.choice} choiceTimerTick={sectionChoice.timerTick} choiceHolding={sectionChoice.holding}
           onChooseSection={sectionChoice.tapSection} onChooseSingle={sectionChoice.chooseSingle}
           onEndChoice={sectionChoice.endChoice} onChoiceActivity={sectionChoice.resetTimer}
           choiceUndo={sectionChoice.undo} onClearChoiceUndo={() => sectionChoice.setUndo(null)}
@@ -492,9 +506,9 @@ function Practice({ song, audio, library, players, onBack, onTransport, exercise
         </Sheet>
         <div className="yt-sections-slot">
           <SectionsSheet open={sheet === 'sections'} docked song={current} currentRange={range}
-            looping={loopOn} exercises={exercises} onChange={(sections) => persist({ sections })}
+            looping={loopOn} time={time} exercises={exercises} onChange={(sections) => persist({ sections })}
             onLoop={({ range }) => { if (range.kind === 'time') loop(range.startSec, range.endSec, true); }}
-            onChooseSection={sectionChoice.tapSection}
+            onChooseSection={sectionChoice.tapSection} onEndChoice={sectionChoice.endChoice}
             onOpenExercise={onOpenExercise} onClose={close} />
         </div>
       </>}
